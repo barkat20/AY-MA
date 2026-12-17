@@ -863,25 +863,27 @@ export async function handleSingleEvent({
       voiceScript = "",
     }) => {
       const plan = resolveIntentOutputPlan(intent, config, rule);
-      let effectiveVoice = null;
-      if (plan.sendVoice) {
-        effectiveVoice = await resolveVoiceForReply({
-          intent,
-          rule,
-          textToSpeak: replyText,
-          customScript: voiceScript,
-          config,
-          envSettings,
-          staticVoiceSource: voiceSource,
-          matchedProduct,
-          audioDir,
-          fetchFn,
-          voiceOverrides: { omitGreeting: alreadyGreeted },
-        });
-      }
+      const skipAiRewrite = Boolean(
+        turn.adaptedVoiceScript && voiceScript === turn.adaptedVoiceScript
+      );
+      const voicePromise = plan.sendVoice
+        ? resolveVoiceForReply({
+            intent,
+            rule,
+            textToSpeak: replyText,
+            customScript: voiceScript,
+            config,
+            envSettings,
+            staticVoiceSource: voiceSource,
+            matchedProduct,
+            audioDir,
+            fetchFn,
+            voiceOverrides: { omitGreeting: alreadyGreeted, skipAiRewrite },
+          })
+        : Promise.resolve(null);
 
       const actions = [];
-      const doVoice = async () =>
+      const doVoice = async (effectiveVoice) =>
         sendAudioMessage({
           channel: event.channel,
           recipientId: event.senderId,
@@ -911,14 +913,18 @@ export async function handleSingleEvent({
 
       if (plan.sendText && plan.sendVoice) {
         if (plan.order === "voice_then_text") {
-          actions.push(await doVoice());
+          const effectiveVoice = await voicePromise;
+          actions.push(await doVoice(effectiveVoice));
           actions.push(await doText());
         } else {
-          actions.push(await doText());
-          actions.push(await doVoice());
+          // Send written reply immediately while voice generates in parallel
+          const [textRes, effectiveVoice] = await Promise.all([doText(), voicePromise]);
+          actions.push(textRes);
+          actions.push(await doVoice(effectiveVoice));
         }
       } else if (plan.sendVoice) {
-        actions.push(await doVoice());
+        const effectiveVoice = await voicePromise;
+        actions.push(await doVoice(effectiveVoice));
       } else if (plan.sendText) {
         actions.push(await doText());
       }

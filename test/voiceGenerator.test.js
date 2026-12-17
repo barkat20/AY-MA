@@ -363,4 +363,85 @@ test("fixDarijaNumberPhrases and stripLeadingGreeting clean AI Darija voice scri
   assert.doesNotMatch(noGreeting, /مَ?رحبا بيكْ!$/);
 });
 
+test("generateVoiceAudio pre-polish cache skips repeat AI rewrite and TTS calls", async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ayma-precache-"));
+  let rewriteCalls = 0;
+  let ttsCalls = 0;
+  const mockFetch = async (url) => {
+    const u = String(url);
+    if (u.includes("-tts")) {
+      ttsCalls += 1;
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    inlineData: {
+                      mimeType: "audio/L16;rate=24000",
+                      data: Buffer.alloc(64, 5).toString("base64"),
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+      };
+    }
+    rewriteCalls += 1;
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        candidates: [
+          {
+            content: {
+              parts: [{ text: "سِعْرْ المَنْتُوجْ أَلْفَيْنْ وخَمْسَمْيَة دِينَارْ" }],
+            },
+          },
+        ],
+      }),
+    };
+  };
+
+  const cfg = cloneDefaultConfig();
+  cfg.messaging.voiceGenerator.enabled = true;
+  cfg.messaging.voiceGenerator.provider = "gemini";
+  cfg.messaging.voiceGenerator.voiceId = "Puck";
+  cfg.messaging.voiceGenerator.useAiDarijaRewrite = true;
+  const env = { geminiApiKey: "gem-cache-key", geminiTtsModel: "gemini-3.8-flash-tts" };
+
+  try {
+    const first = await generateVoiceAudio({
+      config: cfg,
+      envSettings: env,
+      audioDir: tmpDir,
+      fetchFn: mockFetch,
+    });
+    assert.equal(first.ok, true);
+    assert.equal(first.cached, false);
+    assert.equal(rewriteCalls, 1);
+    assert.equal(ttsCalls, 1);
+
+    // Second call with identical inputs hits pre-polish cache immediately: 0 rewrite & 0 TTS calls
+    const second = await generateVoiceAudio({
+      config: cfg,
+      envSettings: env,
+      audioDir: tmpDir,
+      fetchFn: mockFetch,
+    });
+    assert.equal(second.ok, true);
+    assert.equal(second.cached, true);
+    assert.equal(rewriteCalls, 1);
+    assert.equal(ttsCalls, 1);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+
 

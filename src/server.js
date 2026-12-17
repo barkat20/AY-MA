@@ -1407,6 +1407,9 @@ ${
               }
             : rule;
 
+        const skipAiRewrite = Boolean(
+          turn.adaptedVoiceScript && voiceScript === turn.adaptedVoiceScript
+        );
         const voice = await resolveVoiceForReply({
           intent,
           rule: effectiveRule,
@@ -1418,7 +1421,11 @@ ${
           matchedProduct,
           audioDir,
           fetchFn,
-          voiceOverrides: { ...voiceOverrides, omitGreeting: alreadyGreeted },
+          voiceOverrides: {
+            ...voiceOverrides,
+            omitGreeting: alreadyGreeted,
+            skipAiRewrite,
+          },
         });
         voiceStep = {
           type: "audio",

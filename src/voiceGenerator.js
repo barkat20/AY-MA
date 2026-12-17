@@ -450,6 +450,9 @@ export function buildVoiceScript({
   return text.replace(/\s+/g, " ").trim();
 }
 
+const GEMINI_REWRITE_NO_THINKING = new Set();
+const PRE_POLISH_MEM_CACHE = new Map();
+
 export async function refineScriptForDarijaSpeech({
   script,
   tone = "friendly_store",
@@ -489,37 +492,60 @@ export async function refineScriptForDarijaSpeech({
       "gemini-4-hydrogen",
     ].filter((m, i, a) => m && a.indexOf(m) === i);
     for (const model of textCandidates) {
-      try {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-          model
-        )}:generateContent?key=${encodeURIComponent(envSettings.geminiApiKey)}`;
-        const res = await fetchFn(url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [{ role: "user", parts: [{ text: instruction }] }],
-            generationConfig: { temperature: 0.2 },
-          }),
-        });
-        if (res.ok) {
-          const data = await res.json();
-          const out = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-          if (out) {
-            let cleaned = fixDarijaNumberPhrases(out.replace(/^["'«»]|["'«»]$/g, "").trim());
-            if (omitGreeting) cleaned = stripLeadingGreeting(cleaned);
-            return cleaned;
+      for (let tryThinking = 0; tryThinking < 2; tryThinking += 1) {
+        const useNoThinking =
+          tryThinking === 0 &&
+          !GEMINI_REWRITE_NO_THINKING.has(model) &&
+          !/pro/i.test(model);
+        try {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+            model
+          )}:generateContent?key=${encodeURIComponent(envSettings.geminiApiKey)}`;
+          const generationConfig = {
+            temperature: 0.2,
+            maxOutputTokens: 250,
+            ...(useNoThinking ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+          };
+          const fetchOpts = {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ role: "user", parts: [{ text: instruction }] }],
+              generationConfig,
+            }),
+          };
+          if (fetchFn === globalThis.fetch && typeof AbortSignal?.timeout === "function") {
+            fetchOpts.signal = AbortSignal.timeout(10000);
           }
+          const res = await fetchFn(url, fetchOpts);
+          if (res.ok) {
+            const data = await res.json();
+            const out = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+            if (out) {
+              let cleaned = fixDarijaNumberPhrases(out.replace(/^["'«»]|["'«»]$/g, "").trim());
+              if (omitGreeting) cleaned = stripLeadingGreeting(cleaned);
+              return cleaned;
+            }
+          }
+          const errText = await res.text().catch(() => "");
+          if (useNoThinking && res.status === 400 && /thinking/i.test(errText)) {
+            GEMINI_REWRITE_NO_THINKING.add(model);
+            continue;
+          }
+          if (res.status !== 404 && res.status !== 400 && res.status !== 429 && res.status < 500) {
+            break;
+          }
+          break;
+        } catch {
+          break;
         }
-        if (res.status !== 404 && res.status !== 400) break;
-      } catch {
-        break;
       }
     }
   }
 
   if (envSettings.openaiApiKey) {
     try {
-      const res = await fetchFn("https://api.openai.com/v1/chat/completions", {
+      const fetchOpts = {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -528,12 +554,17 @@ export async function refineScriptForDarijaSpeech({
         body: JSON.stringify({
           model: envSettings.openaiModel || "gpt-4o-mini",
           temperature: 0.2,
+          max_tokens: 250,
           messages: [
             { role: "system", content: "You output ONLY spoken Algerian Darija Arabic text ready for TTS." },
             { role: "user", content: instruction },
           ],
         }),
-      });
+      };
+      if (fetchFn === globalThis.fetch && typeof AbortSignal?.timeout === "function") {
+        fetchOpts.signal = AbortSignal.timeout(10000);
+      }
+      const res = await fetchFn("https://api.openai.com/v1/chat/completions", fetchOpts);
       if (res.ok) {
         const data = await res.json();
         const out = data?.choices?.[0]?.message?.content?.trim();
@@ -702,7 +733,7 @@ async function synthesizeWithGemini({
       if (attempt > 0 && fetchFn === globalThis.fetch) {
         await sleep(300);
       }
-      const res = await fetchFn(url, {
+      const fetchOpts = {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -730,7 +761,11 @@ async function synthesizeWithGemini({
             },
           },
         }),
-      });
+      };
+      if (fetchFn === globalThis.fetch && typeof AbortSignal?.timeout === "function") {
+        fetchOpts.signal = AbortSignal.timeout(22000);
+      }
+      const res = await fetchFn(url, fetchOpts);
 
       if (!res.ok) {
         const errText = await res.text().catch(() => "");
@@ -880,11 +915,68 @@ export async function generateVoiceAudio({
   const omitGreeting = Boolean(overrides.omitGreeting);
   let script = buildVoiceScript({ config, product, customText, omitGreeting });
   const shouldPolish =
-    overrides.useAiDarijaRewrite !== undefined
+    overrides.skipAiRewrite === true
+      ? false
+      : overrides.useAiDarijaRewrite !== undefined
       ? Boolean(overrides.useAiDarijaRewrite)
       : vg.useAiDarijaRewrite !== false;
   const tone = overrides.darijaTone || vg.darijaTone || "friendly_store";
   const speakingRate = overrides.speakingRate || vg.speakingRate || "0%";
+
+  const generatedDir = path.join(audioDir, "generated");
+  fs.mkdirSync(generatedDir, { recursive: true });
+
+  const prePolishKey = crypto
+    .createHash("sha1")
+    .update(
+      JSON.stringify({
+        provider,
+        voiceId,
+        tone,
+        speakingRate,
+        shouldPolish,
+        omitGreeting,
+        rawScript: script,
+      })
+    )
+    .digest("hex")
+    .slice(0, 16);
+  const memPreKey = `${generatedDir}::${prePolishKey}`;
+  const diskPrePath = path.join(generatedDir, `idx_${prePolishKey}.json`);
+
+  if (!overrides.forceRegenerate) {
+    let preHit = PRE_POLISH_MEM_CACHE.get(memPreKey) || null;
+    if (!preHit && fs.existsSync(diskPrePath)) {
+      try {
+        preHit = JSON.parse(fs.readFileSync(diskPrePath, "utf8"));
+      } catch {
+        preHit = null;
+      }
+    }
+    if (preHit?.filename) {
+      const preAudioPath = path.join(generatedDir, preHit.filename);
+      if (fs.existsSync(preAudioPath)) {
+        PRE_POLISH_MEM_CACHE.set(memPreKey, preHit);
+        const publicUrl = envSettings.publicBaseUrl
+          ? `${envSettings.publicBaseUrl}/media/generated/${encodeURIComponent(preHit.filename)}`
+          : null;
+        return {
+          ok: true,
+          cached: true,
+          provider,
+          voiceId,
+          gender,
+          script: preHit.script || script,
+          filename: preHit.filename,
+          localPath: preAudioPath,
+          previewUrl: `/media/generated/${encodeURIComponent(preHit.filename)}`,
+          url: publicUrl,
+          ready: true,
+          mode: publicUrl ? "generated_hosted" : "generated_local",
+        };
+      }
+    }
+  }
 
   if (shouldPolish && (envSettings.geminiApiKey || envSettings.openaiApiKey)) {
     script = await refineScriptForDarijaSpeech({
@@ -906,14 +998,22 @@ export async function generateVoiceAudio({
     .digest("hex")
     .slice(0, 16);
 
-  const generatedDir = path.join(audioDir, "generated");
-  fs.mkdirSync(generatedDir, { recursive: true });
-
   const expectedExt = provider === "gemini" ? ".wav" : ".mp3";
   const cachedFilename = `gen_${provider}_${cacheKey}${expectedExt}`;
   const cachedPath = path.join(generatedDir, cachedFilename);
 
+  const savePreIndex = (filename) => {
+    const entry = { filename, script };
+    PRE_POLISH_MEM_CACHE.set(memPreKey, entry);
+    try {
+      fs.writeFileSync(diskPrePath, JSON.stringify(entry));
+    } catch {
+      // Ignore non-fatal cache index write errors
+    }
+  };
+
   if (!overrides.forceRegenerate && fs.existsSync(cachedPath)) {
+    savePreIndex(cachedFilename);
     const publicUrl = envSettings.publicBaseUrl
       ? `${envSettings.publicBaseUrl}/media/generated/${encodeURIComponent(cachedFilename)}`
       : null;
@@ -973,6 +1073,7 @@ export async function generateVoiceAudio({
   const finalFilename = `gen_${provider}_${cacheKey}${synth.ext}`;
   const finalPath = path.join(generatedDir, finalFilename);
   fs.writeFileSync(finalPath, synth.buffer);
+  savePreIndex(finalFilename);
 
   const publicUrl = envSettings.publicBaseUrl
     ? `${envSettings.publicBaseUrl}/media/generated/${encodeURIComponent(finalFilename)}`

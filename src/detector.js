@@ -238,6 +238,8 @@ function isRetryableGeminiModelError(status, errText = "") {
   return false;
 }
 
+const GEMINI_NO_THINKING_MODELS = new Set();
+
 async function callGeminiJson(prompt, envSettings, fetchFn) {
   const candidates = [
     envSettings.geminiModel || "gemini-3.5-flash-lite",
@@ -246,34 +248,52 @@ async function callGeminiJson(prompt, envSettings, fetchFn) {
 
   let lastError;
   for (const model of candidates) {
-    try {
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-        model
-      )}:generateContent?key=${encodeURIComponent(envSettings.geminiApiKey)}`;
-      const response = await fetchFn(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ role: "user", parts: [{ text: prompt }] }],
-          generationConfig: {
-            temperature: 0.1,
-            responseMimeType: "application/json",
-          },
-        }),
-      });
-      if (!response.ok) {
-        const errText = await response.text().catch(() => "");
-        const err = new Error(`Gemini HTTP ${response.status}: ${errText}`);
-        err.status = response.status;
-        err.retryableModel = isRetryableGeminiModelError(response.status, errText);
-        throw err;
+    for (let tryThinking = 0; tryThinking < 2; tryThinking += 1) {
+      const useNoThinking =
+        tryThinking === 0 &&
+        !GEMINI_NO_THINKING_MODELS.has(model) &&
+        !/pro/i.test(model);
+      try {
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+          model
+        )}:generateContent?key=${encodeURIComponent(envSettings.geminiApiKey)}`;
+        const generationConfig = {
+          temperature: 0.1,
+          maxOutputTokens: 360,
+          responseMimeType: "application/json",
+          ...(useNoThinking ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+        };
+        const fetchOpts = {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ role: "user", parts: [{ text: prompt }] }],
+            generationConfig,
+          }),
+        };
+        if (fetchFn === globalThis.fetch && typeof AbortSignal?.timeout === "function") {
+          fetchOpts.signal = AbortSignal.timeout(12000);
+        }
+        const response = await fetchFn(endpoint, fetchOpts);
+        if (!response.ok) {
+          const errText = await response.text().catch(() => "");
+          if (useNoThinking && response.status === 400 && /thinking/i.test(errText)) {
+            GEMINI_NO_THINKING_MODELS.add(model);
+            continue;
+          }
+          const err = new Error(`Gemini HTTP ${response.status}: ${errText}`);
+          err.status = response.status;
+          err.retryableModel = isRetryableGeminiModelError(response.status, errText);
+          throw err;
+        }
+        const data = await response.json();
+        const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+        return { raw, provider: `gemini:${model}` };
+      } catch (err) {
+        lastError = err;
+        if (!err.retryableModel) throw err;
+        break;
       }
-      const data = await response.json();
-      const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-      return { raw, provider: `gemini:${model}` };
-    } catch (err) {
-      lastError = err;
-      if (!err.retryableModel) throw err;
     }
   }
   throw lastError || new Error("Gemini request failed");
@@ -753,17 +773,32 @@ export async function analyzeConversationTurn({
     }
   }
 
+  if (
+    keywordRuleMatch &&
+    (keywordRuleMatch.rule.aiAnalyzeContext === false ||
+      config?.messaging?.analyzeBeforeReply === false)
+  ) {
+    return buildCustomRuleTurn({
+      rule: keywordRuleMatch.rule,
+      matchedProduct,
+      config,
+      provider: "custom-rule-engine",
+      reason: `Matched rule "${keywordRuleMatch.rule.name}" via keywords: ${keywordRuleMatch.matchedKeywords.join(", ")}`,
+    });
+  }
+
   if (!keywordRuleMatch && isTotalPriceOrMathCheck(text)) {
-    if (knownWilaya && (config?.messaging?.smartFaqReplies === true || fullAiManager)) {
+    if (effectiveKnownWilaya && (config?.messaging?.smartFaqReplies === true || fullAiManager)) {
       return {
         intent: "answer_smart",
-        wilayaCode: knownWilaya.code,
+        wilayaCode: effectiveKnownWilaya.code,
+        detectedWilayaCode: effectiveKnownWilaya.code,
         matchedProductId: matchedProduct?.id || null,
-        reason: `Calculated exact total for ${knownWilaya.nameAr}`,
+        reason: `Calculated exact total for ${effectiveKnownWilaya.nameAr}`,
         provider: "rule-engine",
         smartReply: buildTotalReply({
           text,
-          knownWilaya,
+          knownWilaya: effectiveKnownWilaya,
           config,
           product: matchedProduct,
         }),
@@ -774,6 +809,7 @@ export async function analyzeConversationTurn({
       return {
         intent: "ignore",
         wilayaCode: null,
+        detectedWilayaCode: effectiveKnownWilaya?.code || null,
         matchedProductId: matchedProduct?.id || null,
         reason: "Not a standalone price or delivery-tariff inquiry — stay silent",
         provider: "rule-engine",
@@ -781,6 +817,39 @@ export async function analyzeConversationTurn({
         generalReply: null,
       };
     }
+  }
+
+  if (
+    !fullAiManager &&
+    !keywordRuleMatch &&
+    !activeRules.some((r) => r.condition) &&
+    !isTotalPriceOrMathCheck(text) &&
+    isDeliveryPriceInquiry(text, config)
+  ) {
+    if (effectiveKnownWilaya) {
+      return {
+        intent: "send_delivery_tariff",
+        wilayaCode: effectiveKnownWilaya.code,
+        detectedWilayaCode: effectiveKnownWilaya.code,
+        matchedProductId: matchedProduct?.id || null,
+        reason: directWilaya
+          ? `Delivery inquiry for ${effectiveKnownWilaya.nameAr}`
+          : `Delivery inquiry using remembered zone (${effectiveKnownWilaya.nameAr})`,
+        provider: "rule-engine",
+        smartReply: null,
+        generalReply: null,
+      };
+    }
+    return {
+      intent: "ask_wilaya",
+      wilayaCode: null,
+      detectedWilayaCode: null,
+      matchedProductId: matchedProduct?.id || null,
+      reason: "Delivery price asked without zone/wilaya",
+      provider: "rule-engine",
+      smartReply: null,
+      generalReply: null,
+    };
   }
 
   if (useGemini || useOpenAI) {
@@ -875,7 +944,7 @@ export async function analyzeConversationTurn({
       effectiveAlreadyGreeted
         ? '- GREETING RULE (CRITICAL): You ALREADY greeted this customer earlier in the chat (alreadyGreeted=true). NEVER start "smartReply", "adaptedReply", "adaptedVoiceScript", or "generalReply" with "سلام", "وعليكم السلام", "السلام عليكم", or "مرحبا بك". Answer their question directly.'
         : '- GREETING RULE: First reply in conversation — a short polite greeting ("سلام" or "وعليكم السلام") at the start is allowed.',
-      '- ALGERIAN DARIJA NUMBERS: In "adaptedVoiceScript" and Arabic/Darija replies, ALWAYS say "ألفين" for 2000 (NEVER "زوج آلاف") and "ميتين" for 200 (NEVER "زوج مية").',
+      '- ALGERIAN DARIJA NUMBERS & TTS SCRIPT: In "adaptedVoiceScript", write ready-to-speak Arabic Algerian Darija with ALL numbers spelled in words (NO digits, NO "DA"), ALWAYS say "ألفين" for 2000 (NEVER "زوج آلاف") and "ميتين" for 200 (NEVER "زوج مية").',
       activeRules.length > 0
         ? '0. "custom_rule": If the customer message matches a Custom Reply Rule (by its condition OR keywords), choose "custom_rule" and set "matchedRuleId". Use that rule\'s baseTextTemplate/baseVoiceTemplate facts to write "adaptedReply" (natural, tailored to what the customer specifically asked in the conversation, in the customer\'s language) and "adaptedVoiceScript" (natural Algerian Darija Arabic spoken phrasing with prices written clearly). Put a short summary of your conversation analysis in "contextSummary".'
         : "",
