@@ -9,10 +9,12 @@ import { createApp } from "../src/server.js";
 import {
   VOICE_CATALOG,
   buildVoiceScript,
+  fixDarijaNumberPhrases,
   formatPriceInAlgerianDarija,
   generateVoiceAudio,
   numberToAlgerianDarija,
   pcmToWavBuffer,
+  stripLeadingGreeting,
 } from "../src/voiceGenerator.js";
 
 test("numberToAlgerianDarija and formatPriceInAlgerianDarija convert prices accurately", () => {
@@ -346,4 +348,19 @@ test("Gemini TTS retries HTTP 503 high-demand spikes and fails over to backup TT
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test("fixDarijaNumberPhrases and stripLeadingGreeting clean AI Darija voice scripts", () => {
+  const bad =
+    "سَلامْ، مَرحبا بيكْ عَنْدِي فالمَحَلْ! سِعْرْ هاذْ المَنْتُوجْ هُوَ زُوجْ آلَافْ وخَمْسَمْيِتْ دِينَارْ، يَعْنِي زُوجْ مْيَة وخَمْسِينْ أَلْفْ، والتَّوْصِيلْ مْتَوَفَّرْ لِجَمِيعْ الوِلايَاتْ، مَرحبا بيكْ!";
+  const fixedNums = fixDarijaNumberPhrases(bad);
+  assert.doesNotMatch(fixedNums, /زُ?وجْ?\s*آل|زُ?وجْ?\s*مْ?ي/);
+  assert.match(fixedNums, /ألفين/);
+  assert.match(fixedNums, /ميتين/);
+
+  const noGreeting = stripLeadingGreeting(fixedNums);
+  assert.doesNotMatch(noGreeting, /^سَ?لام|^مَ?رحبا/);
+  assert.match(noGreeting, /^سِعْرْ/);
+  assert.doesNotMatch(noGreeting, /مَ?رحبا بيكْ!$/);
+});
+
 

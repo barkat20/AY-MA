@@ -312,7 +312,107 @@ export function formatPriceAlfDarija(price) {
   return `${underThousandToDarija(alfVal)} ألف`;
 }
 
-export function buildVoiceScript({ config, product = null, customText = "" }) {
+const OPT_DIAC = "[\\u064B-\\u065F\\u0670]*";
+
+function arFlexPattern(word) {
+  return String(word || "")
+    .split("")
+    .map((ch) => {
+      if ("اأإآ".includes(ch)) return `[اأإآ]${OPT_DIAC}`;
+      if ("ةته".includes(ch)) return `[ةته]${OPT_DIAC}`;
+      if ("يئى".includes(ch)) return `[يئى]${OPT_DIAC}`;
+      return `${ch}${OPT_DIAC}`;
+    })
+    .join("");
+}
+
+export function fixDarijaNumberPhrases(text) {
+  if (!text || typeof text !== "string") return text;
+  const twoPat = `(?:${arFlexPattern("زوج")}|${arFlexPattern("تنين")}|${arFlexPattern("اثنين")}|2)`;
+  const onePat = `(?:${arFlexPattern("واحد")}|1)`;
+  const thousandPat = `(?:${arFlexPattern("آلاف")}|${arFlexPattern("الاف")})(?=\\s|$|[،.!؟])`;
+  const hundredPat = `(?:${arFlexPattern("مية")}|${arFlexPattern("مائة")}|${arFlexPattern("مئة")})(?=\\s|$|[،.!؟])`;
+
+  return text
+    .replace(new RegExp(`${twoPat}\\s+${thousandPat}`, "gu"), "ألفين")
+    .replace(new RegExp(`${twoPat}\\s+${hundredPat}`, "gu"), "ميتين")
+    .replace(
+      new RegExp(`(^|\\s)${onePat}\\s+${arFlexPattern("ألف")}(?=\\s|$|[،.!؟])`, "gu"),
+      "$1ألف"
+    )
+    .replace(new RegExp(`(^|\\s)${onePat}\\s+${hundredPat}`, "gu"), "$1مية");
+}
+
+export function stripLeadingGreeting(text, { keepIfOnlyGreeting = true } = {}) {
+  if (!text || typeof text !== "string") return text;
+  const original = text.trim();
+  if (!original) return original;
+
+  const honorific = `(?:\\s+(?:${arFlexPattern("أخي")}|${arFlexPattern("أختي")}|${arFlexPattern("خويا")}|${arFlexPattern("اختي")}|${arFlexPattern("الكريم")}|${arFlexPattern("الكريمة")}))*`;
+  const sep = "(?:\\s|[!.,،:;-]|\\p{Extended_Pictographic}|\\uFE0F)*";
+
+  const greetingPatterns = [
+    new RegExp(
+      `^(?:${arFlexPattern("و")}\\s*)?${arFlexPattern("عليكم")}\\s+${arFlexPattern("السلام")}(?:\\s+${arFlexPattern("ورحمة")}\\s+${arFlexPattern("الله")}(?:\\s+${arFlexPattern("وبركاته")})?)?${honorific}${sep}`,
+      "iu"
+    ),
+    new RegExp(
+      `^${arFlexPattern("السلام")}\\s+${arFlexPattern("عليكم")}(?:\\s+${arFlexPattern("ورحمة")}\\s+${arFlexPattern("الله")}(?:\\s+${arFlexPattern("وبركاته")})?)?${honorific}${sep}`,
+      "iu"
+    ),
+    new RegExp(
+      `^${arFlexPattern("سلام")}(?:\\s+${arFlexPattern("عليكم")})?${honorific}${sep}`,
+      "iu"
+    ),
+    new RegExp(
+      `^${arFlexPattern("مرحبا")}(?:\\s+(?:${arFlexPattern("بك")}|${arFlexPattern("بيك")}|${arFlexPattern("بكم")}|${arFlexPattern("بيكم")}))?(?:\\s+(?:${arFlexPattern("في")}|${arFlexPattern("عندنا")}|${arFlexPattern("عندي")}|${arFlexPattern("معنا")})\\s+[^\\n!.,،؟]+)?${honorific}${sep}`,
+      "iu"
+    ),
+    new RegExp(
+      `^${arFlexPattern("أهلا")}(?:\\s+${arFlexPattern("وسهلا")})?(?:\\s+(?:${arFlexPattern("بك")}|${arFlexPattern("بيك")}|${arFlexPattern("بكم")}|${arFlexPattern("بيكم")}))?${honorific}${sep}`,
+      "iu"
+    ),
+    new RegExp(
+      `^(?:${arFlexPattern("صباح")}|${arFlexPattern("مساء")})\\s+${arFlexPattern("الخير")}${honorific}${sep}`,
+      "iu"
+    ),
+    /^(?:bonjour|bonsoir|salut|salam(?:\s+alikoum)?|slm|hello|hi|hey|welcome(?:\s+to\s+[^\n!.,،؟]+)?)(?:\s|[!.,،:;-]|\p{Extended_Pictographic}|\uFE0F)*/iu,
+  ];
+
+  let cleaned = original;
+  for (let pass = 0; pass < 4; pass += 1) {
+    let changed = false;
+    for (const pat of greetingPatterns) {
+      const next = cleaned.replace(pat, "").trim();
+      if (next !== cleaned) {
+        cleaned = next;
+        changed = true;
+      }
+    }
+    if (!changed) break;
+  }
+
+  const trailingWelcome = new RegExp(
+    `[،,\\s]+${arFlexPattern("مرحبا")}(?:\\s+(?:${arFlexPattern("بك")}|${arFlexPattern("بيك")}|${arFlexPattern("بكم")}|${arFlexPattern("بيكم")}))?[!\\s.]*$`,
+    "iu"
+  );
+  const withoutTrailing = cleaned.replace(trailingWelcome, "").trim();
+  if (withoutTrailing && withoutTrailing !== cleaned) {
+    cleaned = `${withoutTrailing}!`;
+  }
+
+  if (!cleaned) {
+    return keepIfOnlyGreeting ? original : "";
+  }
+  return cleaned;
+}
+
+export function buildVoiceScript({
+  config,
+  product = null,
+  customText = "",
+  omitGreeting = false,
+}) {
   const activeProduct = product || getDefaultProduct(config);
   const vg = config?.messaging?.voiceGenerator || {};
   const rawTemplate =
@@ -342,12 +442,18 @@ export function buildVoiceScript({ config, product = null, customText = "" }) {
     text = text.replace(/\blivraison\b/gi, "التوصيل");
   }
 
+  text = fixDarijaNumberPhrases(text);
+  if (omitGreeting) {
+    text = stripLeadingGreeting(text);
+  }
+
   return text.replace(/\s+/g, " ").trim();
 }
 
 export async function refineScriptForDarijaSpeech({
   script,
   tone = "friendly_store",
+  omitGreeting = false,
   envSettings = {},
   fetchFn = globalThis.fetch,
 }) {
@@ -363,7 +469,11 @@ export async function refineScriptForDarijaSpeech({
     `Rewrite the following short voice-note message into natural, authentic spoken Algerian Darija (دارجة جزائرية طبيعية) for a ${toneDesc}.`,
     "CRITICAL RULES:",
     "- Output ONLY Arabic script with light helpful diacritics (تشكيل خفيف) on ambiguous words so a Text-to-Speech engine pronounces the Algerian Darija rhythm and accent naturally.",
-    "- Spell ALL numbers and prices in spoken Algerian Darija words (e.g., 3200 DA -> تْلَتْ آلَافْ ومِيتِينْ دِينَارْ، يَعْنِي تْلَتْ مْيَة وعِشْرِينْ أَلْفْ). NEVER output digits like 3200 or abbreviations like DA.",
+    '- ALGERIAN DARIJA NUMBER PRONUNCIATION (VERY IMPORTANT): ALWAYS say "ألفين" for 2000 (NEVER "زوج آلاف" or "2 آلاف") and ALWAYS say "ميتين" for 200 (NEVER "زوج مية" or "زوج ميت"). Say "ألف" for 1000 (not "واحد ألف") and "مية" for 100. For example: 2500 DA -> "أَلْفَيْنْ وخَمْسَمْيَة دِينَارْ، يَعْنِي مِيتِينْ وخَمْسِينْ أَلْفْ".',
+    "- Spell ALL numbers and prices in spoken Algerian Darija words. NEVER output digits like 3200 or abbreviations like DA.",
+    omitGreeting
+      ? '- NO REPEATED GREETING: Do NOT start with or add "سلام", "وعليكم السلام", "السلام عليكم", or "مرحبا" — we ALREADY greeted this customer earlier in the chat. Go straight into the answer.'
+      : "- Keep any opening greeting short and natural if present.",
     "- Convert any French/Latin words like 'salam', 'le price', 'livraison' into natural Algerian Arabic spoken equivalents (سلام، السعر، التوصيل).",
     "- Keep it concise (1 to 3 natural sentences) and keep the exact same price and product meaning.",
     "- Return ONLY the final spoken Arabic text, no quotes, no explanation.",
@@ -394,7 +504,11 @@ export async function refineScriptForDarijaSpeech({
         if (res.ok) {
           const data = await res.json();
           const out = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-          if (out) return out.replace(/^["'«»]|["'«»]$/g, "").trim();
+          if (out) {
+            let cleaned = fixDarijaNumberPhrases(out.replace(/^["'«»]|["'«»]$/g, "").trim());
+            if (omitGreeting) cleaned = stripLeadingGreeting(cleaned);
+            return cleaned;
+          }
         }
         if (res.status !== 404 && res.status !== 400) break;
       } catch {
@@ -423,14 +537,20 @@ export async function refineScriptForDarijaSpeech({
       if (res.ok) {
         const data = await res.json();
         const out = data?.choices?.[0]?.message?.content?.trim();
-        if (out) return out.replace(/^["'«»]|["'«»]$/g, "").trim();
+        if (out) {
+          let cleaned = fixDarijaNumberPhrases(out.replace(/^["'«»]|["'«»]$/g, "").trim());
+          if (omitGreeting) cleaned = stripLeadingGreeting(cleaned);
+          return cleaned;
+        }
       }
     } catch {
       // Fallback cleanly
     }
   }
 
-  return script;
+  let fallbackOut = fixDarijaNumberPhrases(script);
+  if (omitGreeting) fallbackOut = stripLeadingGreeting(fallbackOut);
+  return fallbackOut;
 }
 
 export function resolveAvailableTtsProviders(envSettings = {}) {
@@ -757,7 +877,8 @@ export async function generateVoiceAudio({
     };
   }
 
-  let script = buildVoiceScript({ config, product, customText });
+  const omitGreeting = Boolean(overrides.omitGreeting);
+  let script = buildVoiceScript({ config, product, customText, omitGreeting });
   const shouldPolish =
     overrides.useAiDarijaRewrite !== undefined
       ? Boolean(overrides.useAiDarijaRewrite)
@@ -769,9 +890,14 @@ export async function generateVoiceAudio({
     script = await refineScriptForDarijaSpeech({
       script,
       tone,
+      omitGreeting,
       envSettings,
       fetchFn,
     });
+  }
+  script = fixDarijaNumberPhrases(script);
+  if (omitGreeting) {
+    script = stripLeadingGreeting(script);
   }
 
   const cacheKey = crypto

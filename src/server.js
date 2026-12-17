@@ -1316,11 +1316,15 @@ ${
     const awaitingWilaya = activeStore.isAwaitingWilaya(channel, "simulator");
     const knownWilaya = activeStore.getKnownWilaya(channel, "simulator");
     const history = activeStore.getConversationHistory(channel, "simulator");
+    const alreadyGreeted = history.some(
+      (h) => !["customer", "user"].includes(String(h?.role || "").toLowerCase())
+    );
 
     const turn = await analyzeConversationTurn({
       text,
       history,
-      isFirstMessage: false,
+      isFirstMessage: !alreadyGreeted,
+      alreadyGreeted,
       alreadySentVoice: false,
       awaitingWilaya,
       knownWilaya,
@@ -1414,7 +1418,7 @@ ${
           matchedProduct,
           audioDir,
           fetchFn,
-          voiceOverrides,
+          voiceOverrides: { ...voiceOverrides, omitGreeting: alreadyGreeted },
         });
         voiceStep = {
           type: "audio",
@@ -1632,7 +1636,9 @@ ${
     let replySteps = [];
     const isPrice = turn.intent === "send_voice_and_price";
     if (isPrice) {
-      const replyText = resolvePriceReplyForProduct(config, matchedProduct);
+      const replyText = resolvePriceReplyForProduct(config, matchedProduct, {
+        omitGreeting: alreadyGreeted,
+      });
       replySteps = await buildSimReplySteps({
         intent: "send_voice_and_price",
         replyText,

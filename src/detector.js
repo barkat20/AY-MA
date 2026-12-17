@@ -8,6 +8,10 @@ import {
   getWilayaByCode,
   isDeliveryPriceInquiry,
 } from "./deliveryTariffs.js";
+import {
+  fixDarijaNumberPhrases,
+  stripLeadingGreeting,
+} from "./voiceGenerator.js";
 
 const PRICE_PATTERNS = [
   /\b(price|prices|pricing|cost|costs|how much|rate|rates|fee|fees|quote|quotation|charges|tariffs?|package|packages|budget|discount|offer|deals?|how many dollars|hm)\b/i,
@@ -646,6 +650,7 @@ export async function analyzeConversationTurn({
   text,
   history = [],
   isFirstMessage = false,
+  alreadyGreeted = null,
   alreadySentVoice = false,
   awaitingWilaya = false,
   knownWilaya = null,
@@ -654,6 +659,13 @@ export async function analyzeConversationTurn({
   fetchFn = globalThis.fetch,
 }) {
   const matchedProduct = matchProductFromConversation(text, history, config);
+  const hasAssistantHistory =
+    Array.isArray(history) &&
+    history.some(
+      (h) => !["customer", "user"].includes(String(h?.role || "").toLowerCase())
+    );
+  const effectiveAlreadyGreeted =
+    typeof alreadyGreeted === "boolean" ? alreadyGreeted : hasAssistantHistory;
   const directWilaya = findWilayaInText(text, {
     allowBareCode: awaitingWilaya,
     config,
@@ -847,6 +859,7 @@ export async function analyzeConversationTurn({
       "Conversation State:",
       `- fullAiManager: ${fullAiManager}`,
       `- isFirstMessage: ${isFirstMessage}`,
+      `- alreadyGreeted: ${effectiveAlreadyGreeted}`,
       `- alreadySentVoiceAndPrice: ${alreadySentVoice}`,
       `- deliveryEnabled: ${deliveryEnabled}`,
       `- awaitingWilaya: ${awaitingWilaya}`,
@@ -859,6 +872,10 @@ export async function analyzeConversationTurn({
       `- Latest customer message: ${JSON.stringify(text)}`,
       "",
       "Strict Rules:",
+      effectiveAlreadyGreeted
+        ? '- GREETING RULE (CRITICAL): You ALREADY greeted this customer earlier in the chat (alreadyGreeted=true). NEVER start "smartReply", "adaptedReply", "adaptedVoiceScript", or "generalReply" with "سلام", "وعليكم السلام", "السلام عليكم", or "مرحبا بك". Answer their question directly.'
+        : '- GREETING RULE: First reply in conversation — a short polite greeting ("سلام" or "وعليكم السلام") at the start is allowed.',
+      '- ALGERIAN DARIJA NUMBERS: In "adaptedVoiceScript" and Arabic/Darija replies, ALWAYS say "ألفين" for 2000 (NEVER "زوج آلاف") and "ميتين" for 200 (NEVER "زوج مية").',
       activeRules.length > 0
         ? '0. "custom_rule": If the customer message matches a Custom Reply Rule (by its condition OR keywords), choose "custom_rule" and set "matchedRuleId". Use that rule\'s baseTextTemplate/baseVoiceTemplate facts to write "adaptedReply" (natural, tailored to what the customer specifically asked in the conversation, in the customer\'s language) and "adaptedVoiceScript" (natural Algerian Darija Arabic spoken phrasing with prices written clearly). Put a short summary of your conversation analysis in "contextSummary".'
         : "",
@@ -889,22 +906,18 @@ export async function analyzeConversationTurn({
           ? activeProducts.find((p) => p.id === parsed.matchedProductId.trim())
           : null;
       const resolvedProduct = aiProduct || matchedProduct;
-      const smartReply =
-        typeof parsed?.smartReply === "string" && parsed.smartReply.trim()
-          ? parsed.smartReply.trim()
-          : null;
-      const generalReply =
-        typeof parsed?.generalReply === "string" && parsed.generalReply.trim()
-          ? parsed.generalReply.trim()
-          : null;
-      const adaptedReply =
-        typeof parsed?.adaptedReply === "string" && parsed.adaptedReply.trim()
-          ? parsed.adaptedReply.trim()
-          : null;
-      const adaptedVoiceScript =
-        typeof parsed?.adaptedVoiceScript === "string" && parsed.adaptedVoiceScript.trim()
-          ? parsed.adaptedVoiceScript.trim()
-          : null;
+      const cleanAiOut = (val) => {
+        if (typeof val !== "string" || !val.trim()) return null;
+        let out = fixDarijaNumberPhrases(val.trim());
+        if (effectiveAlreadyGreeted) {
+          out = stripLeadingGreeting(out, { keepIfOnlyGreeting: true });
+        }
+        return out || null;
+      };
+      const smartReply = cleanAiOut(parsed?.smartReply);
+      const generalReply = cleanAiOut(parsed?.generalReply);
+      const adaptedReply = cleanAiOut(parsed?.adaptedReply);
+      const adaptedVoiceScript = cleanAiOut(parsed?.adaptedVoiceScript);
       const contextSummary =
         typeof parsed?.contextSummary === "string" && parsed.contextSummary.trim()
           ? parsed.contextSummary.trim()

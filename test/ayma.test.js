@@ -1167,6 +1167,167 @@ test("Memorizes wilaya across conversation turns and never re-asks (screenshot s
   }
 });
 
+test("Greets with Salam only on first reply and fixes 'زوج آلاف'/'زوج مية' to ألفين/ميتين", async () => {
+  let simStep = 0;
+  const mockFetch = async (url) => {
+    const urlStr = String(url);
+    if (urlStr.includes("generativelanguage.googleapis.com")) {
+      // Gemini TTS audio response
+      if (urlStr.includes("-tts")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      inlineData: {
+                        mimeType: "audio/L16;rate=24000",
+                        data: Buffer.alloc(64, 3).toString("base64"),
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+        };
+      }
+      simStep += 1;
+      // Call 1: turn 1 ("salam") -> greeting reply
+      if (simStep === 1) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      text: JSON.stringify({
+                        intent: "general_reply",
+                        generalReply: "وعليكم السلام ورحمة الله، مرحبا بك في My Store. واش راك حاب تستفسر عليه اليوم؟",
+                        reason: "Customer greeted store",
+                      }),
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+        };
+      }
+      // Call 2: turn 2 ("hab chhal") -> price inquiry
+      if (simStep === 2) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      text: JSON.stringify({
+                        intent: "send_voice_and_price",
+                        matchedProductId: "prod_default",
+                        reason: "Price inquiry",
+                      }),
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+        };
+      }
+      // Call 3: refineScriptForDarijaSpeech returns bad Gemini output ("سَلامْ... زُوجْ آلَافْ ... زُوجْ مْيَة")
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: "سَلامْ، مَرحبا بيكْ عَنْدِي فالمَحَلْ! سِعْرْ هاذْ المَنْتُوجْ هُوَ زُوجْ آلَافْ وخَمْسَمْيِتْ دِينَارْ، يَعْنِي زُوجْ مْيَة وخَمْسِينْ أَلْفْ، والتَّوْصِيلْ مْتَوَفَّرْ لِجَمِيعْ الوِلايَاتْ، مَرحبا بيكْ!",
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+      };
+    }
+    throw new Error(`Unexpected URL: ${urlStr}`);
+  };
+
+  const ctx = setupTestServer({ fetchFn: mockFetch });
+  try {
+    await fetch(`${ctx.baseUrl}/api/config`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        integrations: {
+          aiProvider: "gemini",
+          geminiApiKey: "gem-greeting-num",
+        },
+        messaging: {
+          replyToGeneralMessages: true,
+          voiceGenerator: {
+            enabled: true,
+            provider: "gemini",
+            gender: "male",
+            voiceId: "Puck",
+            useAiDarijaRewrite: true,
+          },
+          fullAiManager: {
+            enabled: true,
+            responseMode: "both",
+          },
+        },
+      }),
+    });
+
+    // Turn 1: customer says "salam" -> greeting is allowed on first reply
+    const turn1 = await (
+      await fetch(`${ctx.baseUrl}/api/simulate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ channel: "whatsapp", text: "salam" }),
+      })
+    ).json();
+    assert.match(turn1.replySteps[0].text, /وعليكم السلام/);
+
+    // Turn 2: customer asks for price -> NO repeated Salam/Marhba AND no "زوج آلاف"/"زوج مية"
+    const turn2 = await (
+      await fetch(`${ctx.baseUrl}/api/simulate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ channel: "whatsapp", text: "hab nchof chhal prix" }),
+      })
+    ).json();
+
+    const textStep = turn2.replySteps.find((s) => s.type === "text");
+    const audioStep = turn2.replySteps.find((s) => s.type === "audio");
+    assert.ok(textStep);
+    assert.ok(audioStep);
+    assert.doesNotMatch(textStep.text, /مرحباً بك|سلام/);
+    assert.match(textStep.text, /2500/);
+    assert.doesNotMatch(audioStep.generatedScript, /^سَ?لام|^مَ?رحبا/);
+    assert.doesNotMatch(audioStep.generatedScript, /زُ?وجْ?\s*آل|زُ?وجْ?\s*مْ?ي/);
+    assert.match(audioStep.generatedScript, /ألفين/);
+    assert.match(audioStep.generatedScript, /ميتين/);
+  } finally {
+    ctx.cleanup();
+  }
+});
+
+
 
 
 

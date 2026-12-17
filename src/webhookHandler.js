@@ -28,7 +28,10 @@ import {
   isOrderMessage,
   isStoreOrderPromptEcho,
 } from "./orderDetector.js";
-import { generateVoiceAudio } from "./voiceGenerator.js";
+import {
+  generateVoiceAudio,
+  stripLeadingGreeting,
+} from "./voiceGenerator.js";
 import {
   buildGentleClarification,
   listenAndUnderstandVoice,
@@ -390,12 +393,17 @@ export async function resolveVoiceForReply({
   return staticVoiceSource;
 }
 
-export function resolvePriceReplyForProduct(config, product) {
+export function resolvePriceReplyForProduct(
+  config,
+  product,
+  { omitGreeting = false } = {}
+) {
   const rawTemplate =
     (product?.priceReplyText && product.priceReplyText.trim()) ||
     config?.messaging?.priceReplyText ||
     "";
-  return interpolateTemplate(rawTemplate, config, product);
+  const text = interpolateTemplate(rawTemplate, config, product);
+  return omitGreeting ? stripLeadingGreeting(text, { keepIfOnlyGreeting: true }) : text;
 }
 
 export async function handleUnclearVoiceOutcome({
@@ -818,11 +826,16 @@ export async function handleSingleEvent({
     const history = store
       ? store.getConversationHistory(event.channel, event.senderId)
       : [];
+    const alreadyGreeted =
+      history.some(
+        (h) => !["customer", "user"].includes(String(h?.role || "").toLowerCase())
+      ) || alreadySentVoice;
 
     const turn = await analyzeConversationTurn({
       text: event.text,
       history,
-      isFirstMessage,
+      isFirstMessage: isFirstMessage && !alreadyGreeted,
+      alreadyGreeted,
       alreadySentVoice,
       awaitingWilaya,
       knownWilaya,
@@ -863,6 +876,7 @@ export async function handleSingleEvent({
           matchedProduct,
           audioDir,
           fetchFn,
+          voiceOverrides: { omitGreeting: alreadyGreeted },
         });
       }
 
@@ -1074,7 +1088,9 @@ export async function handleSingleEvent({
         return skipped;
       }
 
-      const replyText = resolvePriceReplyForProduct(config, matchedProduct);
+      const replyText = resolvePriceReplyForProduct(config, matchedProduct, {
+        omitGreeting: alreadyGreeted,
+      });
       const actions = await dispatchPlanActions({
         intent: "send_voice_and_price",
         replyText,
