@@ -304,3 +304,65 @@ test("POST /api/integrations/test auto-upgrades legacy gemini-2.5-flash to gemin
     ctx.cleanup();
   }
 });
+
+test("POST /api/integrations/gemini/models lists and filters user-available text & TTS models", async () => {
+  const seenUrls = [];
+  const mockFetch = async (url) => {
+    seenUrls.push(url);
+    return {
+      ok: true,
+      json: async () => ({
+        models: [
+          {
+            name: "models/gemini-2.5-pro",
+            displayName: "Gemini 2.5 Pro",
+            supportedGenerationMethods: ["generateContent"],
+          },
+          {
+            name: "models/gemini-3.5-flash-lite",
+            displayName: "Gemini 3.5 Flash Lite",
+            supportedGenerationMethods: ["generateContent"],
+          },
+          {
+            name: "models/gemini-3.8-flash-tts",
+            displayName: "Gemini 3.8 Flash TTS",
+            supportedGenerationMethods: ["generateContent"],
+          },
+          {
+            name: "models/gemini-embedding-001",
+            displayName: "Gemini Embedding",
+            supportedGenerationMethods: ["embedContent"],
+          },
+          {
+            name: "models/imagen-4.0-generate",
+            displayName: "Imagen 4",
+            supportedGenerationMethods: ["generateContent"],
+          },
+        ],
+      }),
+    };
+  };
+  const ctx = setupTestServer({ fetchFn: mockFetch });
+  try {
+    const res = await fetch(`${ctx.baseUrl}/api/integrations/gemini/models`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ geminiApiKey: "my-live-key" }),
+    });
+    const data = await res.json();
+    assert.equal(res.status, 200);
+    assert.equal(data.ok, true);
+    assert.match(seenUrls[0], /v1beta\/models\?pageSize=200&key=my-live-key/);
+    assert.deepEqual(
+      data.textModels.map((m) => m.id),
+      ["gemini-3.5-flash-lite", "gemini-2.5-pro"]
+    );
+    assert.deepEqual(
+      data.ttsModels.map((m) => m.id),
+      ["gemini-3.8-flash-tts"]
+    );
+  } finally {
+    ctx.cleanup();
+  }
+});
+

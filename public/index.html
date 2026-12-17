@@ -961,29 +961,31 @@
 
                 <div class="field">
                   <span class="field-label">Gemini API Key</span>
-                  <div class="input-with-eye">
-                    <input id="integGeminiKey" type="password" class="input mono" autocomplete="off" />
-                    <button type="button" class="eye-btn" data-toggle-eye="integGeminiKey" aria-label="Toggle visibility"></button>
+                  <div class="input-with-btn">
+                    <div class="input-with-eye" style="flex:1;">
+                      <input id="integGeminiKey" type="password" class="input mono" autocomplete="off" placeholder="AIza..." />
+                      <button type="button" class="eye-btn" data-toggle-eye="integGeminiKey" aria-label="Toggle visibility"></button>
+                    </div>
+                    <button id="loadGeminiModelsBtn" class="btn btn-secondary btn-sm" type="button" data-i18n="integ.loadGeminiModels">Load My Models</button>
                   </div>
+                  <span id="geminiModelsStatus" class="field-hint" data-i18n="integ.geminiModelsHint">Paste your key to automatically load the exact Gemini models available on your account.</span>
                 </div>
                 <label class="field">
                   <span class="field-label">Gemini Model</span>
-                  <input id="integGeminiModel" type="text" class="input mono" list="geminiModelsList" placeholder="gemini-3.5-flash-lite" />
-                  <datalist id="geminiModelsList">
-                    <option value="gemini-3.5-flash-lite"></option>
-                    <option value="gemini-3.8-flash"></option>
-                    <option value="gemini-4-hydrogen"></option>
-                    <option value="gemini-3.6-flash"></option>
-                  </datalist>
+                  <select id="integGeminiModel" class="input mono">
+                    <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Recommended)</option>
+                    <option value="gemini-3.8-flash">gemini-3.8-flash</option>
+                    <option value="gemini-4-hydrogen">gemini-4-hydrogen</option>
+                    <option value="gemini-3.6-flash">gemini-3.6-flash</option>
+                  </select>
                 </label>
                 <label class="field">
                   <span class="field-label">Gemini TTS Voice Model</span>
-                  <input id="integGeminiTtsModel" type="text" class="input mono" list="geminiTtsModelsList" placeholder="gemini-3.8-flash-tts" />
-                  <datalist id="geminiTtsModelsList">
-                    <option value="gemini-3.8-flash-tts"></option>
-                    <option value="gemini-3.8-flash-lite-tts"></option>
-                    <option value="gemini-3.1-flash-tts-preview"></option>
-                  </datalist>
+                  <select id="integGeminiTtsModel" class="input mono">
+                    <option value="gemini-3.8-flash-tts">gemini-3.8-flash-tts (Recommended)</option>
+                    <option value="gemini-3.8-flash-lite-tts">gemini-3.8-flash-lite-tts</option>
+                    <option value="gemini-3.1-flash-tts-preview">gemini-3.1-flash-tts-preview</option>
+                  </select>
                 </label>
 
                 <div class="field">

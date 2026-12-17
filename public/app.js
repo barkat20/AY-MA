@@ -236,6 +236,8 @@
       "integ.aiKeyword": "Keyword-only (No AI API)",
       "integ.testGemini": "Test Gemini",
       "integ.testOpenai": "Test OpenAI",
+      "integ.loadGeminiModels": "Load My Models",
+      "integ.geminiModelsHint": "Paste your key to automatically load the exact Gemini models available on your account.",
       "orders.title": "Customer Orders",
       "orders.desc": "Automatically captured when customers send their phone number, name, or delivery address.",
       "orders.searchPlaceholder": "Search name, phone, wilaya...",
@@ -504,6 +506,8 @@
       "integ.aiKeyword": "Mots-clés uniquement (Sans API IA)",
       "integ.testGemini": "Tester Gemini",
       "integ.testOpenai": "Tester OpenAI",
+      "integ.loadGeminiModels": "Charger mes modèles",
+      "integ.geminiModelsHint": "Collez votre clé pour charger automatiquement les modèles Gemini disponibles sur votre compte.",
       "orders.title": "Commandes Clients",
       "orders.desc": "Capturées automatiquement lorsqu'un client envoie son numéro, nom ou adresse.",
       "orders.searchPlaceholder": "Rechercher nom, tél, wilaya...",
@@ -772,6 +776,8 @@
       "integ.aiKeyword": "كلمات مفتاحية فقط (بدون API)",
       "integ.testGemini": "اختبار Gemini",
       "integ.testOpenai": "اختبار OpenAI",
+      "integ.loadGeminiModels": "جلب نماذجي",
+      "integ.geminiModelsHint": "الصق مفتاحك لجلب نماذج Gemini المتاحة على حسابك تلقائياً.",
       "orders.title": "طلبات العملاء",
       "orders.desc": "تُسجّل تلقائياً عندما يرسل العميل رقم هاتفه أو اسمه أو عنوانه.",
       "orders.searchPlaceholder": "ابحث بالاسم، الهاتف، الولاية...",
@@ -1242,8 +1248,8 @@
     $("integIgToken").value = integ.metaIgAccessToken || "";
     $("integAiProvider").value = integ.aiProvider || "auto";
     $("integGeminiKey").value = integ.geminiApiKey || "";
-    $("integGeminiModel").value = integ.geminiModel || "gemini-3.5-flash-lite";
-    $("integGeminiTtsModel").value = integ.geminiTtsModel || "gemini-3.8-flash-tts";
+    setSelectValueEnsuringOption($("integGeminiModel"), integ.geminiModel || "gemini-3.5-flash-lite");
+    setSelectValueEnsuringOption($("integGeminiTtsModel"), integ.geminiTtsModel || "gemini-3.8-flash-tts");
     $("integOpenaiKey").value = integ.openaiApiKey || "";
     $("integOpenaiModel").value = integ.openaiModel || "gpt-4o-mini";
     $("integAzureKey").value = integ.azureSpeechKey || "";
@@ -1848,6 +1854,112 @@
     }
   }
 
+  function setSelectValueEnsuringOption(selectEl, val) {
+    if (!selectEl) return;
+    const clean = String(val || "").trim();
+    if (!clean) return;
+    const exists = Array.from(selectEl.options).some((opt) => opt.value === clean);
+    if (!exists) {
+      const opt = document.createElement("option");
+      opt.value = clean;
+      opt.textContent = clean;
+      selectEl.appendChild(opt);
+    }
+    selectEl.value = clean;
+  }
+
+  function populateGeminiModelSelect(selectEl, models, preferredValue) {
+    if (!selectEl || !Array.isArray(models) || models.length === 0) return;
+    const current = String(preferredValue || selectEl.value || "").trim();
+    selectEl.innerHTML = "";
+    models.forEach((m) => {
+      const opt = document.createElement("option");
+      opt.value = m.id;
+      const label =
+        m.displayName && m.displayName.toLowerCase() !== m.id.toLowerCase()
+          ? `${m.id} — ${m.displayName}`
+          : m.id;
+      opt.textContent = label;
+      if (m.description) opt.title = m.description;
+      selectEl.appendChild(opt);
+    });
+    const matched = models.find((m) => m.id === current);
+    if (matched) {
+      selectEl.value = matched.id;
+    } else if (models[0]) {
+      selectEl.value = models[0].id;
+    }
+  }
+
+  let geminiModelsFetchSeq = 0;
+  async function fetchGeminiModelsForKey({ silent = false } = {}) {
+    const keyInput = $("integGeminiKey");
+    const btn = $("loadGeminiModelsBtn");
+    const statusEl = $("geminiModelsStatus");
+    const apiKey = keyInput ? keyInput.value.trim() : "";
+    if (!apiKey) {
+      if (!silent) {
+        if (statusEl) {
+          statusEl.style.color = "var(--danger, #dc2626)";
+          statusEl.textContent = "Enter your Gemini API Key first.";
+        }
+        showToast("Enter your Gemini API Key first", "error");
+      }
+      return;
+    }
+
+    const seq = ++geminiModelsFetchSeq;
+    const origBtnText = btn ? btn.textContent : "";
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "Loading...";
+    }
+    if (statusEl) {
+      statusEl.style.color = "";
+      statusEl.textContent = "Loading models available on your Gemini API key...";
+    }
+
+    try {
+      const res = await apiJson("/api/integrations/gemini/models", {
+        method: "POST",
+        body: JSON.stringify({ geminiApiKey: apiKey }),
+      });
+      if (seq !== geminiModelsFetchSeq) return;
+
+      const textModels = Array.isArray(res.textModels) ? res.textModels : [];
+      const ttsModels = Array.isArray(res.ttsModels) ? res.ttsModels : [];
+
+      if (textModels.length > 0) {
+        populateGeminiModelSelect($("integGeminiModel"), textModels, $("integGeminiModel")?.value);
+      }
+      if (ttsModels.length > 0) {
+        populateGeminiModelSelect($("integGeminiTtsModel"), ttsModels, $("integGeminiTtsModel")?.value);
+      }
+
+      if (statusEl) {
+        statusEl.style.color = "var(--success, #16a34a)";
+        statusEl.textContent = `Loaded ${textModels.length} chat & ${ttsModels.length} TTS models from your API key.`;
+      }
+      if (!silent) {
+        showToast(`Loaded ${textModels.length} chat & ${ttsModels.length} TTS Gemini models`, "success");
+      }
+    } catch (err) {
+      if (seq !== geminiModelsFetchSeq) return;
+      if (statusEl) {
+        statusEl.style.color = "var(--danger, #dc2626)";
+        statusEl.textContent = err.message || "Failed to load Gemini models";
+      }
+      if (!silent) {
+        showToast(err.message || "Failed to load Gemini models", "error");
+      }
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = t("integ.loadGeminiModels") || origBtnText || "Load My Models";
+      }
+    }
+  }
+
   async function loadAll() {
     const [status, config, voiceCatalog] = await Promise.all([
       apiJson("/api/status"),
@@ -1868,6 +1980,10 @@
     renderProducts();
     renderVoiceList();
     applyLanguage(state.lang);
+
+    if (config.integrations?.geminiApiKey) {
+      fetchGeminiModelsForKey({ silent: true });
+    }
 
     await Promise.all([loadTariffs(), loadOrdersAndLogs()]);
   }
@@ -1911,7 +2027,7 @@
       const ms = res.latencyMs ? ` (${res.latencyMs}ms)` : "";
       if (res.ok) {
         if (target === "gemini" && res.model) {
-          $("integGeminiModel").value = res.model;
+          setSelectValueEnsuringOption($("integGeminiModel"), res.model);
         }
         const detail = res.pageName || res.username || res.message || "Connected";
         resultEl.className = "test-result is-ok";
@@ -2504,6 +2620,29 @@
     $("testOpenaiBtn").addEventListener("click", () => runIntegrationTest("openai", $("testOpenaiResult")));
     $("testAzureBtn").addEventListener("click", () => runIntegrationTest("azure", $("testAzureResult")));
     $("testElevenBtn").addEventListener("click", () => runIntegrationTest("elevenlabs", $("testElevenResult")));
+
+    if ($("loadGeminiModelsBtn")) {
+      $("loadGeminiModelsBtn").addEventListener("click", () => fetchGeminiModelsForKey({ silent: false }));
+    }
+    if ($("integGeminiKey")) {
+      let geminiKeyDebounce = null;
+      let lastFetchedKey = "";
+      const triggerGeminiModelFetch = () => {
+        const val = $("integGeminiKey").value.trim();
+        if (val.length >= 20 && val !== lastFetchedKey) {
+          lastFetchedKey = val;
+          fetchGeminiModelsForKey({ silent: true });
+        }
+      };
+      $("integGeminiKey").addEventListener("change", triggerGeminiModelFetch);
+      $("integGeminiKey").addEventListener("input", () => {
+        clearTimeout(geminiKeyDebounce);
+        const val = $("integGeminiKey").value.trim();
+        if (val.length >= 25 && val !== lastFetchedKey) {
+          geminiKeyDebounce = setTimeout(triggerGeminiModelFetch, 450);
+        }
+      });
+    }
 
     $("saveIntegrationsBtn").addEventListener("click", async () => {
       const integ = readIntegrationsForm();

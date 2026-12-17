@@ -665,6 +665,79 @@ ${
     return res.status(400).json({ error: "Unknown integration target" });
   });
 
+  // Admin API: Fetch live available Gemini models for user's API key
+  app.post("/api/integrations/gemini/models", requireAdminIfConfigured, async (req, res) => {
+    const { envSettings } = getContext();
+    const apiKey = String(req.body?.geminiApiKey || envSettings.geminiApiKey || "").trim();
+    if (!apiKey) {
+      return res.status(400).json({ ok: false, error: "Enter your Gemini API Key first" });
+    }
+
+    try {
+      const response = await fetchFn(
+        `https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=${encodeURIComponent(
+          apiKey
+        )}`,
+        { method: "GET", signal: AbortSignal.timeout(8000) }
+      );
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        return res.status(response.status).json({
+          ok: false,
+          error: data?.error?.message || `Gemini HTTP ${response.status}`,
+        });
+      }
+
+      const rawList = Array.isArray(data.models) ? data.models : [];
+      const scoreModel = (id) => {
+        if (/^gemini-3\.5-flash-lite/i.test(id)) return 100;
+        if (/^gemini-3\.8-flash-tts/i.test(id)) return 99;
+        if (/^gemini-3\.8-flash-lite-tts/i.test(id)) return 98;
+        if (/^gemini-4-/i.test(id)) return 95;
+        if (/^gemini-3\.8-/i.test(id)) return 92;
+        if (/^gemini-3\.6-/i.test(id)) return 90;
+        if (/^gemini-3\.5-/i.test(id)) return 88;
+        if (/^gemini-3/i.test(id)) return 80;
+        if (/^gemini-2\.5/i.test(id)) return 40;
+        if (/^gemini-2\.0/i.test(id)) return 20;
+        return 50;
+      };
+
+      const usable = rawList
+        .filter((m) => {
+          const methods = Array.isArray(m.supportedGenerationMethods)
+            ? m.supportedGenerationMethods
+            : [];
+          const id = String(m.name || "").replace(/^models\//, "");
+          if (!methods.includes("generateContent")) return false;
+          if (/(embedding|imagen|veo|lyria|aqa|bisheng)/i.test(id)) return false;
+          return /^gemini-/i.test(id);
+        })
+        .map((m) => {
+          const id = String(m.name || "").replace(/^models\//, "");
+          return {
+            id,
+            displayName: m.displayName || id,
+            description: m.description || "",
+            isTts: /tts/i.test(id),
+          };
+        })
+        .sort((a, b) => scoreModel(b.id) - scoreModel(a.id) || a.id.localeCompare(b.id));
+
+      const textModels = usable.filter((m) => !m.isTts);
+      const ttsModels = usable.filter((m) => m.isTts);
+
+      return res.json({
+        ok: true,
+        textModels,
+        ttsModels,
+        total: usable.length,
+      });
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: err.message });
+    }
+  });
+
   // Admin API: Voice Generator Catalog & Preview Synthesis
   app.get("/api/voice/catalog", requireAdminIfConfigured, (_req, res) => {
     const { envSettings } = getContext();
