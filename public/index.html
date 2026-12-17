@@ -525,6 +525,44 @@
                 </label>
 
                 <div class="field">
+                  <span class="field-label" data-i18n="messaging.intentModesTitle">Output Mode per Built-in Reply (Full Control)</span>
+                  <div class="form-grid cols-2">
+                    <label class="field">
+                      <span class="field-hint" data-i18n="messaging.modeDelivery">Delivery Tariffs</span>
+                      <select id="intentModeDelivery" class="input input-sm">
+                        <option value="text_only" data-i18n="rules.modeTextOnly">Text Only</option>
+                        <option value="voice_only" data-i18n="rules.modeVoiceOnly">Voice Only</option>
+                        <option value="both" data-i18n="rules.modeBoth">Both (Text + Voice)</option>
+                      </select>
+                    </label>
+                    <label class="field">
+                      <span class="field-hint" data-i18n="messaging.modeAskWilaya">Ask Wilaya Prompt</span>
+                      <select id="intentModeAskWilaya" class="input input-sm">
+                        <option value="text_only" data-i18n="rules.modeTextOnly">Text Only</option>
+                        <option value="voice_only" data-i18n="rules.modeVoiceOnly">Voice Only</option>
+                        <option value="both" data-i18n="rules.modeBoth">Both (Text + Voice)</option>
+                      </select>
+                    </label>
+                    <label class="field">
+                      <span class="field-hint" data-i18n="messaging.modeSmartFaq">Smart FAQ &amp; Total Price</span>
+                      <select id="intentModeSmartFaq" class="input input-sm">
+                        <option value="text_only" data-i18n="rules.modeTextOnly">Text Only</option>
+                        <option value="voice_only" data-i18n="rules.modeVoiceOnly">Voice Only</option>
+                        <option value="both" data-i18n="rules.modeBoth">Both (Text + Voice)</option>
+                      </select>
+                    </label>
+                    <label class="field">
+                      <span class="field-hint" data-i18n="messaging.modeGeneral">General Greetings</span>
+                      <select id="intentModeGeneral" class="input input-sm">
+                        <option value="text_only" data-i18n="rules.modeTextOnly">Text Only</option>
+                        <option value="voice_only" data-i18n="rules.modeVoiceOnly">Voice Only</option>
+                        <option value="both" data-i18n="rules.modeBoth">Both (Text + Voice)</option>
+                      </select>
+                    </label>
+                  </div>
+                </div>
+
+                <div class="field">
                   <span class="field-label" data-i18n="messaging.priceReplyText">Default Price Reply Text</span>
                   <div class="var-chips" data-target="msgPriceReplyText">
                     <button type="button" class="var-chip" data-var="{productName}">{productName}</button>
@@ -549,6 +587,27 @@
                 </div>
               </div>
             </div>
+          </div>
+
+          <!-- Custom Reply Rules & AI Conversation Scenarios -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title" data-i18n="rules.cardTitle">Custom AI Reply Rules &amp; Scenarios (Full Control)</h3>
+                <p class="card-desc" data-i18n="rules.cardDesc">Add exact messages or scenarios the AI should answer, choose Text Only, Voice Only, or Both per rule, and let AI analyze the conversation before replying.</p>
+              </div>
+              <div class="btn-row wrap">
+                <label class="inline-field" style="gap:8px;">
+                  <input id="msgAnalyzeBeforeReply" type="checkbox" class="switch" />
+                  <span data-i18n="rules.analyzeToggle">Analyze Conversation Before Answering</span>
+                </label>
+                <button id="addRuleBtn" class="btn btn-primary btn-sm" type="button">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="15" height="15"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  <span data-i18n="rules.addRule">Add Reply Rule</span>
+                </button>
+              </div>
+            </div>
+            <div id="customRulesList" class="rules-grid"></div>
           </div>
 
           <!-- Comments Automation -->
@@ -1282,6 +1341,123 @@
         <div class="modal-footer">
           <button id="cancelProductModal" class="btn btn-secondary" type="button" data-i18n="common.cancel">Cancel</button>
           <button class="btn btn-primary" type="submit" data-i18n="products.saveProduct">Save Product</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Custom Reply Rule Editor Modal -->
+  <div id="ruleModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="ruleModalTitle">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3 id="ruleModalTitle" class="modal-title" data-i18n="rules.modalAdd">Add Reply Rule</h3>
+        <button id="closeRuleModal" class="icon-btn" type="button" aria-label="Close modal">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form id="ruleForm" class="modal-body form-grid">
+        <input id="ruleEditId" type="hidden" />
+        <div class="form-grid cols-2">
+          <label class="field">
+            <span class="field-label" data-i18n="rules.name">Rule Name</span>
+            <input id="ruleName" type="text" class="input" required placeholder="e.g. Warranty &amp; Original Check" />
+          </label>
+          <label class="field switch-field">
+            <div>
+              <span class="field-label" data-i18n="rules.enabled">Rule Active</span>
+              <span class="field-hint" data-i18n="rules.enabledHint">AI &amp; keyword engine will use this rule</span>
+            </div>
+            <input id="ruleEnabled" type="checkbox" class="switch" checked />
+          </label>
+        </div>
+
+        <label class="field">
+          <span class="field-label" data-i18n="rules.condition">When should the AI answer this? (Customer scenario)</span>
+          <input id="ruleCondition" type="text" class="input" dir="auto" placeholder="e.g. Customer asks if the product is original, asks about warranty, or asks how to return" />
+        </label>
+
+        <label class="field">
+          <span class="field-label" data-i18n="rules.keywords">Trigger Keywords (optional, comma-separated — works even without AI)</span>
+          <input id="ruleKeywords" type="text" class="input" dir="auto" placeholder="original, garantie, اصلي, ضمان, تبديل" />
+        </label>
+
+        <div class="form-grid cols-2">
+          <label class="field">
+            <span class="field-label" data-i18n="rules.responseMode">Reply Format (Full Control)</span>
+            <select id="ruleResponseMode" class="input">
+              <option value="both" data-i18n="rules.modeBoth">Both (Text + Voice)</option>
+              <option value="text_only" data-i18n="rules.modeTextOnly">Text Only</option>
+              <option value="voice_only" data-i18n="rules.modeVoiceOnly">Voice Only</option>
+            </select>
+          </label>
+          <label class="field" id="ruleSendOrderWrap">
+            <span class="field-label" data-i18n="rules.sendOrder">Send Order (when Both)</span>
+            <select id="ruleSendOrder" class="input">
+              <option value="text_then_voice" data-i18n="messaging.sendOrderTextVoice">Text then Voice Note</option>
+              <option value="voice_then_text" data-i18n="messaging.sendOrderVoiceText">Voice Note then Text</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="field" id="ruleReplyTextWrap">
+          <span class="field-label" data-i18n="rules.replyText">Message Text to Send (or base facts for AI)</span>
+          <div class="var-chips" data-target="ruleReplyText">
+            <button type="button" class="var-chip" data-var="{productName}">{productName}</button>
+            <button type="button" class="var-chip" data-var="{price}">{price}</button>
+            <button type="button" class="var-chip" data-var="{priceAlf}">{priceAlf}</button>
+            <button type="button" class="var-chip" data-var="{currency}">{currency}</button>
+            <button type="button" class="var-chip" data-var="{variants}">{variants}</button>
+            <button type="button" class="var-chip" data-var="{storeName}">{storeName}</button>
+          </div>
+          <textarea id="ruleReplyText" class="input textarea" rows="3" dir="auto" placeholder="أكيد خويا في {storeName} نضمنولك منتج {productName} أصلي 100%..."></textarea>
+        </div>
+
+        <div id="ruleVoiceOptions" class="form-grid">
+          <div class="form-grid cols-2">
+            <label class="field">
+              <span class="field-label" data-i18n="rules.voiceSource">Voice Source</span>
+              <select id="ruleVoiceSource" class="input">
+                <option value="ai_voice" data-i18n="rules.voiceAi">AI Darija Voice Generator</option>
+                <option value="uploaded_file" data-i18n="rules.voiceFile">Uploaded Audio File</option>
+                <option value="external_url" data-i18n="rules.voiceUrl">External Audio URL</option>
+              </select>
+            </label>
+            <label class="field" id="ruleVoiceGenderWrap">
+              <span class="field-label" data-i18n="rules.voiceGender">AI Voice Speaker Gender</span>
+              <select id="ruleVoiceGender" class="input">
+                <option value="auto" data-i18n="rules.voiceGenderAuto">Default (from Voice Generator)</option>
+                <option value="female" data-i18n="vg.female">Female</option>
+                <option value="male" data-i18n="vg.male">Male</option>
+              </select>
+            </label>
+            <label class="field hidden" id="ruleVoiceFileWrap">
+              <span class="field-label" data-i18n="rules.pickAudioFile">Audio File from Voice Library</span>
+              <select id="ruleVoiceFile" class="input">
+                <option value="">(Global Default Voice File)</option>
+              </select>
+            </label>
+            <label class="field hidden" id="ruleVoiceUrlWrap">
+              <span class="field-label" data-i18n="rules.externalAudioUrl">External Audio URL</span>
+              <input id="ruleVoiceUrl" type="url" class="input" placeholder="https://cdn.example.com/answer.mp3" />
+            </label>
+          </div>
+          <label class="field" id="ruleVoiceScriptWrap">
+            <span class="field-label" data-i18n="rules.voiceScript">Custom AI Voice Script (optional — leave blank to speak the analyzed answer in Darija)</span>
+            <textarea id="ruleVoiceScript" class="input textarea" rows="2" dir="auto" placeholder="سلام خويا المنتج هذا أصلي ومعاه ضمان..."></textarea>
+          </label>
+        </div>
+
+        <label class="field switch-field">
+          <div>
+            <span class="field-label" data-i18n="rules.aiAdapt">Analyze Full Conversation &amp; Adapt Answer</span>
+            <span class="field-hint" data-i18n="rules.aiAdaptHint">AI reads previous messages (product, wilaya, language) to tailor the exact reply naturally</span>
+          </div>
+          <input id="ruleAiAnalyzeContext" type="checkbox" class="switch" checked />
+        </label>
+
+        <div class="modal-footer">
+          <button id="cancelRuleModal" class="btn btn-secondary" type="button" data-i18n="common.cancel">Cancel</button>
+          <button class="btn btn-primary" type="submit" data-i18n="rules.saveRule">Save Rule</button>
         </div>
       </form>
     </div>

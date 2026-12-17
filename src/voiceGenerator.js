@@ -456,7 +456,7 @@ export function selectTtsProviderAndVoice({ config, envSettings, overrides = {} 
   }
 
   const gender = overrides.gender || vg.gender || "female";
-  let voiceId = overrides.voiceId || vg.voiceId || "";
+  let voiceId = overrides.voiceId !== undefined ? overrides.voiceId : vg.voiceId || "";
   const customVoiceId = overrides.customVoiceId ?? vg.customVoiceId ?? "";
 
   if (provider === "elevenlabs" && customVoiceId && customVoiceId.trim()) {

@@ -45,7 +45,12 @@
       "price": 2500,
       "variants": "Standard",
       "description": "Main store item with nationwide cash-on-delivery.",
-      "keywords": ["product", "item", "المنتج", "produit"],
+      "keywords": [
+        "product",
+        "item",
+        "المنتج",
+        "produit"
+      ],
       "priceReplyText": "",
       "voiceFile": "",
       "voiceUrl": "",
@@ -85,7 +90,16 @@
     "customPriceKeywords": [],
     "customOrderKeywords": [],
     "ignoreKeywords": [],
-    "orderAutoSilence": true
+    "orderAutoSilence": true,
+    "analyzeBeforeReply": true,
+    "intentModes": {
+      "priceInquiry": "default",
+      "deliveryTariff": "text_only",
+      "askWilaya": "text_only",
+      "smartFaq": "text_only",
+      "generalReply": "text_only"
+    },
+    "customRules": []
   },
   "delivery": {
     "enabled": true,

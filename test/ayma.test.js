@@ -429,4 +429,238 @@ test("POST /api/simulate honors voiceMode overrides (ai_female, ai_male, text_on
   }
 });
 
+test("Custom Reply Rules support text_only, voice_only, both, and intentModes output control", async () => {
+  const mockFetch = async () => ({
+    ok: true,
+    arrayBuffer: async () => Buffer.from("ID3customrulemock"),
+  });
+  const ctx = setupTestServer({ fetchFn: mockFetch });
+  try {
+    const saveRes = await fetch(`${ctx.baseUrl}/api/config`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        integrations: {
+          aiProvider: "keyword",
+          azureSpeechKey: "az-rule-key",
+          azureSpeechRegion: "francecentral",
+        },
+        messaging: {
+          intentModes: {
+            deliveryTariff: "both",
+          },
+          customRules: [
+            {
+              id: "rule_cod",
+              name: "COD Info",
+              enabled: true,
+              keywords: ["paiement", "استلام"],
+              responseMode: "text_only",
+              replyText: "الدفع عند الاستلام فقط",
+              aiAnalyzeContext: true,
+            },
+            {
+              id: "rule_promo",
+              name: "Promo Voice Only",
+              enabled: true,
+              keywords: ["promo", "تخفيض"],
+              responseMode: "voice_only",
+              replyText: "كاين تخفيض هايل",
+              voiceSource: "ai_voice",
+              voiceGender: "male",
+              voiceScript: "مرحبا خويا كاين تخفيض هايل اليوم!",
+              aiAnalyzeContext: true,
+            },
+            {
+              id: "rule_warranty",
+              name: "Warranty Both",
+              enabled: true,
+              keywords: ["garantie", "ضمان"],
+              responseMode: "both",
+              sendOrder: "voice_then_text",
+              replyText: "المنتج مضمون 100%",
+              voiceSource: "ai_voice",
+              voiceGender: "female",
+              voiceScript: "أكيد عندنا ضمان على المنتج!",
+              aiAnalyzeContext: true,
+            },
+          ],
+        },
+      }),
+    });
+    assert.equal(saveRes.status, 200);
+
+    // 1. text_only rule
+    const codRes = await fetch(`${ctx.baseUrl}/api/simulate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: "كيفاش الدفع عند الاستلام؟" }),
+    });
+    const codData = await codRes.json();
+    assert.equal(codData.analysis.matchedRule, "COD Info");
+    assert.equal(codData.replySteps.length, 1);
+    assert.equal(codData.replySteps[0].type, "text");
+    assert.match(codData.replySteps[0].text, /الدفع عند الاستلام/);
+
+    // 2. voice_only rule (male)
+    const promoRes = await fetch(`${ctx.baseUrl}/api/simulate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: "هل يوجد تخفيض؟" }),
+    });
+    const promoData = await promoRes.json();
+    assert.equal(promoData.analysis.matchedRule, "Promo Voice Only");
+    assert.equal(promoData.replySteps.length, 1);
+    assert.equal(promoData.replySteps[0].type, "audio");
+    assert.equal(promoData.replySteps[0].ready, true);
+    assert.equal(promoData.replySteps[0].voiceId, "ar-DZ-IsmaelNeural");
+
+    // 3. both rule (voice_then_text, female)
+    const warRes = await fetch(`${ctx.baseUrl}/api/simulate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: "كاين ضمان؟" }),
+    });
+    const warData = await warRes.json();
+    assert.equal(warData.analysis.matchedRule, "Warranty Both");
+    assert.equal(warData.replySteps.length, 2);
+    assert.equal(warData.replySteps[0].type, "audio");
+    assert.equal(warData.replySteps[0].voiceId, "ar-DZ-AminaNeural");
+    assert.equal(warData.replySteps[1].type, "text");
+
+    // 4. Built-in deliveryTariff set to "both" sends text + voice
+    const delivRes = await fetch(`${ctx.baseUrl}/api/simulate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: "توصيل وهران شحال؟" }),
+    });
+    const delivData = await delivRes.json();
+    assert.equal(delivData.replySteps.length, 2);
+    assert.equal(delivData.replySteps[0].type, "text");
+    assert.equal(delivData.replySteps[1].type, "audio");
+    assert.equal(delivData.replySteps[1].ready, true);
+  } finally {
+    ctx.cleanup();
+  }
+});
+
+test("AI analyzes conversation history before answering custom rule with tailored text & voice", async () => {
+  let lastGeminiPrompt = "";
+  const mockFetch = async (url, opts) => {
+    if (String(url).includes("tts.speech.microsoft.com")) {
+      return {
+        ok: true,
+        arrayBuffer: async () => Buffer.from("ID3contextmp3"),
+      };
+    }
+    const body = JSON.parse(opts.body);
+    lastGeminiPrompt = body.contents[0].parts[0].text;
+    return {
+      ok: true,
+      json: async () => ({
+        candidates: [
+          {
+            content: {
+              parts: [
+                {
+                  text: JSON.stringify({
+                    intent: "custom_rule",
+                    matchedRuleId: "rule_orig",
+                    matchedProductId: "prod_watch",
+                    wilayaCode: null,
+                    adaptedReply: "نعم خويا ساعة Smart Watch Pro أصلية 100% وفيها ضمان سنة كاملة.",
+                    adaptedVoiceScript: "أكيد خويا الساعة الذكية أصلية مية بالمية وفيها ضمان عام كامل!",
+                    contextSummary: "Follow-up on Smart Watch Pro authenticity",
+                    reason: "Matched Warranty rule with Smart Watch Pro from conversation history",
+                  }),
+                },
+              ],
+            },
+          },
+        ],
+      }),
+    };
+  };
+
+  const ctx = setupTestServer({ fetchFn: mockFetch });
+  try {
+    await fetch(`${ctx.baseUrl}/api/config`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        integrations: {
+          aiProvider: "gemini",
+          geminiApiKey: "gem-test-ctx",
+          azureSpeechKey: "az-test-ctx",
+          azureSpeechRegion: "francecentral",
+        },
+        products: [
+          {
+            id: "prod_watch",
+            name: "Smart Watch Pro",
+            price: 4500,
+            keywords: ["watch", "ساعة"],
+            active: true,
+            isDefault: true,
+          },
+        ],
+        messaging: {
+          analyzeBeforeReply: true,
+          voiceGenerator: {
+            enabled: true,
+            provider: "azure",
+            useAiDarijaRewrite: false,
+          },
+          customRules: [
+            {
+              id: "rule_orig",
+              name: "Originality & Warranty",
+              enabled: true,
+              condition: "Customer asks if item is original or about warranty",
+              keywords: [],
+              responseMode: "both",
+              sendOrder: "text_then_voice",
+              replyText: "المنتج أصلي مع ضمان.",
+              voiceSource: "ai_voice",
+              voiceGender: "female",
+              voiceScript: "",
+              aiAnalyzeContext: true,
+            },
+          ],
+        },
+      }),
+    });
+
+    // Turn 1: Customer mentions Smart Watch Pro price
+    await fetch(`${ctx.baseUrl}/api/simulate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: "شحال سعر الساعة Smart Watch Pro؟" }),
+    });
+
+    // Turn 2: Customer asks follow-up WITHOUT repeating product name
+    const turn2 = await fetch(`${ctx.baseUrl}/api/simulate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: "بصح راهي أصلية؟" }),
+    });
+    const turn2Data = await turn2.json();
+
+    assert.match(lastGeminiPrompt, /Full recent conversation:/);
+    assert.match(lastGeminiPrompt, /Smart Watch Pro/);
+    assert.equal(turn2Data.analysis.matchedRule, "Originality & Warranty");
+    assert.equal(turn2Data.analysis.product, "Smart Watch Pro");
+    assert.equal(turn2Data.analysis.contextSummary, "Follow-up on Smart Watch Pro authenticity");
+    assert.equal(turn2Data.replySteps.length, 2);
+    assert.equal(turn2Data.replySteps[0].type, "text");
+    assert.match(turn2Data.replySteps[0].text, /Smart Watch Pro أصلية/);
+    assert.equal(turn2Data.replySteps[1].type, "audio");
+    assert.equal(turn2Data.replySteps[1].ready, true);
+    assert.match(turn2Data.replySteps[1].generatedScript, /الساعة الذكية أصلية/);
+  } finally {
+    ctx.cleanup();
+  }
+});
+
+
 

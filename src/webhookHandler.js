@@ -131,6 +131,7 @@ export async function resolveEffectiveVoiceForProduct({
   matchedProduct,
   audioDir,
   fetchFn,
+  overrides = {},
 }) {
   const vg = config?.messaging?.voiceGenerator;
   if (vg?.enabled === true) {
@@ -141,6 +142,7 @@ export async function resolveEffectiveVoiceForProduct({
         product: matchedProduct,
         audioDir,
         fetchFn,
+        overrides,
       });
       if (gen.ok) {
         return {
@@ -158,7 +160,7 @@ export async function resolveEffectiveVoiceForProduct({
           error: gen.error,
         };
       }
-    } catch {
+    } catch (err) {
       if (vg.fallbackToStaticVoice === false) {
         return {
           ready: false,
@@ -166,6 +168,7 @@ export async function resolveEffectiveVoiceForProduct({
           url: null,
           localPath: null,
           filename: null,
+          error: err?.message || "Voice generation failed",
         };
       }
     }
@@ -174,6 +177,176 @@ export async function resolveEffectiveVoiceForProduct({
   return matchedProduct?.voiceFile || matchedProduct?.voiceUrl
     ? resolveVoiceSource(config, envSettings, audioDir, matchedProduct)
     : staticVoiceSource;
+}
+
+export function resolveIntentOutputPlan(intent, config, rule = null) {
+  const globalOrder = config?.messaging?.sendOrder || "text_then_voice";
+  const modes = config?.messaging?.intentModes || {};
+
+  if (intent === "custom_rule" && rule) {
+    const mode = rule.responseMode || "both";
+    return {
+      mode,
+      sendText: mode !== "voice_only",
+      sendVoice: mode !== "text_only",
+      order: rule.sendOrder === "voice_then_text" ? "voice_then_text" : "text_then_voice",
+    };
+  }
+
+  const bothOrder = globalOrder === "voice_then_text" ? "voice_then_text" : "text_then_voice";
+
+  if (intent === "send_voice_and_price") {
+    const override = modes.priceInquiry || "default";
+    if (override === "text_only") {
+      return { mode: "text_only", sendText: true, sendVoice: false, order: bothOrder };
+    }
+    if (override === "voice_only") {
+      return { mode: "voice_only", sendText: false, sendVoice: true, order: bothOrder };
+    }
+    if (override === "both") {
+      return { mode: "both", sendText: true, sendVoice: true, order: bothOrder };
+    }
+    return {
+      mode: globalOrder,
+      sendText: globalOrder !== "voice_only",
+      sendVoice: globalOrder !== "text_only",
+      order: bothOrder,
+    };
+  }
+
+  const modeKeyMap = {
+    send_delivery_tariff: "deliveryTariff",
+    ask_wilaya: "askWilaya",
+    answer_smart: "smartFaq",
+    general_reply: "generalReply",
+  };
+  const key = modeKeyMap[intent];
+  const mode = (key && modes[key]) || "text_only";
+  return {
+    mode,
+    sendText: mode !== "voice_only",
+    sendVoice: mode !== "text_only",
+    order: bothOrder,
+  };
+}
+
+export async function resolveVoiceForReply({
+  intent,
+  rule = null,
+  textToSpeak = "",
+  customScript = "",
+  config,
+  envSettings,
+  staticVoiceSource,
+  matchedProduct,
+  audioDir,
+  fetchFn,
+  voiceOverrides = {},
+}) {
+  if (intent === "custom_rule" && rule) {
+    if (rule.voiceSource === "uploaded_file" && rule.voiceFile) {
+      return resolveVoiceSource(config, envSettings, audioDir, {
+        voiceFile: rule.voiceFile,
+        voiceUrl: "",
+      });
+    }
+    if (rule.voiceSource === "external_url" && rule.voiceUrl) {
+      return resolveVoiceSource(config, envSettings, audioDir, {
+        voiceFile: "",
+        voiceUrl: rule.voiceUrl,
+      });
+    }
+    const scriptText = String(customScript || textToSpeak || "").trim();
+    const overrides = {
+      ...(rule.voiceGender && rule.voiceGender !== "auto"
+        ? { gender: rule.voiceGender, voiceId: "" }
+        : {}),
+      ...voiceOverrides,
+    };
+    try {
+      const gen = await generateVoiceAudio({
+        config,
+        envSettings,
+        product: matchedProduct,
+        customText: scriptText,
+        audioDir,
+        fetchFn,
+        overrides,
+      });
+      if (gen.ok) return { ...gen, generated: true };
+      return {
+        ready: false,
+        mode: "generator_failed",
+        url: null,
+        localPath: null,
+        filename: null,
+        error: gen.error,
+      };
+    } catch (err) {
+      return {
+        ready: false,
+        mode: "generator_failed",
+        url: null,
+        localPath: null,
+        filename: null,
+        error: err?.message || "Voice generation failed",
+      };
+    }
+  }
+
+  if (intent === "send_voice_and_price") {
+    return resolveEffectiveVoiceForProduct({
+      config,
+      envSettings,
+      staticVoiceSource,
+      matchedProduct,
+      audioDir,
+      fetchFn,
+      overrides: voiceOverrides,
+    });
+  }
+
+  // Built-in delivery / ask_wilaya / smartFaq / generalReply when set to voice_only or both
+  const scriptText = String(customScript || textToSpeak || "").trim();
+  if (config?.messaging?.voiceGenerator?.enabled === true || scriptText) {
+    try {
+      const gen = await generateVoiceAudio({
+        config,
+        envSettings,
+        product: matchedProduct,
+        customText: scriptText,
+        audioDir,
+        fetchFn,
+        overrides: voiceOverrides,
+      });
+      if (gen.ok) return { ...gen, generated: true };
+      if (staticVoiceSource?.ready && config?.messaging?.voiceGenerator?.fallbackToStaticVoice !== false) {
+        return staticVoiceSource;
+      }
+      return {
+        ready: false,
+        mode: "generator_failed",
+        url: null,
+        localPath: null,
+        filename: null,
+        error: gen.error,
+      };
+    } catch (err) {
+      if (staticVoiceSource?.ready && config?.messaging?.voiceGenerator?.fallbackToStaticVoice !== false) {
+        return staticVoiceSource;
+      }
+      return {
+        ready: false,
+        mode: "generator_failed",
+        url: null,
+        localPath: null,
+        filename: null,
+        error: err?.message || "Voice generation failed",
+      };
+    }
+  }
+
+  return staticVoiceSource;
 }
 
 export function resolvePriceReplyForProduct(config, product) {
@@ -363,6 +536,115 @@ export async function handleSingleEvent({
       matchProductInText(event.text, config) ||
       getDefaultProduct(config);
 
+    const dispatchPlanActions = async ({
+      intent,
+      rule = null,
+      replyText = "",
+      voiceScript = "",
+    }) => {
+      const plan = resolveIntentOutputPlan(intent, config, rule);
+      let effectiveVoice = null;
+      if (plan.sendVoice) {
+        effectiveVoice = await resolveVoiceForReply({
+          intent,
+          rule,
+          textToSpeak: replyText,
+          customScript: voiceScript,
+          config,
+          envSettings,
+          staticVoiceSource: voiceSource,
+          matchedProduct,
+          audioDir,
+          fetchFn,
+        });
+      }
+
+      const actions = [];
+      const doVoice = async () =>
+        sendAudioMessage({
+          channel: event.channel,
+          recipientId: event.senderId,
+          accountId: event.recipientId,
+          voiceSource: effectiveVoice,
+          envSettings,
+          fetchFn,
+        });
+      const doText = async () => {
+        if (!String(replyText || "").trim()) {
+          return {
+            ok: false,
+            channel: event.channel,
+            type: "text",
+            error: "Reply text is empty",
+          };
+        }
+        return sendTextMessage({
+          channel: event.channel,
+          recipientId: event.senderId,
+          accountId: event.recipientId,
+          text: replyText,
+          envSettings,
+          fetchFn,
+        });
+      };
+
+      if (plan.sendText && plan.sendVoice) {
+        if (plan.order === "voice_then_text") {
+          actions.push(await doVoice());
+          actions.push(await doText());
+        } else {
+          actions.push(await doText());
+          actions.push(await doVoice());
+        }
+      } else if (plan.sendVoice) {
+        actions.push(await doVoice());
+      } else if (plan.sendText) {
+        actions.push(await doText());
+      }
+
+      for (const r of actions) {
+        if (r.data?.message_id) store?.markBotSentMessageId(r.data.message_id);
+      }
+      return actions;
+    };
+
+    if (turn.intent === "custom_rule") {
+      const matchedRule = (config?.messaging?.customRules || []).find(
+        (r) => r.id === turn.matchedRuleId
+      );
+      if (matchedRule) {
+        store?.clearAwaitingWilaya(event.channel, event.senderId);
+        const replyText = turn.adaptedReply || turn.smartReply || "";
+        const voiceScript = turn.adaptedVoiceScript || replyText;
+        const actions = await dispatchPlanActions({
+          intent: "custom_rule",
+          rule: matchedRule,
+          replyText,
+          voiceScript,
+        });
+        store?.addConversationTurn(
+          event.channel,
+          event.senderId,
+          agentName,
+          replyText || `[Voice rule: ${matchedRule.name}]`
+        );
+        const record = {
+          channel: event.channel,
+          senderId: event.senderId,
+          incomingText: event.text,
+          product: matchedProduct?.name || null,
+          matchedRule: matchedRule.name,
+          contextSummary: turn.contextSummary || null,
+          provider: turn.provider,
+          action: "replied_custom_rule",
+          reason: turn.reason || `Matched rule: ${matchedRule.name}`,
+          results: actions,
+        };
+        store?.addLog(record);
+        return record;
+      }
+    }
+
     if (turn.intent === "send_delivery_tariff") {
       const wilaya =
         getWilayaByCode(turn.wilayaCode, config) ||
@@ -371,15 +653,11 @@ export async function handleSingleEvent({
         store?.clearAwaitingWilaya(event.channel, event.senderId);
         store?.setKnownWilaya(event.channel, event.senderId, wilaya);
         const replyText = formatWilayaReply(wilaya, config);
-        const res = await sendTextMessage({
-          channel: event.channel,
-          recipientId: event.senderId,
-          accountId: event.recipientId,
-          text: replyText,
-          envSettings,
-          fetchFn,
+        const actions = await dispatchPlanActions({
+          intent: "send_delivery_tariff",
+          replyText,
+          voiceScript: turn.adaptedVoiceScript || replyText,
         });
-        if (res.data?.message_id) store?.markBotSentMessageId(res.data.message_id);
         store?.addConversationTurn(event.channel, event.senderId, agentName, replyText);
         const record = {
           channel: event.channel,
@@ -388,7 +666,7 @@ export async function handleSingleEvent({
           provider: turn.provider,
           action: "replied_delivery_tariff",
           reason: `Zone: ${wilaya.nameAr} (${wilaya.code})`,
-          results: [res],
+          results: actions,
         };
         store?.addLog(record);
         return record;
@@ -410,15 +688,11 @@ export async function handleSingleEvent({
       });
       const askText = formatAskWilayaPrompt(gender, config);
       store?.setAwaitingWilaya(event.channel, event.senderId);
-      const res = await sendTextMessage({
-        channel: event.channel,
-        recipientId: event.senderId,
-        accountId: event.recipientId,
-        text: askText,
-        envSettings,
-        fetchFn,
+      const actions = await dispatchPlanActions({
+        intent: "ask_wilaya",
+        replyText: askText,
+        voiceScript: askText,
       });
-      if (res.data?.message_id) store?.markBotSentMessageId(res.data.message_id);
       store?.addConversationTurn(event.channel, event.senderId, agentName, askText);
       const record = {
         channel: event.channel,
@@ -427,7 +701,7 @@ export async function handleSingleEvent({
         provider: turn.provider,
         action: "asked_delivery_wilaya",
         reason: `Delivery price asked without zone (gender=${gender})`,
-        results: [res],
+        results: actions,
       };
       store?.addLog(record);
       return record;
@@ -435,15 +709,11 @@ export async function handleSingleEvent({
 
     if (turn.intent === "answer_smart" && turn.smartReply) {
       store?.clearAwaitingWilaya(event.channel, event.senderId);
-      const res = await sendTextMessage({
-        channel: event.channel,
-        recipientId: event.senderId,
-        accountId: event.recipientId,
-        text: turn.smartReply,
-        envSettings,
-        fetchFn,
+      const actions = await dispatchPlanActions({
+        intent: "answer_smart",
+        replyText: turn.smartReply,
+        voiceScript: turn.adaptedVoiceScript || turn.smartReply,
       });
-      if (res.data?.message_id) store?.markBotSentMessageId(res.data.message_id);
       store?.addConversationTurn(event.channel, event.senderId, agentName, turn.smartReply);
       const record = {
         channel: event.channel,
@@ -452,22 +722,18 @@ export async function handleSingleEvent({
         provider: turn.provider,
         action: "answered_smart_faq",
         reason: turn.reason || "Smart FAQ / total answer",
-        results: [res],
+        results: actions,
       };
       store?.addLog(record);
       return record;
     }
 
     if (turn.intent === "general_reply" && turn.generalReply) {
-      const res = await sendTextMessage({
-        channel: event.channel,
-        recipientId: event.senderId,
-        accountId: event.recipientId,
-        text: turn.generalReply,
-        envSettings,
-        fetchFn,
+      const actions = await dispatchPlanActions({
+        intent: "general_reply",
+        replyText: turn.generalReply,
+        voiceScript: turn.adaptedVoiceScript || turn.generalReply,
       });
-      if (res.data?.message_id) store?.markBotSentMessageId(res.data.message_id);
       store?.addConversationTurn(event.channel, event.senderId, agentName, turn.generalReply);
       const record = {
         channel: event.channel,
@@ -476,7 +742,7 @@ export async function handleSingleEvent({
         provider: turn.provider,
         action: "replied_general_message",
         reason: turn.reason || "General message reply",
-        results: [res],
+        results: actions,
       };
       store?.addLog(record);
       return record;
@@ -495,62 +761,12 @@ export async function handleSingleEvent({
         return skipped;
       }
 
-      const effectiveVoice = await resolveEffectiveVoiceForProduct({
-        config,
-        envSettings,
-        staticVoiceSource: voiceSource,
-        matchedProduct,
-        audioDir,
-        fetchFn,
-      });
       const replyText = resolvePriceReplyForProduct(config, matchedProduct);
+      const actions = await dispatchPlanActions({
+        intent: "send_voice_and_price",
+        replyText,
+      });
 
-      const actions = [];
-      const sendVoice = async () =>
-        sendAudioMessage({
-          channel: event.channel,
-          recipientId: event.senderId,
-          accountId: event.recipientId,
-          voiceSource: effectiveVoice,
-          envSettings,
-          fetchFn,
-        });
-
-      const sendWritten = async () => {
-        if (!replyText.trim()) {
-          return {
-            ok: false,
-            channel: event.channel,
-            type: "text",
-            error: "priceReplyText is empty",
-          };
-        }
-        return sendTextMessage({
-          channel: event.channel,
-          recipientId: event.senderId,
-          accountId: event.recipientId,
-          text: replyText,
-          envSettings,
-          fetchFn,
-        });
-      };
-
-      const sendOrder = messagingCfg.sendOrder || "text_then_voice";
-      if (sendOrder === "voice_only") {
-        actions.push(await sendVoice());
-      } else if (sendOrder === "text_only") {
-        actions.push(await sendWritten());
-      } else if (sendOrder === "voice_then_text") {
-        actions.push(await sendVoice());
-        actions.push(await sendWritten());
-      } else {
-        actions.push(await sendWritten());
-        actions.push(await sendVoice());
-      }
-
-      for (const res of actions) {
-        if (res.data?.message_id) store?.markBotSentMessageId(res.data.message_id);
-      }
       if (actions.some((a) => a.ok)) {
         store?.markSenderReplied(event.channel, event.senderId);
         store?.addConversationTurn(

@@ -112,6 +112,15 @@ export const DEFAULT_CONFIG = {
     customOrderKeywords: [],
     ignoreKeywords: [],
     orderAutoSilence: true,
+    analyzeBeforeReply: true,
+    intentModes: {
+      priceInquiry: "default",
+      deliveryTariff: "text_only",
+      askWilaya: "text_only",
+      smartFaq: "text_only",
+      generalReply: "text_only",
+    },
+    customRules: [],
   },
   delivery: {
     enabled: true,
@@ -182,6 +191,40 @@ function normalizeStringList(val) {
       .filter(Boolean);
   }
   return [];
+}
+
+function sanitizeCustomRule(raw, idx = 0) {
+  const id =
+    typeof raw?.id === "string" && raw.id.trim()
+      ? raw.id.trim().replace(/[^a-zA-Z0-9_-]/g, "")
+      : `rule_${idx + 1}_${crypto.randomBytes(2).toString("hex")}`;
+  const responseMode = ["both", "text_only", "voice_only"].includes(raw?.responseMode)
+    ? raw.responseMode
+    : "both";
+  const sendOrder =
+    raw?.sendOrder === "voice_then_text" ? "voice_then_text" : "text_then_voice";
+  const voiceSource = ["ai_voice", "uploaded_file", "external_url"].includes(raw?.voiceSource)
+    ? raw.voiceSource
+    : "ai_voice";
+  const voiceGender = ["auto", "female", "male"].includes(raw?.voiceGender)
+    ? raw.voiceGender
+    : "auto";
+  return {
+    id,
+    name: String(raw?.name || `Rule ${idx + 1}`).trim() || `Rule ${idx + 1}`,
+    enabled: raw?.enabled !== false,
+    condition: String(raw?.condition || "").trim(),
+    keywords: normalizeStringList(raw?.keywords),
+    responseMode,
+    sendOrder,
+    replyText: String(raw?.replyText || ""),
+    voiceSource,
+    voiceGender,
+    voiceFile: raw?.voiceFile ? path.basename(String(raw.voiceFile)) : "",
+    voiceUrl: String(raw?.voiceUrl || "").trim(),
+    voiceScript: String(raw?.voiceScript || ""),
+    aiAnalyzeContext: raw?.aiAnalyzeContext !== false,
+  };
 }
 
 function sanitizeProduct(raw, idx = 0) {
@@ -483,6 +526,28 @@ export function normalizeConfig(raw = {}, audioDir = AUDIO_DIR) {
   vg.fallbackToStaticVoice = vg.fallbackToStaticVoice !== false;
   messaging.voiceGenerator = vg;
 
+  messaging.analyzeBeforeReply = messaging.analyzeBeforeReply !== false;
+  const rawIntentModes =
+    raw.messaging?.intentModes && typeof raw.messaging.intentModes === "object"
+      ? raw.messaging.intentModes
+      : {};
+  const validSimpleMode = (val, fallback = "text_only") =>
+    ["text_only", "voice_only", "both"].includes(val) ? val : fallback;
+  messaging.intentModes = {
+    priceInquiry: ["default", "text_only", "voice_only", "both"].includes(
+      rawIntentModes.priceInquiry
+    )
+      ? rawIntentModes.priceInquiry
+      : "default",
+    deliveryTariff: validSimpleMode(rawIntentModes.deliveryTariff, "text_only"),
+    askWilaya: validSimpleMode(rawIntentModes.askWilaya, "text_only"),
+    smartFaq: validSimpleMode(rawIntentModes.smartFaq, "text_only"),
+    generalReply: validSimpleMode(rawIntentModes.generalReply, "text_only"),
+  };
+  messaging.customRules = Array.isArray(raw.messaging?.customRules)
+    ? raw.messaging.customRules.map((r, i) => sanitizeCustomRule(r, i))
+    : [];
+
   // Auto-discover audio file in audioDir if voiceFile is empty or missing on disk
   const available = listAudioFiles(audioDir);
   if (messaging.voiceFile) {
@@ -587,6 +652,16 @@ export function saveConfig(patch, configPath = CONFIG_PATH, audioDir = AUDIO_DIR
           ? patch.messaging.voiceGenerator
           : {}),
       },
+      intentModes: {
+        ...current.messaging.intentModes,
+        ...(patch.messaging?.intentModes &&
+        typeof patch.messaging.intentModes === "object"
+          ? patch.messaging.intentModes
+          : {}),
+      },
+      customRules: Array.isArray(patch.messaging?.customRules)
+        ? patch.messaging.customRules
+        : current.messaging.customRules,
     },
     delivery: {
       ...current.delivery,

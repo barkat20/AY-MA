@@ -149,6 +149,40 @@
       "messaging.customPriceKw": "Custom Price Keywords (comma-separated)",
       "messaging.customOrderKw": "Custom Order Keywords",
       "messaging.ignoreKw": "Ignore Keywords",
+      "messaging.intentModesTitle": "Output Mode per Built-in Reply (Full Control)",
+      "messaging.modeDelivery": "Delivery Tariffs",
+      "messaging.modeAskWilaya": "Ask Wilaya Prompt",
+      "messaging.modeSmartFaq": "Smart FAQ & Total Price",
+      "messaging.modeGeneral": "General Greetings",
+      "rules.cardTitle": "Custom AI Reply Rules & Scenarios (Full Control)",
+      "rules.cardDesc": "Add exact messages or scenarios the AI should answer, choose Text Only, Voice Only, or Both per rule, and let AI analyze the conversation before replying.",
+      "rules.analyzeToggle": "Analyze Conversation Before Answering",
+      "rules.addRule": "Add Reply Rule",
+      "rules.modalAdd": "Add Reply Rule",
+      "rules.modalEdit": "Edit Reply Rule",
+      "rules.name": "Rule Name",
+      "rules.enabled": "Rule Active",
+      "rules.enabledHint": "AI & keyword engine will use this rule",
+      "rules.condition": "When should the AI answer this? (Customer scenario)",
+      "rules.keywords": "Trigger Keywords (optional, comma-separated — works even without AI)",
+      "rules.responseMode": "Reply Format (Full Control)",
+      "rules.modeBoth": "Both (Text + Voice)",
+      "rules.modeTextOnly": "Text Only",
+      "rules.modeVoiceOnly": "Voice Only",
+      "rules.sendOrder": "Send Order (when Both)",
+      "rules.replyText": "Message Text to Send (or base facts for AI)",
+      "rules.voiceSource": "Voice Source",
+      "rules.voiceAi": "AI Darija Voice Generator",
+      "rules.voiceFile": "Uploaded Audio File",
+      "rules.voiceUrl": "External Audio URL",
+      "rules.voiceGender": "AI Voice Speaker Gender",
+      "rules.voiceGenderAuto": "Default (from Voice Generator)",
+      "rules.pickAudioFile": "Audio File from Voice Library",
+      "rules.externalAudioUrl": "External Audio URL",
+      "rules.voiceScript": "Custom AI Voice Script (optional — leave blank to speak the analyzed answer in Darija)",
+      "rules.aiAdapt": "Analyze Full Conversation & Adapt Answer",
+      "rules.aiAdaptHint": "AI reads previous messages (product, wilaya, language) to tailor the exact reply naturally",
+      "rules.saveRule": "Save Rule",
       "vg.title": "AI Voice Generator (Algerian Darija)",
       "vg.desc": "Optional: automatically generate a natural human-like Algerian Darija voice note announcing your exact product & price in Male or Female voices.",
       "vg.activate": "Activate",
@@ -425,6 +459,40 @@
       "messaging.customPriceKw": "Mots-clés Prix personnalisés",
       "messaging.customOrderKw": "Mots-clés Commande personnalisés",
       "messaging.ignoreKw": "Mots-clés à ignorer",
+      "messaging.intentModesTitle": "Format de sortie par type de réponse (Contrôle total)",
+      "messaging.modeDelivery": "Tarifs de livraison",
+      "messaging.modeAskWilaya": "Question Wilaya",
+      "messaging.modeSmartFaq": "FAQ Intelligente & Prix Total",
+      "messaging.modeGeneral": "Salutations Générales",
+      "rules.cardTitle": "Règles de Réponse IA Personnalisées (Contrôle Total)",
+      "rules.cardDesc": "Ajoutez les messages exacts auxquels l'IA doit répondre, choisissez Texte uniquement, Audio uniquement ou Les deux, avec analyse complète de la conversation.",
+      "rules.analyzeToggle": "Analyser la conversation avant de répondre",
+      "rules.addRule": "Ajouter une Règle",
+      "rules.modalAdd": "Ajouter une Règle de Réponse",
+      "rules.modalEdit": "Modifier la Règle",
+      "rules.name": "Nom de la règle",
+      "rules.enabled": "Règle active",
+      "rules.enabledHint": "L'IA et les mots-clés utiliseront cette règle",
+      "rules.condition": "Quand l'IA doit-elle répondre ? (Scénario client)",
+      "rules.keywords": "Mots-clés déclencheurs (optionnel, séparés par virgule)",
+      "rules.responseMode": "Format de réponse (Contrôle total)",
+      "rules.modeBoth": "Les deux (Texte + Vocal)",
+      "rules.modeTextOnly": "Texte uniquement",
+      "rules.modeVoiceOnly": "Vocal uniquement",
+      "rules.sendOrder": "Ordre d'envoi (si Les deux)",
+      "rules.replyText": "Message texte à envoyer (ou faits de base pour l'IA)",
+      "rules.voiceSource": "Source vocale",
+      "rules.voiceAi": "Générateur Vocal IA Darija",
+      "rules.voiceFile": "Fichier audio importé",
+      "rules.voiceUrl": "URL audio externe",
+      "rules.voiceGender": "Genre de voix IA",
+      "rules.voiceGenderAuto": "Par défaut (du Générateur Vocal)",
+      "rules.pickAudioFile": "Fichier audio de la bibliothèque",
+      "rules.externalAudioUrl": "URL audio externe",
+      "rules.voiceScript": "Script vocal IA personnalisé (optionnel — vide = lit la réponse adaptée en Darija)",
+      "rules.aiAdapt": "Analyser toute la conversation et adapter la réponse",
+      "rules.aiAdaptHint": "L'IA lit l'historique (produit, wilaya, langue) pour formuler la réponse exacte",
+      "rules.saveRule": "Enregistrer la Règle",
       "vg.title": "Générateur Vocal IA (Darija Algérienne)",
       "vg.desc": "Optionnel : génère automatiquement un message vocal naturel en Darija algérienne avec le prix exact, en voix Femme ou Homme.",
       "vg.activate": "Activer",
@@ -701,6 +769,40 @@
       "messaging.customPriceKw": "كلمات السعر المخصصة (مفصولة بفاصلة)",
       "messaging.customOrderKw": "كلمات الطلب المخصصة",
       "messaging.ignoreKw": "كلمات يتم تجاهلها",
+      "messaging.intentModesTitle": "نوع الرد لكل حالة أساسية (تحكم كامل)",
+      "messaging.modeDelivery": "أسعار التوصيل",
+      "messaging.modeAskWilaya": "السؤال عن الولاية",
+      "messaging.modeSmartFaq": "الأسئلة الشائعة والإجمالي",
+      "messaging.modeGeneral": "التحيات العامة",
+      "rules.cardTitle": "قواعد الرد المخصصة والسيناريوهات بالذكاء الاصطناعي (تحكم كامل)",
+      "rules.cardDesc": "أضف الرسائل والأسئلة التي يجب على الذكاء الاصطناعي الإجابة عليها، واختر (نص فقط أو صوت فقط أو كلاهما) لكل قاعدة، مع تحليل كامل للمحادثة قبل الرد.",
+      "rules.analyzeToggle": "تحليل المحادثة قبل الرد",
+      "rules.addRule": "إضافة قاعدة رد",
+      "rules.modalAdd": "إضافة قاعدة رد",
+      "rules.modalEdit": "تعديل قاعدة الرد",
+      "rules.name": "اسم القاعدة",
+      "rules.enabled": "تفعيل القاعدة",
+      "rules.enabledHint": "سيستخدم الذكاء الاصطناعي والكلمات هذه القاعدة",
+      "rules.condition": "متى يرد الذكاء الاصطناعي بهذه القاعدة؟ (وصف الحالة)",
+      "rules.keywords": "كلمات مفتاحية مساعدة (اختياري، مفصولة بفاصلة)",
+      "rules.responseMode": "نوع الرد (تحكم كامل)",
+      "rules.modeBoth": "كلاهما (رسالة + صوت)",
+      "rules.modeTextOnly": "رسالة نصية فقط",
+      "rules.modeVoiceOnly": "رسالة صوتية فقط",
+      "rules.sendOrder": "ترتيب الإرسال (عند اختيار كلاهما)",
+      "rules.replyText": "نص الرسالة المرسلة (أو الحقائق الأساسية للذكاء الاصطناعي)",
+      "rules.voiceSource": "مصدر الصوت",
+      "rules.voiceAi": "مولّد الصوت بالدارجة الجزائرية",
+      "rules.voiceFile": "ملف صوتي من المكتبة",
+      "rules.voiceUrl": "رابط صوت خارجي",
+      "rules.voiceGender": "جنس صوت الذكاء الاصطناعي",
+      "rules.voiceGenderAuto": "افتراضي (من إعدادات مولّد الصوت)",
+      "rules.pickAudioFile": "اختر ملفاً من المكتبة",
+      "rules.externalAudioUrl": "رابط الصوت الخارجي",
+      "rules.voiceScript": "نص الصوت المخصص (اختياري — اتركه فارغاً ليقرأ الرد المنسق بالدارجة)",
+      "rules.aiAdapt": "تحليل المحادثة بالكامل وصياغة الرد بذكاء",
+      "rules.aiAdaptHint": "يقرأ الذكاء الاصطناعي سياق الرسائل السابقة (المنتج، الولاية، اللغة) ليعرف ما يقوله بالضبط",
+      "rules.saveRule": "حفظ القاعدة",
       "vg.title": "مولّد الصوت بالذكاء الاصطناعي (بالدارجة الجزائرية)",
       "vg.desc": "خيار إضافي: يولّد تلقائياً رسالة صوتية طبيعية بالدارجة الجزائرية تذكر المنتج والسعر بدقة بصوت رجل أو امرأة.",
       "vg.activate": "تفعيل",
@@ -1223,6 +1325,14 @@
     $("msgCustomPriceKeywords").value = (cfg.messaging?.customPriceKeywords || []).join(", ");
     $("msgCustomOrderKeywords").value = (cfg.messaging?.customOrderKeywords || []).join(", ");
     $("msgIgnoreKeywords").value = (cfg.messaging?.ignoreKeywords || []).join(", ");
+    if ($("msgAnalyzeBeforeReply")) {
+      $("msgAnalyzeBeforeReply").checked = cfg.messaging?.analyzeBeforeReply !== false;
+    }
+    const im = cfg.messaging?.intentModes || {};
+    if ($("intentModeDelivery")) $("intentModeDelivery").value = im.deliveryTariff || "text_only";
+    if ($("intentModeAskWilaya")) $("intentModeAskWilaya").value = im.askWilaya || "text_only";
+    if ($("intentModeSmartFaq")) $("intentModeSmartFaq").value = im.smartFaq || "text_only";
+    if ($("intentModeGeneral")) $("intentModeGeneral").value = im.generalReply || "text_only";
 
     // Voice Generator
     const vg = cfg.messaging?.voiceGenerator || {};
@@ -1403,6 +1513,240 @@
 
   function closeProductModal() {
     $("productModal").classList.add("hidden");
+  }
+
+  function populateRuleVoiceOptions(selected = "") {
+    const sel = $("ruleVoiceFile");
+    if (!sel) return;
+    const files = state.status?.availableAudioFiles || [];
+    const options = ['<option value="">(Global Default Voice File)</option>'];
+    for (const f of files) {
+      options.push(`<option value="${escapeHtml(f)}">${escapeHtml(f)}</option>`);
+    }
+    if (selected && !files.includes(selected)) {
+      options.push(`<option value="${escapeHtml(selected)}">${escapeHtml(selected)} (missing)</option>`);
+    }
+    sel.innerHTML = options.join("");
+    sel.value = selected || "";
+  }
+
+  function syncRuleModalVisibility() {
+    const mode = $("ruleResponseMode")?.value || "both";
+    const source = $("ruleVoiceSource")?.value || "ai_voice";
+    const needsVoice = mode !== "text_only";
+    const needsText = mode !== "voice_only";
+
+    if ($("ruleSendOrderWrap")) $("ruleSendOrderWrap").classList.toggle("hidden", mode !== "both");
+    if ($("ruleReplyTextWrap")) $("ruleReplyTextWrap").classList.toggle("hidden", !needsText);
+    if ($("ruleVoiceOptions")) $("ruleVoiceOptions").classList.toggle("hidden", !needsVoice);
+
+    if ($("ruleVoiceGenderWrap")) {
+      $("ruleVoiceGenderWrap").classList.toggle("hidden", !needsVoice || source !== "ai_voice");
+    }
+    if ($("ruleVoiceScriptWrap")) {
+      $("ruleVoiceScriptWrap").classList.toggle("hidden", !needsVoice || source !== "ai_voice");
+    }
+    if ($("ruleVoiceFileWrap")) {
+      $("ruleVoiceFileWrap").classList.toggle("hidden", !needsVoice || source !== "uploaded_file");
+    }
+    if ($("ruleVoiceUrlWrap")) {
+      $("ruleVoiceUrlWrap").classList.toggle("hidden", !needsVoice || source !== "external_url");
+    }
+  }
+
+  function openRuleModal(ruleId = null) {
+    const form = $("ruleForm");
+    if (!form) return;
+    form.reset();
+    const rules = state.config?.messaging?.customRules || [];
+    const rule = ruleId ? rules.find((r) => r.id === ruleId) : null;
+
+    $("ruleModalTitle").textContent = rule
+      ? `${t("common.edit")}: ${rule.name}`
+      : t("rules.modalAdd") || "Add Reply Rule";
+    $("ruleEditId").value = rule ? rule.id : "";
+    $("ruleName").value = rule ? rule.name : "";
+    $("ruleEnabled").checked = rule ? rule.enabled !== false : true;
+    $("ruleCondition").value = rule ? rule.condition || "" : "";
+    $("ruleKeywords").value = rule ? (rule.keywords || []).join(", ") : "";
+    $("ruleResponseMode").value = rule ? rule.responseMode || "both" : "both";
+    $("ruleSendOrder").value = rule ? rule.sendOrder || "text_then_voice" : "text_then_voice";
+    $("ruleReplyText").value = rule ? rule.replyText || "" : "";
+    $("ruleVoiceSource").value = rule ? rule.voiceSource || "ai_voice" : "ai_voice";
+    $("ruleVoiceGender").value = rule ? rule.voiceGender || "auto" : "auto";
+    populateRuleVoiceOptions(rule ? rule.voiceFile || "" : "");
+    $("ruleVoiceUrl").value = rule ? rule.voiceUrl || "" : "";
+    $("ruleVoiceScript").value = rule ? rule.voiceScript || "" : "";
+    $("ruleAiAnalyzeContext").checked = rule ? rule.aiAnalyzeContext !== false : true;
+
+    syncRuleModalVisibility();
+    $("ruleModal").classList.remove("hidden");
+  }
+
+  function closeRuleModal() {
+    if ($("ruleModal")) $("ruleModal").classList.add("hidden");
+  }
+
+  async function saveCustomRulesList(nextRules, successMessage = "Reply rules updated") {
+    try {
+      state.config = await apiJson("/api/config", {
+        method: "PUT",
+        body: JSON.stringify({
+          messaging: {
+            customRules: nextRules,
+          },
+        }),
+      });
+      renderCustomRules();
+      await refreshStatusOnly().catch(() => {});
+      showToast(successMessage, "success");
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  }
+
+  function renderCustomRules() {
+    const list = $("customRulesList");
+    if (!list || !state.config) return;
+    const rules = state.config.messaging?.customRules || [];
+
+    if (rules.length === 0) {
+      list.innerHTML = `
+      <div class="rules-empty">
+        <p class="card-desc">No custom reply rules yet. Add rules for warranty, colors/sizes, delivery time, discounts, or any customer question — and choose Text Only, Voice Only, or Both per rule.</p>
+        <div class="btn-row wrap" style="justify-content:center;margin-top:12px;">
+          <button type="button" class="btn btn-primary btn-sm" id="emptyAddRuleBtn">+ Add Reply Rule</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="seedExampleRulesBtn">+ Load Sample Store Rules</button>
+        </div>
+      </div>`;
+      $("emptyAddRuleBtn")?.addEventListener("click", () => openRuleModal());
+      $("seedExampleRulesBtn")?.addEventListener("click", () => {
+        const samples = [
+          {
+            id: `rule_warranty_${Date.now().toString(36)}`,
+            name: "Original & Warranty Guarantee",
+            enabled: true,
+            condition: "Customer asks if the product is original, quality, or warranty / exchange policy",
+            keywords: ["original", "garantie", "اصلي", "أصلي", "ضمان", "مليح"],
+            responseMode: "both",
+            sendOrder: "text_then_voice",
+            replyText:
+              "أكيد في {storeName} نضمنولك منتج {productName} أصلي 100% بجودة عالية ومعاه ضمان الاستبدال إذا كان فيه أي مشكل.",
+            voiceSource: "ai_voice",
+            voiceGender: "auto",
+            voiceScript:
+              "سلام خويا المنتج تاعنا {productName} أصلي مية بالمية ومعاه ضمان التبديل في {storeName}، ما تخممش خلاص!",
+            aiAnalyzeContext: true,
+          },
+          {
+            id: `rule_cod_${Date.now().toString(36)}2`,
+            name: "Payment & Delivery Time",
+            enabled: true,
+            condition: "Customer asks how to pay, if payment is cash on delivery, or how many days delivery takes",
+            keywords: ["دفع", "استلام", "paiement", "livraison", "شحال يطول", "وقاش يوصل", "دولار"],
+            responseMode: "text_only",
+            sendOrder: "text_then_voice",
+            replyText:
+              "الدفع يكون عند الاستلام بعد ما يوصلك الطلب وتفحصه ✅ والتوصيل يستغرق عادةً من 1 إلى 3 أيام حسب الولاية.",
+            voiceSource: "ai_voice",
+            voiceGender: "auto",
+            voiceScript: "",
+            aiAnalyzeContext: true,
+          },
+        ];
+        saveCustomRulesList(samples, "Sample reply rules added!");
+      });
+      return;
+    }
+
+    const modeBadgeMap = {
+      both: "💬 + 🎙️ Both (Text + Voice)",
+      voice_only: "🎙️ Voice Only",
+      text_only: "💬 Text Only",
+    };
+
+    list.innerHTML = rules
+      .map((rule, idx) => {
+        const kws = (rule.keywords || [])
+          .map((k) => `<span class="kw-pill">${escapeHtml(k)}</span>`)
+          .join("");
+        const modeLabel = modeBadgeMap[rule.responseMode] || modeBadgeMap.both;
+        const voiceDetail =
+          rule.responseMode === "text_only"
+            ? ""
+            : rule.voiceSource === "uploaded_file"
+            ? `Audio file: ${rule.voiceFile || "(global default)"}`
+            : rule.voiceSource === "external_url"
+            ? `Audio URL: ${rule.voiceUrl || "(none)"}`
+            : `AI Darija Voice (${rule.voiceGender || "auto"})`;
+
+        return `
+        <article class="rule-card ${rule.enabled === false ? "is-disabled" : ""}">
+          <div class="product-card-top">
+            <div>
+              <h3 class="product-name">${escapeHtml(rule.name)}</h3>
+              ${rule.condition ? `<div class="field-hint" dir="auto">${escapeHtml(rule.condition)}</div>` : ""}
+            </div>
+            <span class="pill-badge ${rule.enabled !== false ? "is-ok" : "is-warn"}">${
+              rule.enabled !== false ? "Active" : "Paused"
+            }</span>
+          </div>
+          <div class="product-badges">
+            <span class="pill-badge">${escapeHtml(modeLabel)}</span>
+            ${rule.aiAnalyzeContext !== false ? '<span class="pill-badge">🧠 Context-Aware</span>' : ""}
+            ${voiceDetail ? `<span class="pill-badge">${escapeHtml(voiceDetail)}</span>` : ""}
+          </div>
+          ${kws ? `<div class="kw-list">${kws}</div>` : ""}
+          ${rule.replyText && rule.responseMode !== "voice_only" ? `<div class="rule-snippet" dir="auto">${escapeHtml(rule.replyText)}</div>` : ""}
+          ${rule.voiceScript && rule.responseMode !== "text_only" && rule.voiceSource === "ai_voice" ? `<div class="field-hint" dir="rtl">🎙️ ${escapeHtml(rule.voiceScript)}</div>` : ""}
+          <div class="product-actions">
+            <button type="button" class="btn btn-secondary btn-sm" data-edit-rule="${escapeHtml(rule.id)}">${escapeHtml(t("common.edit"))}</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-toggle-rule="${escapeHtml(rule.id)}">${rule.enabled !== false ? "Pause" : "Enable"}</button>
+            ${idx > 0 ? `<button type="button" class="btn btn-ghost btn-sm" data-move-rule="${escapeHtml(rule.id)}" data-dir="-1" title="Move up">↑</button>` : ""}
+            ${idx < rules.length - 1 ? `<button type="button" class="btn btn-ghost btn-sm" data-move-rule="${escapeHtml(rule.id)}" data-dir="1" title="Move down">↓</button>` : ""}
+            <button type="button" class="btn btn-danger-outline btn-sm" data-del-rule="${escapeHtml(rule.id)}">${escapeHtml(t("common.delete"))}</button>
+          </div>
+        </article>`;
+      })
+      .join("");
+
+    list.querySelectorAll("[data-edit-rule]").forEach((btn) => {
+      btn.addEventListener("click", () => openRuleModal(btn.dataset.editRule));
+    });
+    list.querySelectorAll("[data-toggle-rule]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const next = rules.map((r) =>
+          r.id === btn.dataset.toggleRule ? { ...r, enabled: r.enabled === false } : r
+        );
+        saveCustomRulesList(next, "Rule status updated");
+      });
+    });
+    list.querySelectorAll("[data-move-rule]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.moveRule;
+        const dir = Number(btn.dataset.dir || 0);
+        const i = rules.findIndex((r) => r.id === id);
+        const target = i + dir;
+        if (i < 0 || target < 0 || target >= rules.length) return;
+        const next = [...rules];
+        const [item] = next.splice(i, 1);
+        next.splice(target, 0, item);
+        saveCustomRulesList(next, "Rule priority updated");
+      });
+    });
+    list.querySelectorAll("[data-del-rule]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const r = rules.find((item) => item.id === btn.dataset.delRule);
+        openConfirm({
+          title: t("common.delete"),
+          message: `Delete rule "${r?.name || "Rule"}"?`,
+          onConfirm: () => {
+            const next = rules.filter((item) => item.id !== btn.dataset.delRule);
+            saveCustomRulesList(next, "Reply rule deleted");
+          },
+        });
+      });
+    });
   }
 
   function renderVoiceList() {
@@ -1749,7 +2093,9 @@
         }
         const meta = [];
         if (m.analysis?.provider) meta.push(`<span class="meta-tag">${escapeHtml(m.analysis.provider)}</span>`);
+        if (m.analysis?.matchedRule) meta.push(`<span class="meta-tag">📌 ${escapeHtml(m.analysis.matchedRule)}</span>`);
         if (m.analysis?.product) meta.push(`<span class="meta-tag">${escapeHtml(m.analysis.product)}</span>`);
+        if (m.analysis?.contextSummary) meta.push(`<span class="meta-tag">🧠 ${escapeHtml(m.analysis.contextSummary)}</span>`);
         if (m.analysis?.reason) meta.push(`<span>${escapeHtml(m.analysis.reason)}</span>`);
 
         const stepsHtml = (m.replySteps || [])
@@ -1999,6 +2345,7 @@
     renderStatus();
     renderChecklist();
     renderProducts();
+    renderCustomRules();
     renderVoiceList();
     applyLanguage(state.lang);
 
@@ -2370,6 +2717,15 @@
               customPriceKeywords: $("msgCustomPriceKeywords").value,
               customOrderKeywords: $("msgCustomOrderKeywords").value,
               ignoreKeywords: $("msgIgnoreKeywords").value,
+              analyzeBeforeReply: $("msgAnalyzeBeforeReply")
+                ? $("msgAnalyzeBeforeReply").checked
+                : true,
+              intentModes: {
+                deliveryTariff: $("intentModeDelivery")?.value || "text_only",
+                askWilaya: $("intentModeAskWilaya")?.value || "text_only",
+                smartFaq: $("intentModeSmartFaq")?.value || "text_only",
+                generalReply: $("intentModeGeneral")?.value || "text_only",
+              },
               voiceGenerator: {
                 enabled: $("vgEnabled").checked,
                 provider: $("vgProvider").value,
@@ -2388,11 +2744,91 @@
         });
         await refreshStatusOnly();
         populateConfigForms();
+        renderCustomRules();
         renderChecklist();
         showToast("Voice & messaging settings saved", "success");
       } catch (err) {
         showToast(err.message, "error");
       }
+    });
+
+    // Custom Reply Rules & Conversation Analysis Controls
+    $("addRuleBtn")?.addEventListener("click", () => openRuleModal());
+    $("closeRuleModal")?.addEventListener("click", closeRuleModal);
+    $("cancelRuleModal")?.addEventListener("click", closeRuleModal);
+    $("ruleResponseMode")?.addEventListener("change", syncRuleModalVisibility);
+    $("ruleVoiceSource")?.addEventListener("change", syncRuleModalVisibility);
+
+    $("msgAnalyzeBeforeReply")?.addEventListener("change", async () => {
+      try {
+        state.config = await apiJson("/api/config", {
+          method: "PUT",
+          body: JSON.stringify({
+            messaging: {
+              analyzeBeforeReply: $("msgAnalyzeBeforeReply").checked,
+            },
+          }),
+        });
+        showToast(
+          $("msgAnalyzeBeforeReply").checked
+            ? "Conversation analysis before reply enabled"
+            : "Conversation analysis before reply disabled",
+          "success"
+        );
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+
+    $("ruleForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const editId = $("ruleEditId").value.trim();
+      const responseMode = $("ruleResponseMode").value || "both";
+      const replyText = $("ruleReplyText").value;
+      const voiceSource = $("ruleVoiceSource").value || "ai_voice";
+      const voiceScript = $("ruleVoiceScript").value;
+
+      if (responseMode !== "voice_only" && !replyText.trim()) {
+        showToast("Enter the text message to send (or switch Reply Format to Voice Only)", "error");
+        return;
+      }
+      if (responseMode === "voice_only" && voiceSource === "ai_voice" && !voiceScript.trim() && !replyText.trim()) {
+        showToast("Enter a Custom AI Voice Script or Message Text so AI knows what to speak", "error");
+        return;
+      }
+
+      const rulePayload = {
+        id: editId || `rule_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        name: $("ruleName").value.trim() || "Custom Rule",
+        enabled: $("ruleEnabled").checked,
+        condition: $("ruleCondition").value.trim(),
+        keywords: $("ruleKeywords")
+          .value.split(/[,،\n]+/)
+          .map((s) => s.trim())
+          .filter(Boolean),
+        responseMode,
+        sendOrder: $("ruleSendOrder").value || "text_then_voice",
+        replyText,
+        voiceSource,
+        voiceGender: $("ruleVoiceGender").value || "auto",
+        voiceFile: $("ruleVoiceFile").value || "",
+        voiceUrl: $("ruleVoiceUrl").value.trim(),
+        voiceScript,
+        aiAnalyzeContext: $("ruleAiAnalyzeContext").checked,
+      };
+
+      const existing = Array.isArray(state.config?.messaging?.customRules)
+        ? [...state.config.messaging.customRules]
+        : [];
+      const idx = editId ? existing.findIndex((r) => r.id === editId) : -1;
+      if (idx >= 0) {
+        existing[idx] = rulePayload;
+      } else {
+        existing.push(rulePayload);
+      }
+
+      closeRuleModal();
+      await saveCustomRulesList(existing, editId ? "Reply rule updated" : "Reply rule added");
     });
 
     // Voice Generator interactive controls & preview

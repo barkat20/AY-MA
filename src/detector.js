@@ -20,11 +20,10 @@ const PRICE_PATTERNS = [
   /\b(delivery|deliver|shipping|ship|livraison|livrer|env[ií]o|env[ií]an)\b/i,
 ];
 
-export function matchProductInText(text, config = null) {
+export function findExplicitProductInText(text, config = null) {
   const products = Array.isArray(config?.products) ? config.products : [];
   const active = products.filter((p) => p.active !== false);
-  if (!active.length) return getDefaultProduct(config);
-  if (!text || typeof text !== "string") return getDefaultProduct(config);
+  if (!active.length || !text || typeof text !== "string") return null;
 
   const lower = text.toLowerCase();
   for (const prod of active) {
@@ -38,7 +37,53 @@ export function matchProductInText(text, config = null) {
       return prod;
     }
   }
+  return null;
+}
+
+export function matchProductInText(text, config = null) {
+  return findExplicitProductInText(text, config) || getDefaultProduct(config);
+}
+
+export function matchProductFromConversation(text, history = [], config = null) {
+  const direct = findExplicitProductInText(text, config);
+  if (direct) return direct;
+  if (Array.isArray(history) && history.length > 0) {
+    for (let i = history.length - 1; i >= 0; i -= 1) {
+      const prev = findExplicitProductInText(history[i]?.text, config);
+      if (prev) return prev;
+    }
+  }
   return getDefaultProduct(config);
+}
+
+export function matchCustomRuleByKeywords(text, config = null) {
+  const rules = Array.isArray(config?.messaging?.customRules)
+    ? config.messaging.customRules
+    : [];
+  const active = rules.filter((r) => r && r.enabled !== false);
+  if (!active.length || !text || typeof text !== "string") return null;
+
+  const lower = text.toLowerCase();
+  let best = null;
+  let bestScore = 0;
+
+  for (const rule of active) {
+    const keywords = Array.isArray(rule.keywords) ? rule.keywords : [];
+    let score = 0;
+    const matchedKws = [];
+    for (const rawKw of keywords) {
+      const kw = String(rawKw || "").trim().toLowerCase();
+      if (kw && lower.includes(kw)) {
+        score += 10 + Math.min(kw.length, 20);
+        matchedKws.push(rawKw);
+      }
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      best = { rule, matchedKeywords: matchedKws };
+    }
+  }
+  return best;
 }
 
 export function fallbackDetectPriceInquiry(text, config = null) {
@@ -363,6 +408,56 @@ function buildTotalReply({ text, knownWilaya, config, product }) {
   return `السعر الإجمالي لولاية ${knownWilaya.nameAr} (${productName}):\n🏠 مع التوصيل للمنزل: ${homeTotal} ${currency}${homeAlfStr}\n🏢 مع التوصيل للمكتب: ${deskTotal} ${currency}${deskAlfStr}`;
 }
 
+function buildCustomRuleTurn({
+  rule,
+  matchedProduct,
+  config,
+  provider,
+  reason,
+  adaptedReply = null,
+  adaptedVoiceScript = null,
+  contextSummary = null,
+}) {
+  const baseReply = interpolateTemplate(rule.replyText || "", config, matchedProduct).trim();
+  const baseVoice = interpolateTemplate(
+    rule.voiceScript || rule.replyText || "",
+    config,
+    matchedProduct
+  ).trim();
+  const canAdapt =
+    rule.aiAnalyzeContext !== false && config?.messaging?.analyzeBeforeReply !== false;
+
+  const finalReply =
+    canAdapt && typeof adaptedReply === "string" && adaptedReply.trim()
+      ? adaptedReply.trim()
+      : baseReply;
+
+  const finalVoiceScript =
+    canAdapt && typeof adaptedVoiceScript === "string" && adaptedVoiceScript.trim()
+      ? adaptedVoiceScript.trim()
+      : canAdapt &&
+        !String(rule.voiceScript || "").trim() &&
+        typeof adaptedReply === "string" &&
+        adaptedReply.trim()
+      ? adaptedReply.trim()
+      : baseVoice || finalReply;
+
+  return {
+    intent: "custom_rule",
+    matchedRuleId: rule.id,
+    matchedRuleName: rule.name,
+    wilayaCode: null,
+    matchedProductId: matchedProduct?.id || null,
+    reason: reason || `Matched rule: ${rule.name}`,
+    provider,
+    smartReply: finalReply,
+    adaptedReply: finalReply,
+    adaptedVoiceScript: finalVoiceScript,
+    generalReply: null,
+    contextSummary: contextSummary || null,
+  };
+}
+
 function fallbackConversationTurn({
   text,
   alreadySentVoice,
@@ -384,6 +479,17 @@ function fallbackConversationTurn({
         generalReply: null,
       };
     }
+  }
+
+  const kwRule = matchCustomRuleByKeywords(text, config);
+  if (kwRule) {
+    return buildCustomRuleTurn({
+      rule: kwRule.rule,
+      matchedProduct,
+      config,
+      provider: "custom-rule-engine",
+      reason: `Matched rule "${kwRule.rule.name}" via keywords: ${kwRule.matchedKeywords.join(", ")}`,
+    });
   }
 
   if (isNonActionableFollowUp(text)) {
@@ -528,7 +634,11 @@ export async function analyzeConversationTurn({
   envSettings = {},
   fetchFn = globalThis.fetch,
 }) {
-  const matchedProduct = matchProductInText(text, config);
+  const matchedProduct = matchProductFromConversation(text, history, config);
+  const activeRules = Array.isArray(config?.messaging?.customRules)
+    ? config.messaging.customRules.filter((r) => r && r.enabled !== false)
+    : [];
+  const keywordRuleMatch = matchCustomRuleByKeywords(text, config);
 
   if (!text || typeof text !== "string" || !text.trim()) {
     return {
@@ -554,7 +664,12 @@ export async function analyzeConversationTurn({
     };
   }
 
-  if (!awaitingWilaya && isNonActionableFollowUp(text)) {
+  if (
+    !awaitingWilaya &&
+    !keywordRuleMatch &&
+    isNonActionableFollowUp(text) &&
+    !activeRules.some((r) => r.condition)
+  ) {
     if (config?.messaging?.replyToGeneralMessages === true) {
       return {
         intent: "general_reply",
@@ -596,7 +711,7 @@ export async function analyzeConversationTurn({
     }
   }
 
-  if (isTotalPriceOrMathCheck(text)) {
+  if (!keywordRuleMatch && isTotalPriceOrMathCheck(text)) {
     if (knownWilaya && config?.messaging?.smartFaqReplies === true) {
       return {
         intent: "answer_smart",
@@ -638,7 +753,7 @@ export async function analyzeConversationTurn({
       matchedProduct?.price ?? config?.pricing?.defaultPrice ?? 0
     );
     const historyLines = history
-      .slice(-10)
+      .slice(-14)
       .map((h) => `- ${h.role}: ${h.text}`)
       .join("\n");
 
@@ -649,17 +764,53 @@ export async function analyzeConversationTurn({
 
     const smartFaqAllowed = config?.messaging?.smartFaqReplies === true;
     const generalAllowed = config?.messaging?.replyToGeneralMessages === true;
+    const analyzeBeforeReply = config?.messaging?.analyzeBeforeReply !== false;
     const systemHeader =
       config?.messaging?.aiSystemPrompt?.trim() ||
       `You are ${agentName}, an assistant for ${storeName} on Facebook Messenger and Instagram DM.`;
 
+    const activeProducts = Array.isArray(config?.products)
+      ? config.products.filter((p) => p.active !== false)
+      : [];
+    const productsListSummary = activeProducts
+      .map(
+        (p) =>
+          `  * id="${p.id}" | name="${p.name}" | price=${p.price} ${currency}${p.variants ? ` | variants="${p.variants}"` : ""}`
+      )
+      .join("\n");
+
+    const customRulesSummary = activeRules.length
+      ? activeRules
+          .map((r) => {
+            const kwStr = Array.isArray(r.keywords) && r.keywords.length ? r.keywords.join(", ") : "(none)";
+            return [
+              `  * ruleId="${r.id}" | name="${r.name}" | mode=${r.responseMode} | aiAdapt=${r.aiAnalyzeContext !== false}`,
+              `    when: ${r.condition || "(match keywords)"} | keywords: ${kwStr}`,
+              r.replyText ? `    baseTextTemplate: ${JSON.stringify(interpolateTemplate(r.replyText, config, matchedProduct))}` : null,
+              r.voiceScript ? `    baseVoiceTemplate: ${JSON.stringify(interpolateTemplate(r.voiceScript, config, matchedProduct))}` : null,
+            ]
+              .filter(Boolean)
+              .join("\n");
+          })
+          .join("\n")
+      : "";
+
     const prompt = [
       systemHeader,
-      "Classify the customer message and decide the exact action. Return ONLY valid JSON with this shape:",
-      '{"intent": "send_voice_and_price" | "ask_wilaya" | "send_delivery_tariff" | "answer_smart" | "general_reply" | "ignore", "wilayaCode": number | null, "smartReply": string | null, "generalReply": string | null, "reason": string}',
+      analyzeBeforeReply
+        ? "STEP 1: Carefully analyze the ENTIRE recent conversation history to understand which product the customer means, what they already know, their language/dialect (Algerian Darija, Arabic, French, or English), and their exact intent.\nSTEP 2: Decide the exact action and prepare the tailored reply. Return ONLY valid JSON with this shape:"
+        : "Classify the customer message and decide the exact action. Return ONLY valid JSON with this shape:",
+      '{"intent": "custom_rule" | "send_voice_and_price" | "ask_wilaya" | "send_delivery_tariff" | "answer_smart" | "general_reply" | "ignore", "matchedRuleId": string | null, "matchedProductId": string | null, "wilayaCode": number | null, "adaptedReply": string | null, "adaptedVoiceScript": string | null, "smartReply": string | null, "generalReply": string | null, "contextSummary": string | null, "reason": string}',
       "",
-      smartFaqAllowed
+      smartFaqAllowed || activeRules.length > 0
         ? `Store & Product Knowledge Base (STRICT FACTS ONLY):\n${buildKnowledgeSummary(config)}\n`
+        : "",
+      activeProducts.length > 1 ? `Active Products:\n${productsListSummary}\n` : "",
+      customRulesSummary
+        ? `Merchant Custom Reply Rules (highest priority when matching):\n${customRulesSummary}\n`
+        : "",
+      keywordRuleMatch
+        ? `Keyword Match Hint: latest message matched keywords (${keywordRuleMatch.matchedKeywords.join(", ")}) for ruleId="${keywordRuleMatch.rule.id}" ("${keywordRuleMatch.rule.name}").`
         : "",
       "Conversation State:",
       `- isFirstMessage: ${isFirstMessage}`,
@@ -667,14 +818,18 @@ export async function analyzeConversationTurn({
       `- deliveryEnabled: ${deliveryEnabled}`,
       `- awaitingWilaya: ${awaitingWilaya}`,
       `- knownWilaya: ${wilayaSummary}`,
-      `- matchedProduct: ${matchedProduct?.name || "default"} (${productPrice} ${currency})`,
+      `- contextMatchedProduct: id="${matchedProduct?.id || ""}" name="${matchedProduct?.name || "default"}" (${productPrice} ${currency})`,
       `- smartFaqRepliesAllowed: ${smartFaqAllowed}`,
       `- generalRepliesAllowed: ${generalAllowed}`,
-      historyLines ? `- Recent conversation:\n${historyLines}` : "- Recent conversation: (none)",
+      `- analyzeBeforeReply: ${analyzeBeforeReply}`,
+      historyLines ? `- Full recent conversation:\n${historyLines}` : "- Full recent conversation: (none)",
       `- Latest customer message: ${JSON.stringify(text)}`,
       "",
       "Strict Rules:",
-      '1. "send_voice_and_price": ONLY if alreadySentVoiceAndPrice is false AND the customer asks for product price, cost, rates, or delivery timing in any language/dialect. NEVER on greetings alone.',
+      activeRules.length > 0
+        ? '0. "custom_rule": If the customer message matches a Custom Reply Rule (by its condition OR keywords), choose "custom_rule" and set "matchedRuleId". Use that rule\'s baseTextTemplate/baseVoiceTemplate facts to write "adaptedReply" (natural, tailored to what the customer specifically asked in the conversation, in the customer\'s language) and "adaptedVoiceScript" (natural Algerian Darija Arabic spoken phrasing with prices written clearly). Put a short summary of your conversation analysis in "contextSummary".'
+        : "",
+      '1. "send_voice_and_price": ONLY if no Custom Reply Rule overrides it AND alreadySentVoiceAndPrice is false AND the customer asks for product price, cost, rates, or delivery timing in any language/dialect. Set "matchedProductId" from conversation context. NEVER on greetings alone.',
       deliveryEnabled
         ? '2. "ask_wilaya": ONLY if customer asks for delivery/livraison fee WITHOUT naming a wilaya/zone AND knownWilaya is "none".'
         : '2. "ask_wilaya" is DISABLED because delivery is disabled.',
@@ -682,12 +837,12 @@ export async function analyzeConversationTurn({
         ? '3. "send_delivery_tariff": ONLY if customer asks for delivery cost to a specific wilaya/zone OR is answering awaitingWilaya=true. Set wilayaCode.'
         : '3. "send_delivery_tariff" is DISABLED because delivery is disabled.',
       smartFaqAllowed
-        ? '4. "answer_smart": ONLY if customer asks a clear question about total price, variants/colors, COD, or store details answered in the Knowledge Base.'
+        ? '4. "answer_smart": ONLY if customer asks a clear question about total price, variants/colors, COD, or store details answered in the Knowledge Base (and no Custom Reply Rule matches). Write a tailored "smartReply" and natural Darija "adaptedVoiceScript" based on the conversation.'
         : '4. "answer_smart" is DISABLED — NEVER use it.',
       generalAllowed
         ? '5. "general_reply": Use for polite non-price/non-delivery general messages, with a concise generalReply in the customer language.'
         : '5. "general_reply" is DISABLED — NEVER use it.',
-      '6. "ignore": Use for everything else (greetings when general_reply is off, reminders, thank-yous, order details).',
+      '6. "ignore": Use for everything else (greetings when general_reply is off and no custom rule matches, reminders, thank-yous, order details).',
     ]
       .filter(Boolean)
       .join("\n");
@@ -696,6 +851,11 @@ export async function analyzeConversationTurn({
       const parsed = JSON.parse(raw.replace(/```json|```/gi, "").trim());
       let intent = parsed?.intent;
       const wilayaCode = parsed?.wilayaCode != null ? Number(parsed.wilayaCode) : null;
+      const aiProduct =
+        typeof parsed?.matchedProductId === "string" && parsed.matchedProductId.trim()
+          ? activeProducts.find((p) => p.id === parsed.matchedProductId.trim())
+          : null;
+      const resolvedProduct = aiProduct || matchedProduct;
       const smartReply =
         typeof parsed?.smartReply === "string" && parsed.smartReply.trim()
           ? parsed.smartReply.trim()
@@ -704,10 +864,23 @@ export async function analyzeConversationTurn({
         typeof parsed?.generalReply === "string" && parsed.generalReply.trim()
           ? parsed.generalReply.trim()
           : null;
+      const adaptedReply =
+        typeof parsed?.adaptedReply === "string" && parsed.adaptedReply.trim()
+          ? parsed.adaptedReply.trim()
+          : null;
+      const adaptedVoiceScript =
+        typeof parsed?.adaptedVoiceScript === "string" && parsed.adaptedVoiceScript.trim()
+          ? parsed.adaptedVoiceScript.trim()
+          : null;
+      const contextSummary =
+        typeof parsed?.contextSummary === "string" && parsed.contextSummary.trim()
+          ? parsed.contextSummary.trim()
+          : null;
       let reason =
         typeof parsed?.reason === "string" ? parsed.reason : `Classified by ${provider}`;
 
       const validIntents = [
+        "custom_rule",
         "send_voice_and_price",
         "ask_wilaya",
         "send_delivery_tariff",
@@ -716,6 +889,36 @@ export async function analyzeConversationTurn({
         "ignore",
       ];
       if (!validIntents.includes(intent)) intent = "ignore";
+
+      if (intent === "custom_rule") {
+        const matchedRule = activeRules.find((r) => r.id === parsed?.matchedRuleId);
+        if (matchedRule) {
+          return buildCustomRuleTurn({
+            rule: matchedRule,
+            matchedProduct: resolvedProduct,
+            config,
+            provider,
+            reason,
+            adaptedReply: adaptedReply || smartReply,
+            adaptedVoiceScript,
+            contextSummary,
+          });
+        }
+        intent = "ignore";
+      }
+
+      if (intent === "ignore" && keywordRuleMatch) {
+        return buildCustomRuleTurn({
+          rule: keywordRuleMatch.rule,
+          matchedProduct: resolvedProduct,
+          config,
+          provider,
+          reason: `Matched rule "${keywordRuleMatch.rule.name}" via keywords: ${keywordRuleMatch.matchedKeywords.join(", ")}`,
+          adaptedReply: adaptedReply || smartReply,
+          adaptedVoiceScript,
+          contextSummary,
+        });
+      }
 
       if (
         intent === "ignore" &&
@@ -750,15 +953,17 @@ export async function analyzeConversationTurn({
       return {
         intent,
         wilayaCode,
-        matchedProductId: matchedProduct?.id || null,
+        matchedProductId: resolvedProduct?.id || null,
         smartReply,
+        adaptedVoiceScript,
+        contextSummary,
         generalReply:
           intent === "general_reply"
             ? generalReply ||
               interpolateTemplate(
                 config?.messaging?.generalReplyText || "",
                 config,
-                matchedProduct
+                resolvedProduct
               )
             : null,
         reason,
@@ -778,7 +983,7 @@ export async function analyzeConversationTurn({
     if (useOpenAI && (envSettings.aiProvider !== "gemini" || !useGemini)) {
       try {
         const { raw, provider } = await callOpenAIJson(
-          "You output strict JSON only for routing customer sales messages.",
+          "You output strict JSON only for analyzing conversations and routing customer sales messages.",
           prompt,
           envSettings,
           fetchFn

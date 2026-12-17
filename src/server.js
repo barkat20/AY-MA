@@ -51,7 +51,9 @@ import {
   handleSingleCommentEvent,
   processWebhookPayload,
   resolveEffectiveVoiceForProduct,
+  resolveIntentOutputPlan,
   resolvePriceReplyForProduct,
+  resolveVoiceForReply,
   verifyMetaSignature,
 } from "./webhookHandler.js";
 
@@ -1308,161 +1310,85 @@ ${
       fetchFn,
     });
 
-    if (turn.intent === "send_delivery_tariff") {
-      const wilaya =
-        getWilayaByCode(turn.wilayaCode, config) ||
-        findWilayaInText(text, { allowBareCode: awaitingWilaya, config });
-      if (wilaya) {
-        activeStore.clearAwaitingWilaya(channel, "simulator");
-        activeStore.setKnownWilaya(channel, "simulator", wilaya);
-        const replyText = formatWilayaReply(wilaya, config);
-        activeStore.addConversationTurn(channel, "simulator", agentName, replyText);
-        activeStore.addLog({
-          channel,
-          senderId: "simulator",
-          incomingText: text,
-          action: "simulated_delivery_tariff",
-          reason: `Zone: ${wilaya.nameAr} (${wilaya.code})`,
-        });
-        return res.json({
-          channel,
-          analysis: {
-            isPriceInquiry: false,
-            provider: turn.provider,
-            reason: `Matched zone: ${wilaya.nameAr} (${wilaya.code})`,
-          },
-          replySteps: [{ type: "text", text: replyText }],
-        });
-      }
-    }
-
-    if (turn.intent === "ask_wilaya") {
-      const simGender =
-        req.body?.senderGender === "male" || req.body?.senderGender === "female"
-          ? req.body.senderGender
-          : await detectSenderGender({
-              text,
-              profile: null,
-              envSettings,
-              fetchFn,
-            });
-      const askText = formatAskWilayaPrompt(simGender, config);
-      activeStore.setAwaitingWilaya(channel, "simulator");
-      activeStore.addConversationTurn(channel, "simulator", agentName, askText);
-      activeStore.addLog({
-        channel,
-        senderId: "simulator",
-        incomingText: text,
-        action: "simulated_ask_wilaya",
-        reason: `Delivery price asked without zone (gender=${simGender})`,
-      });
-      return res.json({
-        channel,
-        analysis: {
-          isPriceInquiry: false,
-          provider: turn.provider,
-          reason: `Delivery price asked without zone (gender=${simGender})`,
-        },
-        replySteps: [{ type: "text", text: askText }],
-      });
-    }
-
-    if (turn.intent === "answer_smart" && turn.smartReply) {
-      activeStore.clearAwaitingWilaya(channel, "simulator");
-      activeStore.addConversationTurn(channel, "simulator", agentName, turn.smartReply);
-      activeStore.addLog({
-        channel,
-        senderId: "simulator",
-        incomingText: text,
-        action: "simulated_smart_faq",
-        reason: turn.reason || "Smart FAQ / total answer",
-      });
-      return res.json({
-        channel,
-        analysis: {
-          isPriceInquiry: false,
-          provider: turn.provider,
-          reason: turn.reason || "Smart FAQ / total answer",
-        },
-        replySteps: [{ type: "text", text: turn.smartReply }],
-      });
-    }
-
-    if (turn.intent === "general_reply" && turn.generalReply) {
-      activeStore.addConversationTurn(channel, "simulator", agentName, turn.generalReply);
-      activeStore.addLog({
-        channel,
-        senderId: "simulator",
-        incomingText: text,
-        action: "simulated_general_reply",
-        reason: turn.reason || "General message reply",
-      });
-      return res.json({
-        channel,
-        analysis: {
-          isPriceInquiry: false,
-          provider: turn.provider,
-          reason: turn.reason || "General message reply",
-        },
-        replySteps: [{ type: "text", text: turn.generalReply }],
-      });
-    }
-
-    const replySteps = [];
-    const isPrice = turn.intent === "send_voice_and_price";
     const matchedProduct =
       (config.products || []).find((p) => p.id === turn.matchedProductId) ||
       matchProductInText(text, config) ||
       getDefaultProduct(config);
 
-    if (isPrice) {
-      const voiceMode = String(req.body?.voiceMode || "default").trim();
-      let simConfig = config;
-      let simSendOrder = config.messaging.sendOrder || "text_then_voice";
+    const voiceMode = String(req.body?.voiceMode || "default").trim();
+    let simConfig = config;
+    let voiceOverrides = {};
+    if (voiceMode === "ai_female" || voiceMode === "ai_male") {
+      const gender = voiceMode === "ai_female" ? "female" : "male";
+      voiceOverrides = { gender, voiceId: "" };
+      simConfig = {
+        ...config,
+        messaging: {
+          ...config.messaging,
+          voiceGenerator: {
+            ...(config.messaging.voiceGenerator || {}),
+            enabled: true,
+            gender,
+            voiceId: "",
+          },
+        },
+      };
+    } else if (voiceMode === "static") {
+      simConfig = {
+        ...config,
+        messaging: {
+          ...config.messaging,
+          voiceGenerator: {
+            ...(config.messaging.voiceGenerator || {}),
+            enabled: false,
+          },
+        },
+      };
+    }
 
-      if (voiceMode === "ai_female" || voiceMode === "ai_male") {
-        simConfig = {
-          ...config,
-          messaging: {
-            ...config.messaging,
-            voiceGenerator: {
-              ...(config.messaging.voiceGenerator || {}),
-              enabled: true,
-              gender: voiceMode === "ai_female" ? "female" : "male",
-              voiceId: "",
-            },
-          },
-        };
-        if (simSendOrder === "text_only") {
-          simSendOrder = "text_then_voice";
-        }
-      } else if (voiceMode === "static") {
-        simConfig = {
-          ...config,
-          messaging: {
-            ...config.messaging,
-            voiceGenerator: {
-              ...(config.messaging.voiceGenerator || {}),
-              enabled: false,
-            },
-          },
-        };
-        if (simSendOrder === "text_only") {
-          simSendOrder = "text_then_voice";
-        }
-      } else if (voiceMode === "text_only") {
-        simSendOrder = "text_only";
+    const buildSimReplySteps = async ({
+      intent,
+      rule = null,
+      replyText = "",
+      voiceScript = "",
+    }) => {
+      const plan = resolveIntentOutputPlan(intent, simConfig, rule);
+      let sendText = plan.sendText;
+      let sendVoice = plan.sendVoice;
+
+      if (voiceMode === "text_only") {
+        sendText = true;
+        sendVoice = false;
+      } else if (voiceMode === "ai_female" || voiceMode === "ai_male" || voiceMode === "static") {
+        sendVoice = true;
       }
 
+      const steps = [];
       let voiceStep = null;
-      if (simSendOrder !== "text_only") {
-        const voice = await resolveEffectiveVoiceForProduct({
+      if (sendVoice) {
+        const effectiveRule =
+          rule && (voiceMode === "ai_female" || voiceMode === "ai_male")
+            ? { ...rule, voiceSource: "ai_voice", voiceGender: voiceOverrides.gender }
+            : rule && voiceMode === "static"
+            ? {
+                ...rule,
+                voiceSource: rule.voiceUrl ? "external_url" : "uploaded_file",
+                voiceFile: rule.voiceFile || simConfig.messaging.voiceFile,
+              }
+            : rule;
+
+        const voice = await resolveVoiceForReply({
+          intent,
+          rule: effectiveRule,
+          textToSpeak: replyText,
+          customScript: voiceScript,
           config: simConfig,
           envSettings,
           staticVoiceSource: resolveVoiceSource(simConfig, envSettings, audioDir, matchedProduct),
           matchedProduct,
           audioDir,
           fetchFn,
+          voiceOverrides,
         });
         voiceStep = {
           type: "audio",
@@ -1479,22 +1405,207 @@ ${
         };
       }
 
-      const replyText = resolvePriceReplyForProduct(config, matchedProduct);
-      const textStep = {
-        type: "text",
-        text: replyText,
-      };
-      if (simSendOrder === "voice_only" && voiceStep) {
-        replySteps.push(voiceStep);
-      } else if (simSendOrder === "text_only") {
-        replySteps.push(textStep);
-      } else if (simSendOrder === "voice_then_text" && voiceStep) {
-        replySteps.push(voiceStep, textStep);
-      } else if (voiceStep) {
-        replySteps.push(textStep, voiceStep);
-      } else {
-        replySteps.push(textStep);
+      const textStep = sendText && String(replyText || "").trim()
+        ? { type: "text", text: replyText }
+        : null;
+
+      if (sendText && sendVoice) {
+        if (plan.order === "voice_then_text") {
+          if (voiceStep) steps.push(voiceStep);
+          if (textStep) steps.push(textStep);
+        } else {
+          if (textStep) steps.push(textStep);
+          if (voiceStep) steps.push(voiceStep);
+        }
+      } else if (sendVoice && voiceStep) {
+        steps.push(voiceStep);
+      } else if (textStep) {
+        steps.push(textStep);
       }
+
+      return steps;
+    };
+
+    if (turn.intent === "custom_rule") {
+      const matchedRule = (config?.messaging?.customRules || []).find(
+        (r) => r.id === turn.matchedRuleId
+      );
+      if (matchedRule) {
+        activeStore.clearAwaitingWilaya(channel, "simulator");
+        const replyText = turn.adaptedReply || turn.smartReply || "";
+        const voiceScript = turn.adaptedVoiceScript || replyText;
+        const replySteps = await buildSimReplySteps({
+          intent: "custom_rule",
+          rule: matchedRule,
+          replyText,
+          voiceScript,
+        });
+        activeStore.addConversationTurn(
+          channel,
+          "simulator",
+          agentName,
+          replyText || `[Voice rule: ${matchedRule.name}]`
+        );
+        activeStore.addLog({
+          channel,
+          senderId: "simulator",
+          incomingText: text,
+          product: matchedProduct?.name || null,
+          matchedRule: matchedRule.name,
+          action: "simulated_custom_rule",
+          reason: turn.reason || `Matched rule: ${matchedRule.name}`,
+        });
+        return res.json({
+          channel,
+          analysis: {
+            isPriceInquiry: false,
+            product: matchedProduct?.name || null,
+            matchedRule: matchedRule.name,
+            contextSummary: turn.contextSummary || null,
+            provider: turn.provider,
+            reason: turn.reason || `Matched rule: ${matchedRule.name}`,
+          },
+          replySteps,
+        });
+      }
+    }
+
+    if (turn.intent === "send_delivery_tariff") {
+      const wilaya =
+        getWilayaByCode(turn.wilayaCode, config) ||
+        findWilayaInText(text, { allowBareCode: awaitingWilaya, config });
+      if (wilaya) {
+        activeStore.clearAwaitingWilaya(channel, "simulator");
+        activeStore.setKnownWilaya(channel, "simulator", wilaya);
+        const replyText = formatWilayaReply(wilaya, config);
+        const replySteps = await buildSimReplySteps({
+          intent: "send_delivery_tariff",
+          replyText,
+          voiceScript: turn.adaptedVoiceScript || replyText,
+        });
+        activeStore.addConversationTurn(channel, "simulator", agentName, replyText);
+        activeStore.addLog({
+          channel,
+          senderId: "simulator",
+          incomingText: text,
+          action: "simulated_delivery_tariff",
+          reason: `Zone: ${wilaya.nameAr} (${wilaya.code})`,
+        });
+        return res.json({
+          channel,
+          analysis: {
+            isPriceInquiry: false,
+            product: matchedProduct?.name || null,
+            contextSummary: turn.contextSummary || null,
+            provider: turn.provider,
+            reason: `Matched zone: ${wilaya.nameAr} (${wilaya.code})`,
+          },
+          replySteps,
+        });
+      }
+    }
+
+    if (turn.intent === "ask_wilaya") {
+      const simGender =
+        req.body?.senderGender === "male" || req.body?.senderGender === "female"
+          ? req.body.senderGender
+          : await detectSenderGender({
+              text,
+              profile: null,
+              envSettings,
+              fetchFn,
+            });
+      const askText = formatAskWilayaPrompt(simGender, config);
+      activeStore.setAwaitingWilaya(channel, "simulator");
+      const replySteps = await buildSimReplySteps({
+        intent: "ask_wilaya",
+        replyText: askText,
+        voiceScript: askText,
+      });
+      activeStore.addConversationTurn(channel, "simulator", agentName, askText);
+      activeStore.addLog({
+        channel,
+        senderId: "simulator",
+        incomingText: text,
+        action: "simulated_ask_wilaya",
+        reason: `Delivery price asked without zone (gender=${simGender})`,
+      });
+      return res.json({
+        channel,
+        analysis: {
+          isPriceInquiry: false,
+          product: matchedProduct?.name || null,
+          contextSummary: turn.contextSummary || null,
+          provider: turn.provider,
+          reason: `Delivery price asked without zone (gender=${simGender})`,
+        },
+        replySteps,
+      });
+    }
+
+    if (turn.intent === "answer_smart" && turn.smartReply) {
+      activeStore.clearAwaitingWilaya(channel, "simulator");
+      const replySteps = await buildSimReplySteps({
+        intent: "answer_smart",
+        replyText: turn.smartReply,
+        voiceScript: turn.adaptedVoiceScript || turn.smartReply,
+      });
+      activeStore.addConversationTurn(channel, "simulator", agentName, turn.smartReply);
+      activeStore.addLog({
+        channel,
+        senderId: "simulator",
+        incomingText: text,
+        action: "simulated_smart_faq",
+        reason: turn.reason || "Smart FAQ / total answer",
+      });
+      return res.json({
+        channel,
+        analysis: {
+          isPriceInquiry: false,
+          product: matchedProduct?.name || null,
+          contextSummary: turn.contextSummary || null,
+          provider: turn.provider,
+          reason: turn.reason || "Smart FAQ / total answer",
+        },
+        replySteps,
+      });
+    }
+
+    if (turn.intent === "general_reply" && turn.generalReply) {
+      const replySteps = await buildSimReplySteps({
+        intent: "general_reply",
+        replyText: turn.generalReply,
+        voiceScript: turn.adaptedVoiceScript || turn.generalReply,
+      });
+      activeStore.addConversationTurn(channel, "simulator", agentName, turn.generalReply);
+      activeStore.addLog({
+        channel,
+        senderId: "simulator",
+        incomingText: text,
+        action: "simulated_general_reply",
+        reason: turn.reason || "General message reply",
+      });
+      return res.json({
+        channel,
+        analysis: {
+          isPriceInquiry: false,
+          product: matchedProduct?.name || null,
+          contextSummary: turn.contextSummary || null,
+          provider: turn.provider,
+          reason: turn.reason || "General message reply",
+        },
+        replySteps,
+      });
+    }
+
+    let replySteps = [];
+    const isPrice = turn.intent === "send_voice_and_price";
+    if (isPrice) {
+      const replyText = resolvePriceReplyForProduct(config, matchedProduct);
+      replySteps = await buildSimReplySteps({
+        intent: "send_voice_and_price",
+        replyText,
+      });
       activeStore.addConversationTurn(
         channel,
         "simulator",
@@ -1520,6 +1631,7 @@ ${
       analysis: {
         isPriceInquiry: isPrice,
         product: matchedProduct?.name || null,
+        contextSummary: turn.contextSummary || null,
         provider: turn.provider,
         reason: turn.reason,
       },
