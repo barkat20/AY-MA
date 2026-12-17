@@ -211,6 +211,11 @@ async function listenWithGemini({
         if (
           res.status === 404 ||
           res.status === 410 ||
+          res.status === 429 ||
+          res.status === 500 ||
+          res.status === 502 ||
+          res.status === 503 ||
+          res.status === 504 ||
           ((res.status === 400 || res.status === 403) &&
             /(no longer available|not found|not supported|deprecated|retired|shut down)/i.test(
               errText

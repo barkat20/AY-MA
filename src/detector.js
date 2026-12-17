@@ -211,7 +211,17 @@ function shouldUseOpenAI(envSettings) {
 }
 
 function isRetryableGeminiModelError(status, errText = "") {
-  if (status === 404 || status === 410) return true;
+  if (
+    status === 404 ||
+    status === 410 ||
+    status === 429 ||
+    status === 500 ||
+    status === 502 ||
+    status === 503 ||
+    status === 504
+  ) {
+    return true;
+  }
   if (
     (status === 400 || status === 403) &&
     /(no longer available|not found|not supported|deprecated|retired|shut down)/i.test(

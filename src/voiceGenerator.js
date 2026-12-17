@@ -566,81 +566,104 @@ async function synthesizeWithGemini({
     "gemini-3.1-flash-tts-preview",
   ].filter((m, i, a) => m && a.indexOf(m) === i);
 
+  const isTransientStatus = (st) =>
+    st === 429 || st === 500 || st === 502 || st === 503 || st === 504;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   let lastErr;
-  for (const model of candidates) {
+
+  for (let idx = 0; idx < candidates.length; idx += 1) {
+    const model = candidates[idx];
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
       model
     )}:generateContent?key=${encodeURIComponent(envSettings.geminiApiKey)}`;
-    const res = await fetchFn(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [
-          {
-            role: "user",
-            parts: [
-              {
-                text,
-                speechMetadata: {
-                  style: `${toneGuide}${speedHint}`,
+    const maxAttempts = idx === 0 ? 2 : 1;
+
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      if (attempt > 0 && fetchFn === globalThis.fetch) {
+        await sleep(300);
+      }
+      const res = await fetchFn(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [
+            {
+              role: "user",
+              parts: [
+                {
+                  text,
+                  speechMetadata: {
+                    style: `${toneGuide}${speedHint}`,
+                  },
                 },
-              },
-            ],
-          },
-        ],
-        generationConfig: {
-          responseModalities: ["AUDIO"],
-          speechConfig: {
-            voiceConfig: {
-              prebuiltVoiceConfig: {
-                voiceName: voiceId || "Aoede",
+              ],
+            },
+          ],
+          generationConfig: {
+            responseModalities: ["AUDIO"],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: {
+                  voiceName: voiceId || "Aoede",
+                },
               },
             },
           },
-        },
-      }),
-    });
+        }),
+      });
 
-    if (!res.ok) {
-      const errText = await res.text().catch(() => "");
-      lastErr = new Error(`Gemini TTS HTTP ${res.status}: ${errText}`);
-      if (
-        res.status === 404 ||
-        res.status === 410 ||
-        ((res.status === 400 || res.status === 403) &&
-          /(no longer available|not found|not supported|deprecated|retired|shut down)/i.test(
-            errText
-          ))
-      ) {
-        continue;
+      if (!res.ok) {
+        const errText = await res.text().catch(() => "");
+        lastErr = new Error(
+          isTransientStatus(res.status)
+            ? `Gemini TTS is temporarily busy (HTTP ${res.status} high demand on ${model}). Retried backup TTS models — try again shortly or add Azure Speech / OpenAI in APIs & Integrations.`
+            : `Gemini TTS HTTP ${res.status}: ${errText}`
+        );
+        lastErr.status = res.status;
+
+        if (isTransientStatus(res.status)) {
+          if (attempt + 1 < maxAttempts) continue;
+          break;
+        }
+        if (
+          res.status === 404 ||
+          res.status === 410 ||
+          ((res.status === 400 || res.status === 403) &&
+            /(no longer available|not found|not supported|deprecated|retired|shut down)/i.test(
+              errText
+            ))
+        ) {
+          break;
+        }
+        throw lastErr;
       }
-      throw lastErr;
-    }
 
-    const data = await res.json();
-    const parts = data?.candidates?.[0]?.content?.parts || [];
-    const audioPart = parts.find((p) => p?.inlineData?.data);
-    if (!audioPart) {
-      throw new Error("Gemini TTS returned no audio data");
-    }
-    const rawBuf = Buffer.from(audioPart.inlineData.data, "base64");
-    const mime = String(audioPart.inlineData.mimeType || "audio/wav").toLowerCase();
+      const data = await res.json();
+      const parts = data?.candidates?.[0]?.content?.parts || [];
+      const audioPart = parts.find((p) => p?.inlineData?.data);
+      if (!audioPart) {
+        lastErr = new Error(`Gemini TTS (${model}) returned no audio data`);
+        break;
+      }
+      const rawBuf = Buffer.from(audioPart.inlineData.data, "base64");
+      const mime = String(audioPart.inlineData.mimeType || "audio/wav").toLowerCase();
 
-    if (mime.includes("wav")) {
-      return { buffer: rawBuf, ext: ".wav", mimeType: "audio/wav", modelUsed: model };
+      if (mime.includes("wav")) {
+        return { buffer: rawBuf, ext: ".wav", mimeType: "audio/wav", modelUsed: model };
+      }
+      if (mime.includes("mpeg") || mime.includes("mp3")) {
+        return { buffer: rawBuf, ext: ".mp3", mimeType: "audio/mpeg", modelUsed: model };
+      }
+      // Raw PCM (audio/L16 or audio/pcm) -> wrap with standard 24kHz 16-bit mono WAV header
+      const rateMatch = mime.match(/rate=(\d+)/);
+      const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
+      return {
+        buffer: pcmToWavBuffer(rawBuf, sampleRate, 1, 16),
+        ext: ".wav",
+        mimeType: "audio/wav",
+        modelUsed: model,
+      };
     }
-    if (mime.includes("mpeg") || mime.includes("mp3")) {
-      return { buffer: rawBuf, ext: ".mp3", mimeType: "audio/mpeg", modelUsed: model };
-    }
-    // Raw PCM (audio/L16 or audio/pcm) -> wrap with standard 24kHz 16-bit mono WAV header
-    const rateMatch = mime.match(/rate=(\d+)/);
-    const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
-    return {
-      buffer: pcmToWavBuffer(rawBuf, sampleRate, 1, 16),
-      ext: ".wav",
-      mimeType: "audio/wav",
-      modelUsed: model,
-    };
   }
 
   throw lastErr || new Error("Gemini TTS failed");

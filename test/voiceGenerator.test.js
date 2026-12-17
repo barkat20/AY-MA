@@ -271,3 +271,79 @@ test("End-to-end webhook & simulator send generated Algerian Darija voice when V
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test("Gemini TTS retries HTTP 503 high-demand spikes and fails over to backup TTS model", async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ayma-vg-503-"));
+  const seenUrls = [];
+  const mockFetch = async (url) => {
+    const s = String(url);
+    seenUrls.push(s);
+    if (s.includes("gemini-3.8-flash-tts:")) {
+      return {
+        ok: false,
+        status: 503,
+        text: async () =>
+          JSON.stringify({
+            error: {
+              code: 503,
+              message: "This model is currently experiencing high demand.",
+              status: "UNAVAILABLE",
+            },
+          }),
+      };
+    }
+    return {
+      ok: true,
+      json: async () => ({
+        candidates: [
+          {
+            content: {
+              parts: [
+                {
+                  inlineData: {
+                    mimeType: "audio/L16;rate=24000",
+                    data: Buffer.from([1, 2, 3, 4, 5, 6]).toString("base64"),
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      }),
+    };
+  };
+
+  try {
+    const res = await generateVoiceAudio({
+      config: {
+        brand: { storeName: "Test Store" },
+        pricing: { defaultPrice: 3200 },
+        products: [{ id: "p1", name: "Produit", price: 3200, isDefault: true }],
+        messaging: {
+          voiceGenerator: {
+            enabled: true,
+            provider: "gemini",
+            gender: "female",
+            voiceId: "Aoede",
+            useAiDarijaRewrite: false,
+          },
+        },
+      },
+      envSettings: {
+        geminiApiKey: "gem-503-test",
+        geminiTtsModel: "gemini-3.8-flash-tts",
+      },
+      audioDir: tmpDir,
+      fetchFn: mockFetch,
+    });
+
+    assert.equal(res.ok, true);
+    assert.equal(res.provider, "gemini");
+    assert.ok(seenUrls.some((u) => u.includes("gemini-3.8-flash-tts:")));
+    assert.ok(seenUrls.some((u) => u.includes("gemini-3.8-flash-lite-tts:")));
+    assert.ok(fs.existsSync(res.localPath));
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
