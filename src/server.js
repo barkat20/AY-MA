@@ -467,35 +467,52 @@ ${
       if (!envSettings.geminiApiKey) {
         return res.json({ ok: false, target: "gemini", error: "Gemini API key is empty" });
       }
+      const candidates = [
+        envSettings.geminiModel || "gemini-3.5-flash-lite",
+        "gemini-3.5-flash-lite",
+        "gemini-3.8-flash",
+        "gemini-4-hydrogen",
+      ].filter((m, i, a) => m && a.indexOf(m) === i);
+
+      let lastErrMsg = "Gemini test failed";
+      let lastModel = candidates[0];
       try {
-        const model = envSettings.geminiModel || "gemini-2.5-flash";
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-          model
-        )}:generateContent?key=${encodeURIComponent(envSettings.geminiApiKey)}`;
-        const response = await fetchFn(url, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [{ role: "user", parts: [{ text: 'Reply with {"ok":true}' }] }],
-            generationConfig: { temperature: 0, responseMimeType: "application/json" },
-          }),
-        });
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) {
-          return res.json({
-            ok: false,
-            target: "gemini",
-            model,
-            latencyMs: Date.now() - startedAt,
-            error: data?.error?.message || `HTTP ${response.status}`,
+        for (const model of candidates) {
+          lastModel = model;
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+            model
+          )}:generateContent?key=${encodeURIComponent(envSettings.geminiApiKey)}`;
+          const response = await fetchFn(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ role: "user", parts: [{ text: 'Reply with {"ok":true}' }] }],
+              generationConfig: { temperature: 0, responseMimeType: "application/json" },
+            }),
           });
+          const data = await response.json().catch(() => ({}));
+          if (response.ok) {
+            return res.json({
+              ok: true,
+              target: "gemini",
+              model,
+              latencyMs: Date.now() - startedAt,
+              message: `Connected to ${model}`,
+            });
+          }
+          lastErrMsg = data?.error?.message || `HTTP ${response.status}`;
+          const retryable =
+            response.status === 404 ||
+            (response.status === 400 &&
+              /(no longer available|not found|not supported|deprecated)/i.test(lastErrMsg));
+          if (!retryable) break;
         }
         return res.json({
-          ok: true,
+          ok: false,
           target: "gemini",
-          model,
+          model: lastModel,
           latencyMs: Date.now() - startedAt,
-          message: `Connected to ${model}`,
+          error: lastErrMsg,
         });
       } catch (err) {
         return res.json({

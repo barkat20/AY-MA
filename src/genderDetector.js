@@ -89,7 +89,7 @@ export function inferGenderFromRules({ text = "", profile = null } = {}) {
 }
 
 async function inferGenderWithGemini({ text, profile, envSettings, fetchFn }) {
-  const model = envSettings.geminiModel || "gemini-2.5-flash";
+  const model = envSettings.geminiModel || "gemini-3.5-flash-lite";
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     model
   )}:generateContent?key=${encodeURIComponent(envSettings.geminiApiKey)}`;

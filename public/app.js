@@ -1242,8 +1242,8 @@
     $("integIgToken").value = integ.metaIgAccessToken || "";
     $("integAiProvider").value = integ.aiProvider || "auto";
     $("integGeminiKey").value = integ.geminiApiKey || "";
-    $("integGeminiModel").value = integ.geminiModel || "gemini-2.5-flash";
-    $("integGeminiTtsModel").value = integ.geminiTtsModel || "gemini-2.5-flash-preview-tts";
+    $("integGeminiModel").value = integ.geminiModel || "gemini-3.5-flash-lite";
+    $("integGeminiTtsModel").value = integ.geminiTtsModel || "gemini-3.8-flash-tts";
     $("integOpenaiKey").value = integ.openaiApiKey || "";
     $("integOpenaiModel").value = integ.openaiModel || "gpt-4o-mini";
     $("integAzureKey").value = integ.azureSpeechKey || "";
@@ -1886,8 +1886,8 @@
       metaGraphApiVersion: $("integGraphVersion").value.trim() || "v21.0",
       aiProvider: $("integAiProvider").value,
       geminiApiKey: $("integGeminiKey").value.trim(),
-      geminiModel: $("integGeminiModel").value.trim() || "gemini-2.5-flash",
-      geminiTtsModel: $("integGeminiTtsModel").value.trim() || "gemini-2.5-flash-preview-tts",
+      geminiModel: $("integGeminiModel").value.trim() || "gemini-3.5-flash-lite",
+      geminiTtsModel: $("integGeminiTtsModel").value.trim() || "gemini-3.8-flash-tts",
       openaiApiKey: $("integOpenaiKey").value.trim(),
       openaiModel: $("integOpenaiModel").value.trim() || "gpt-4o-mini",
       azureSpeechKey: $("integAzureKey").value.trim(),

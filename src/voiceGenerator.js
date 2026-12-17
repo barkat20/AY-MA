@@ -372,26 +372,34 @@ export async function refineScriptForDarijaSpeech({
   ].join("\n");
 
   if (envSettings.geminiApiKey) {
-    try {
-      const model = envSettings.geminiModel || "gemini-2.5-flash";
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-        model
-      )}:generateContent?key=${encodeURIComponent(envSettings.geminiApiKey)}`;
-      const res = await fetchFn(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ role: "user", parts: [{ text: instruction }] }],
-          generationConfig: { temperature: 0.2 },
-        }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        const out = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-        if (out) return out.replace(/^["'«»]|["'«»]$/g, "").trim();
+    const textCandidates = [
+      envSettings.geminiModel || "gemini-3.5-flash-lite",
+      "gemini-3.5-flash-lite",
+      "gemini-3.8-flash",
+      "gemini-4-hydrogen",
+    ].filter((m, i, a) => m && a.indexOf(m) === i);
+    for (const model of textCandidates) {
+      try {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+          model
+        )}:generateContent?key=${encodeURIComponent(envSettings.geminiApiKey)}`;
+        const res = await fetchFn(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ role: "user", parts: [{ text: instruction }] }],
+            generationConfig: { temperature: 0.2 },
+          }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const out = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+          if (out) return out.replace(/^["'«»]|["'«»]$/g, "").trim();
+        }
+        if (res.status !== 404 && res.status !== 400) break;
+      } catch {
+        break;
       }
-    } catch {
-      // Fallback cleanly to deterministic script
     }
   }
 
@@ -540,10 +548,10 @@ async function synthesizeWithGemini({
 }) {
   const toneGuide =
     tone === "energetic_promo"
-      ? "Speak energetically, warmly, and naturally in an authentic Algerian Darija accent like an upbeat Algerian shop assistant sending a voice note."
+      ? "Warm, energetic, natural Algerian Darija dialect accent like a friendly Algerian shop host sending a voice note."
       : tone === "calm_luxury"
-      ? "Speak calmly, politely, and naturally in an authentic Algerian Darija accent like a friendly boutique advisor sending a voice note."
-      : "Speak warmly, clearly, and naturally in an authentic Algerian Darija accent like a real friendly Algerian seller sending a voice note.";
+      ? "Calm, polite, natural Algerian Darija dialect accent like a warm Algerian boutique advisor sending a voice note."
+      : "Warm, friendly, natural Algerian Darija dialect accent like a real Algerian store owner sending a voice note.";
   const speedHint =
     speakingRate && speakingRate.startsWith("-")
       ? " Slightly unhurried pace."
@@ -552,7 +560,9 @@ async function synthesizeWithGemini({
       : "";
 
   const candidates = [
-    envSettings.geminiTtsModel || "gemini-2.5-flash-preview-tts",
+    envSettings.geminiTtsModel || "gemini-3.8-flash-tts",
+    "gemini-3.8-flash-tts",
+    "gemini-3.8-flash-lite-tts",
     "gemini-3.1-flash-tts-preview",
   ].filter((m, i, a) => m && a.indexOf(m) === i);
 
@@ -570,7 +580,10 @@ async function synthesizeWithGemini({
             role: "user",
             parts: [
               {
-                text: `${toneGuide}${speedHint}\nRead the exact Arabic Darija message below naturally as a real person:\n${text}`,
+                text,
+                speechMetadata: {
+                  style: `${toneGuide}${speedHint}`,
+                },
               },
             ],
           },
@@ -591,7 +604,13 @@ async function synthesizeWithGemini({
     if (!res.ok) {
       const errText = await res.text().catch(() => "");
       lastErr = new Error(`Gemini TTS HTTP ${res.status}: ${errText}`);
-      if (res.status === 404) continue;
+      if (
+        res.status === 404 ||
+        (res.status === 400 &&
+          /(no longer available|not found|not supported|deprecated)/i.test(errText))
+      ) {
+        continue;
+      }
       throw lastErr;
     }
 

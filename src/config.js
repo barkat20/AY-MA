@@ -45,8 +45,8 @@ export const DEFAULT_CONFIG = {
     metaGraphApiVersion: "v21.0",
     aiProvider: "auto",
     geminiApiKey: "",
-    geminiModel: "gemini-2.5-flash",
-    geminiTtsModel: "gemini-2.5-flash-preview-tts",
+    geminiModel: "gemini-3.5-flash-lite",
+    geminiTtsModel: "gemini-3.8-flash-tts",
     openaiApiKey: "",
     openaiModel: "gpt-4o-mini",
     azureSpeechKey: "",
@@ -325,11 +325,16 @@ export function normalizeConfig(raw = {}, audioDir = AUDIO_DIR) {
     integrations.aiProvider = "auto";
   }
   integrations.geminiApiKey = String(integrations.geminiApiKey || "").trim();
+  const rawGemModel = String(integrations.geminiModel || "").trim();
   integrations.geminiModel =
-    String(integrations.geminiModel || "gemini-2.5-flash").trim() || "gemini-2.5-flash";
+    !rawGemModel || rawGemModel === "gemini-2.5-flash"
+      ? "gemini-3.5-flash-lite"
+      : rawGemModel;
+  const rawGemTts = String(integrations.geminiTtsModel || "").trim();
   integrations.geminiTtsModel =
-    String(integrations.geminiTtsModel || "gemini-2.5-flash-preview-tts").trim() ||
-    "gemini-2.5-flash-preview-tts";
+    !rawGemTts || rawGemTts === "gemini-2.5-flash-preview-tts"
+      ? "gemini-3.8-flash-tts"
+      : rawGemTts;
   integrations.openaiApiKey = String(integrations.openaiApiKey || "").trim();
   integrations.openaiModel =
     String(integrations.openaiModel || "gpt-4o-mini").trim() || "gpt-4o-mini";
@@ -673,9 +678,9 @@ export function getEnvSettings(env = process.env, config = null) {
     voiceMessageUrl: env.VOICE_MESSAGE_URL || "",
     aiProvider: integ.aiProvider || "auto",
     geminiApiKey: integ.geminiApiKey || env.GEMINI_API_KEY || "",
-    geminiModel: integ.geminiModel || env.GEMINI_MODEL || "gemini-2.5-flash",
+    geminiModel: integ.geminiModel || env.GEMINI_MODEL || "gemini-3.5-flash-lite",
     geminiTtsModel:
-      integ.geminiTtsModel || env.GEMINI_TTS_MODEL || "gemini-2.5-flash-preview-tts",
+      integ.geminiTtsModel || env.GEMINI_TTS_MODEL || "gemini-3.8-flash-tts",
     openaiApiKey: integ.openaiApiKey || env.OPENAI_API_KEY || "",
     openaiModel: integ.openaiModel || env.OPENAI_MODEL || "gpt-4o-mini",
     azureSpeechKey: integ.azureSpeechKey || env.AZURE_SPEECH_KEY || "",

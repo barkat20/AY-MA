@@ -148,9 +148,9 @@ function parseAiJson(rawText) {
 }
 
 const GEMINI_FALLBACK_MODELS = [
-  "gemini-2.5-flash",
-  "gemini-2.5-flash-lite",
-  "gemini-2.0-flash",
+  "gemini-3.5-flash-lite",
+  "gemini-3.8-flash",
+  "gemini-4-hydrogen",
 ];
 
 function shouldUseGemini(envSettings) {
@@ -165,9 +165,20 @@ function shouldUseOpenAI(envSettings) {
   return Boolean(envSettings?.openaiApiKey);
 }
 
+function isRetryableGeminiModelError(status, errText = "") {
+  if (status === 404) return true;
+  if (
+    status === 400 &&
+    /(no longer available|not found|not supported|deprecated)/i.test(errText)
+  ) {
+    return true;
+  }
+  return false;
+}
+
 async function callGeminiJson(prompt, envSettings, fetchFn) {
   const candidates = [
-    envSettings.geminiModel || "gemini-2.5-flash",
+    envSettings.geminiModel || "gemini-3.5-flash-lite",
     ...GEMINI_FALLBACK_MODELS,
   ].filter((m, idx, arr) => m && arr.indexOf(m) === idx);
 
@@ -192,6 +203,7 @@ async function callGeminiJson(prompt, envSettings, fetchFn) {
         const errText = await response.text().catch(() => "");
         const err = new Error(`Gemini HTTP ${response.status}: ${errText}`);
         err.status = response.status;
+        err.retryableModel = isRetryableGeminiModelError(response.status, errText);
         throw err;
       }
       const data = await response.json();
@@ -199,7 +211,7 @@ async function callGeminiJson(prompt, envSettings, fetchFn) {
       return { raw, provider: `gemini:${model}` };
     } catch (err) {
       lastError = err;
-      if (err.status !== 404) throw err;
+      if (!err.retryableModel) throw err;
     }
   }
   throw lastError || new Error("Gemini request failed");
