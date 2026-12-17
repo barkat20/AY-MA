@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import express from "express";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import multer from "multer";
 import {
   ALLOWED_AUDIO_EXTENSIONS,
@@ -1265,10 +1266,13 @@ export function startServer() {
   return server;
 }
 
+const __filename = fileURLToPath(import.meta.url);
+const normalizeEntryPath = (p) =>
+  process.platform === "win32" ? path.resolve(p).toLowerCase() : path.resolve(p);
+
 const isDirectRun =
-  process.argv[1] &&
-  path.resolve(process.argv[1]) ===
-    path.resolve(new URL(import.meta.url).pathname);
+  Boolean(process.argv[1]) &&
+  normalizeEntryPath(process.argv[1]) === normalizeEntryPath(__filename);
 
 if (isDirectRun) {
   startServer();
