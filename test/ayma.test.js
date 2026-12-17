@@ -366,3 +366,67 @@ test("POST /api/integrations/gemini/models lists and filters user-available text
   }
 });
 
+test("POST /api/simulate honors voiceMode overrides (ai_female, ai_male, text_only)", async () => {
+  const mockFetch = async () => ({
+    ok: true,
+    arrayBuffer: async () => Buffer.from("ID3mockmp3data"),
+  });
+  const ctx = setupTestServer({ fetchFn: mockFetch });
+  try {
+    await fetch(`${ctx.baseUrl}/api/config`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        integrations: {
+          aiProvider: "keyword",
+          azureSpeechKey: "az-sim-key",
+          azureSpeechRegion: "francecentral",
+        },
+        messaging: {
+          voiceGenerator: {
+            enabled: false,
+            provider: "azure",
+          },
+        },
+      }),
+    });
+
+    const resFemale = await fetch(`${ctx.baseUrl}/api/simulate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: "كم السعر؟", voiceMode: "ai_female" }),
+    });
+    const dataFemale = await resFemale.json();
+    const audioFemale = dataFemale.replySteps.find((s) => s.type === "audio");
+    assert.ok(audioFemale);
+    assert.equal(audioFemale.ready, true);
+    assert.equal(audioFemale.generated, true);
+    assert.equal(audioFemale.voiceId, "ar-DZ-AminaNeural");
+
+    const resMale = await fetch(`${ctx.baseUrl}/api/simulate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: "How much?", voiceMode: "ai_male" }),
+    });
+    const dataMale = await resMale.json();
+    const audioMale = dataMale.replySteps.find((s) => s.type === "audio");
+    assert.ok(audioMale);
+    assert.equal(audioMale.ready, true);
+    assert.equal(audioMale.generated, true);
+    assert.equal(audioMale.voiceId, "ar-DZ-IsmaelNeural");
+
+    const resTextOnly = await fetch(`${ctx.baseUrl}/api/simulate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: "C'est combien ?", voiceMode: "text_only" }),
+    });
+    const dataTextOnly = await resTextOnly.json();
+    assert.equal(dataTextOnly.replySteps.some((s) => s.type === "audio"), false);
+    assert.equal(dataTextOnly.replySteps.length, 1);
+    assert.equal(dataTextOnly.replySteps[0].type, "text");
+  } finally {
+    ctx.cleanup();
+  }
+});
+
+

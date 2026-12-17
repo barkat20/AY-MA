@@ -970,6 +970,7 @@ a:hover {
   gap: 6px;
   font-size: 12.5px;
   color: var(--text-muted);
+  white-space: nowrap;
 }
 
 .quick-chips-bar {

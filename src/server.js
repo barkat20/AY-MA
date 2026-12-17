@@ -1416,40 +1416,84 @@ ${
       getDefaultProduct(config);
 
     if (isPrice) {
-      const voice = await resolveEffectiveVoiceForProduct({
-        config,
-        envSettings,
-        staticVoiceSource: resolveVoiceSource(config, envSettings, audioDir, matchedProduct),
-        matchedProduct,
-        audioDir,
-        fetchFn,
-      });
-      const voiceStep = {
-        type: "audio",
-        ready: voice.ready,
-        generated: Boolean(voice.generated),
-        ttsProvider: voice.provider || null,
-        voiceId: voice.voiceId || null,
-        generatedScript: voice.script || null,
-        filename: voice.filename,
-        previewUrl:
-          voice.previewUrl ||
-          (voice.filename ? `/media/${encodeURIComponent(voice.filename)}` : voice.url),
-      };
+      const voiceMode = String(req.body?.voiceMode || "default").trim();
+      let simConfig = config;
+      let simSendOrder = config.messaging.sendOrder || "text_then_voice";
+
+      if (voiceMode === "ai_female" || voiceMode === "ai_male") {
+        simConfig = {
+          ...config,
+          messaging: {
+            ...config.messaging,
+            voiceGenerator: {
+              ...(config.messaging.voiceGenerator || {}),
+              enabled: true,
+              gender: voiceMode === "ai_female" ? "female" : "male",
+              voiceId: "",
+            },
+          },
+        };
+        if (simSendOrder === "text_only") {
+          simSendOrder = "text_then_voice";
+        }
+      } else if (voiceMode === "static") {
+        simConfig = {
+          ...config,
+          messaging: {
+            ...config.messaging,
+            voiceGenerator: {
+              ...(config.messaging.voiceGenerator || {}),
+              enabled: false,
+            },
+          },
+        };
+        if (simSendOrder === "text_only") {
+          simSendOrder = "text_then_voice";
+        }
+      } else if (voiceMode === "text_only") {
+        simSendOrder = "text_only";
+      }
+
+      let voiceStep = null;
+      if (simSendOrder !== "text_only") {
+        const voice = await resolveEffectiveVoiceForProduct({
+          config: simConfig,
+          envSettings,
+          staticVoiceSource: resolveVoiceSource(simConfig, envSettings, audioDir, matchedProduct),
+          matchedProduct,
+          audioDir,
+          fetchFn,
+        });
+        voiceStep = {
+          type: "audio",
+          ready: voice.ready,
+          generated: Boolean(voice.generated),
+          ttsProvider: voice.provider || null,
+          voiceId: voice.voiceId || null,
+          generatedScript: voice.script || null,
+          error: voice.error || null,
+          filename: voice.filename,
+          previewUrl:
+            voice.previewUrl ||
+            (voice.filename ? `/media/${encodeURIComponent(voice.filename)}` : voice.url),
+        };
+      }
+
       const replyText = resolvePriceReplyForProduct(config, matchedProduct);
       const textStep = {
         type: "text",
         text: replyText,
       };
-      const sendOrder = config.messaging.sendOrder || "text_then_voice";
-      if (sendOrder === "voice_only") {
+      if (simSendOrder === "voice_only" && voiceStep) {
         replySteps.push(voiceStep);
-      } else if (sendOrder === "text_only") {
+      } else if (simSendOrder === "text_only") {
         replySteps.push(textStep);
-      } else if (sendOrder === "voice_then_text") {
+      } else if (simSendOrder === "voice_then_text" && voiceStep) {
         replySteps.push(voiceStep, textStep);
-      } else {
+      } else if (voiceStep) {
         replySteps.push(textStep, voiceStep);
+      } else {
+        replySteps.push(textStep);
       }
       activeStore.addConversationTurn(
         channel,

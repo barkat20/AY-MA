@@ -74,6 +74,12 @@
       "sim.genderAuto": "Auto",
       "sim.genderMale": "Male",
       "sim.genderFemale": "Female",
+      "sim.voiceMode": "Voice Reply",
+      "sim.voiceDefault": "Saved Setting",
+      "sim.voiceAiFemale": "AI Darija Voice (Female)",
+      "sim.voiceAiMale": "AI Darija Voice (Male)",
+      "sim.voiceStatic": "Uploaded Audio",
+      "sim.voiceTextOnly": "Text Only",
       "sim.reset": "Reset Conversation",
       "sim.quickTest": "Quick tests:",
       "sim.inputPlaceholder": "Type a customer message (Arabic, Darija, French, or English)...",
@@ -344,6 +350,12 @@
       "sim.genderAuto": "Auto",
       "sim.genderMale": "Homme",
       "sim.genderFemale": "Femme",
+      "sim.voiceMode": "Réponse Vocale",
+      "sim.voiceDefault": "Réglage enregistré",
+      "sim.voiceAiFemale": "Voix IA Darija (Femme)",
+      "sim.voiceAiMale": "Voix IA Darija (Homme)",
+      "sim.voiceStatic": "Audio importé",
+      "sim.voiceTextOnly": "Texte uniquement",
       "sim.reset": "Réinitialiser",
       "sim.quickTest": "Tests rapides :",
       "sim.inputPlaceholder": "Écrivez un message client (Arabe, Darija, Français ou Anglais)...",
@@ -614,6 +626,12 @@
       "sim.genderAuto": "تلقائي",
       "sim.genderMale": "ذكر",
       "sim.genderFemale": "أنثى",
+      "sim.voiceMode": "الرد الصوتي",
+      "sim.voiceDefault": "الإعداد المحفوظ",
+      "sim.voiceAiFemale": "صوت ذكاء اصطناعي بالدارجة (أنثى)",
+      "sim.voiceAiMale": "صوت ذكاء اصطناعي بالدارجة (رجل)",
+      "sim.voiceStatic": "ملف صوتي مرفوع",
+      "sim.voiceTextOnly": "نص فقط",
       "sim.reset": "تصفير المحادثة",
       "sim.quickTest": "اختبارات سريعة:",
       "sim.inputPlaceholder": "اكتب رسالة عميل (عربية، دارجة، فرنسية أو إنجليزية)...",
@@ -1751,7 +1769,10 @@
                   <audio controls preload="none" src="${escapeHtml(step.previewUrl)}"></audio>
                 </div>`;
               }
-              return `<div class="chat-audio-box"><span class="field-hint">⚠️ Voice reply not configured yet (activate AI Voice Generator or upload audio).</span></div>`;
+              const errMsg = step.error
+                ? `⚠️ ${step.error}`
+                : "⚠️ Voice reply not configured yet (add a TTS API key in APIs & Integrations or upload an audio file).";
+              return `<div class="chat-audio-box"><span class="field-hint">${escapeHtml(errMsg)}</span></div>`;
             }
             const dir = hasArabic(step.text) ? 'dir="rtl"' : 'dir="ltr"';
             return `<div class="chat-bubble" ${dir}>${escapeHtml(step.text || "")}</div>`;
@@ -2068,12 +2089,13 @@
     if (!clean) return;
     const channel = $("simChannel").value;
     const senderGender = $("simGender").value;
+    const voiceMode = $("simVoiceMode") ? $("simVoiceMode").value : "default";
 
     state.simMessages.push({ role: "user", text: clean });
     renderSimThread();
 
     try {
-      const payload = { text: clean, channel };
+      const payload = { text: clean, channel, voiceMode };
       if (senderGender === "male" || senderGender === "female") {
         payload.senderGender = senderGender;
       }
