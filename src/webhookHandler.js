@@ -831,6 +831,13 @@ export async function handleSingleEvent({
       fetchFn,
     });
 
+    const memWilaya =
+      getWilayaByCode(turn.detectedWilayaCode || turn.wilayaCode, config) ||
+      findWilayaInText(event.text, { allowBareCode: awaitingWilaya, config });
+    if (memWilaya && store?.setKnownWilaya) {
+      store.setKnownWilaya(event.channel, event.senderId, memWilaya);
+    }
+
     const matchedProduct =
       (config?.products || []).find((p) => p.id === turn.matchedProductId) ||
       matchProductInText(event.text, config) ||

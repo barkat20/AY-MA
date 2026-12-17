@@ -1073,6 +1073,101 @@ test("fullAiManager analyzes conversation + product info before answering and ho
   }
 });
 
+test("Memorizes wilaya across conversation turns and never re-asks (screenshot scenario)", async () => {
+  let callIndex = 0;
+  const mockFetch = async (url) => {
+    const urlStr = String(url);
+    if (urlStr.includes("generativelanguage.googleapis.com")) {
+      callIndex += 1;
+      const aiPayload =
+        callIndex === 1
+          ? {
+              intent: "answer_smart",
+              wilayaCode: null,
+              matchedProductId: "prod_default",
+              smartReply: "التوصيل متوفر إلى ولاية الجزائر العاصمة.",
+              adaptedVoiceScript: "التوصيل متوفر للجزائر العاصمة",
+              contextSummary: "Customer asked about Alger delivery",
+              reason: "AI answered smart instead of delivery tariff",
+            }
+          : {
+              intent: "ask_wilaya",
+              wilayaCode: null,
+              matchedProductId: "prod_default",
+              smartReply: null,
+              reason: "AI tried to re-ask wilaya",
+            };
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [{ text: JSON.stringify(aiPayload) }],
+              },
+            },
+          ],
+        }),
+      };
+    }
+    throw new Error(`Unexpected fetch URL: ${urlStr}`);
+  };
+
+  const ctx = setupTestServer({ fetchFn: mockFetch });
+  try {
+    await fetch(`${ctx.baseUrl}/api/config`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        integrations: {
+          aiProvider: "gemini",
+          geminiApiKey: "gem-wilaya-mem",
+        },
+        messaging: {
+          smartFaqReplies: true,
+          fullAiManager: {
+            enabled: true,
+            responseMode: "text_only",
+          },
+        },
+      }),
+    });
+
+    // Turn 1: Arabizi + typo "el tawsile l ager ?"
+    const turn1 = await (
+      await fetch(`${ctx.baseUrl}/api/simulate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ channel: "whatsapp", text: "el tawsile l ager ?" }),
+      })
+    ).json();
+
+    assert.match(turn1.analysis.reason, /Matched zone:.*\(16\)/);
+    assert.match(turn1.replySteps[0].text, /450|300/);
+    assert.equal(ctx.store.getKnownWilaya("whatsapp", "simulator")?.code, 16);
+
+    // Turn 2: Arabizi delivery cost follow-up "chhalle el si3re ta3e el tawsile"
+    const turn2 = await (
+      await fetch(`${ctx.baseUrl}/api/simulate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          channel: "whatsapp",
+          text: "chhalle el si3re ta3e el tawsile",
+        }),
+      })
+    ).json();
+
+    assert.match(turn2.analysis.reason, /Matched zone:.*\(16\)/);
+    assert.match(turn2.replySteps[0].text, /450|300/);
+    assert.doesNotMatch(turn2.replySteps[0].text, /لأي ولاية/);
+  } finally {
+    ctx.cleanup();
+  }
+});
+
+
 
 
 

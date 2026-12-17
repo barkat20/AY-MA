@@ -36,7 +36,7 @@ const RAW_WILAYAS = [
   { code: 13, nameFr: "Tlemcen", nameAr: "تلمسان", rawHome: 800, rawDesk: 400, aliases: ["تلمسان", "tlemcen"] },
   { code: 14, nameFr: "Tiaret", nameAr: "تيارت", rawHome: 800, rawDesk: 400, aliases: ["تيارت", "tiaret"] },
   { code: 15, nameFr: "Tizi Ouzou", nameAr: "تيزي وزو", rawHome: 650, rawDesk: 400, aliases: ["تيزي وزو", "تيزي", "tizi ouzou", "tizi-ouzou", "tizi"] },
-  { code: 16, nameFr: "Alger", nameAr: "الجزائر العاصمة", rawHome: 400, rawDesk: 200, aliases: ["الجزائر العاصمة", "الجزائر", "العاصمة", "جزائر", "دزاير", "الجي", "ألجي", "alger", "algiers"] },
+  { code: 16, nameFr: "Alger", nameAr: "الجزائر العاصمة", rawHome: 400, rawDesk: 200, aliases: ["الجزائر العاصمة", "الجزائر", "العاصمة", "جزائر", "دزاير", "الجي", "ألجي", "alger", "algiers", "ager", "alge", "dzair"] },
   { code: 17, nameFr: "Djelfa", nameAr: "الجلفة", rawHome: 900, rawDesk: 500, aliases: ["الجلفة", "جلفة", "جلفه", "djelfa"] },
   { code: 18, nameFr: "Jijel", nameAr: "جيجل", rawHome: 700, rawDesk: 400, aliases: ["جيجل", "jijel"] },
   { code: 19, nameFr: "Sétif", nameAr: "سطيف", rawHome: 700, rawDesk: 400, aliases: ["سطيف", "ستيف", "setif"] },
@@ -253,9 +253,9 @@ const DELIVERY_PRICE_PATTERNS = [
   /(سعر|ثمن|سومه|سومة|تمن|تكلفه|تكلفة|بشحال|شحال|كم|بكم|قداه|قديش)\s*(?:ال)?(?:توصيل|ليفرزون|ليفريزون|شحن|توصيلكم)/i,
   /(?:التوصيل|توصيل|ليفرزون|ليفريزون)\s*(?:بشحال|شحال|بكم|كم|قداه|قديش|سعره|ثمنه|تمنه|بقداش)/i,
   /(?:سعر\s*)?(?:التوصيل|توصيل)\s*(?:ل|الي|إلى|الى|لولاية|لولايه|عندنا)/i,
-  /\b(prix|tarif|co[uû]t|frais|combien)\b.*\b(livraison|livrison|transport|delivery|shipping)\b/i,
-  /\b(livraison|livrison|delivery|shipping)\b.*\b(prix|tarif|cost|price|how much|combien)\b/i,
-  /^(?:ال)?(?:توصيل|ليفرزون|ليفريزون|livraison|livrison|delivery)\s*[؟?!.]*$/i,
+  /\b(prix|tarif|co[uû]t|frais|combien|ch7al|chhal|chhalle|bch7al|bchhal|si3r|si3re|se3r)\b.*\b(livraison|livrison|transport|delivery|shipping|tawsil|tawsile|tawssil|twsil)\b/i,
+  /\b(livraison|livrison|delivery|shipping|tawsil|tawsile|tawssil|twsil)\b.*\b(prix|tarif|cost|price|how much|combien|ch7al|chhal|chhalle|bch7al|bchhal|si3r|si3re|se3r)\b/i,
+  /^(?:ال)?(?:توصيل|ليفرزون|ليفريزون|livraison|livrison|delivery|tawsil|tawsile)\s*[؟?!.]*$/i,
 ];
 
 export function isDeliveryPriceInquiry(text, config = null) {

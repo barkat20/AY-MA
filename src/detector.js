@@ -5,6 +5,7 @@ import {
 } from "./config.js";
 import {
   findWilayaInText,
+  getWilayaByCode,
   isDeliveryPriceInquiry,
 } from "./deliveryTariffs.js";
 
@@ -468,6 +469,20 @@ function buildCustomRuleTurn({
   };
 }
 
+function inferWilayaFromHistory(history = [], config = null) {
+  if (!Array.isArray(history) || !history.length) return null;
+  for (let i = history.length - 1; i >= 0; i -= 1) {
+    const h = history[i];
+    const role = String(h?.role || "").toLowerCase();
+    if (role && role !== "customer" && role !== "user") continue;
+    const msg = String(h?.text || h?.content || "").trim();
+    if (!msg) continue;
+    const w = findWilayaInText(msg, { allowBareCode: false, config });
+    if (w) return w;
+  }
+  return null;
+}
+
 function fallbackConversationTurn({
   text,
   alreadySentVoice,
@@ -559,24 +574,17 @@ function fallbackConversationTurn({
   }
 
   if (isDeliveryPriceInquiry(text, config)) {
-    const w = findWilayaInText(text, { allowBareCode: false, config });
+    const directWilaya = findWilayaInText(text, { allowBareCode: false, config });
+    const w = directWilaya || knownWilaya;
     if (w) {
       return {
         intent: "send_delivery_tariff",
         wilayaCode: w.code,
+        detectedWilayaCode: w.code,
         matchedProductId: matchedProduct?.id || null,
-        reason: `Delivery inquiry for ${w.nameAr}`,
-        provider: "rule-engine",
-        smartReply: null,
-        generalReply: null,
-      };
-    }
-    if (knownWilaya) {
-      return {
-        intent: "ignore",
-        wilayaCode: null,
-        matchedProductId: matchedProduct?.id || null,
-        reason: `Zone already known (${knownWilaya.nameAr}) — avoid re-asking`,
+        reason: directWilaya
+          ? `Delivery inquiry for ${w.nameAr}`
+          : `Delivery inquiry using remembered zone (${w.nameAr})`,
         provider: "rule-engine",
         smartReply: null,
         generalReply: null,
@@ -585,6 +593,7 @@ function fallbackConversationTurn({
     return {
       intent: "ask_wilaya",
       wilayaCode: null,
+      detectedWilayaCode: knownWilaya?.code || null,
       matchedProductId: matchedProduct?.id || null,
       reason: "Delivery price asked without zone/wilaya",
       provider: "rule-engine",
@@ -645,6 +654,12 @@ export async function analyzeConversationTurn({
   fetchFn = globalThis.fetch,
 }) {
   const matchedProduct = matchProductFromConversation(text, history, config);
+  const directWilaya = findWilayaInText(text, {
+    allowBareCode: awaitingWilaya,
+    config,
+  });
+  const effectiveKnownWilaya =
+    directWilaya || knownWilaya || inferWilayaFromHistory(history, config);
   const fullAiManager = config?.messaging?.fullAiManager?.enabled === true;
   const activeRules = Array.isArray(config?.messaging?.customRules)
     ? config.messaging.customRules.filter((r) => r && r.enabled !== false)
@@ -770,8 +785,8 @@ export async function analyzeConversationTurn({
       .join("\n");
 
     const deliveryEnabled = config?.delivery?.enabled !== false;
-    const wilayaSummary = knownWilaya
-      ? `${knownWilaya.nameAr} (${knownWilaya.code}) | Home delivery: ${knownWilaya.homePrice} ${currency} (Total with ${matchedProduct?.name || "product"}: ${productPrice + knownWilaya.homePrice} ${currency}) | Stop Desk: ${knownWilaya.deskPrice !== null ? `${knownWilaya.deskPrice} ${currency} (Total: ${productPrice + knownWilaya.deskPrice} ${currency})` : "غير متوفر"}`
+    const wilayaSummary = effectiveKnownWilaya
+      ? `${effectiveKnownWilaya.nameAr} (${effectiveKnownWilaya.code}) | Home delivery: ${effectiveKnownWilaya.homePrice} ${currency} (Total with ${matchedProduct?.name || "product"}: ${productPrice + effectiveKnownWilaya.homePrice} ${currency}) | Stop Desk: ${effectiveKnownWilaya.deskPrice !== null ? `${effectiveKnownWilaya.deskPrice} ${currency} (Total: ${productPrice + effectiveKnownWilaya.deskPrice} ${currency})` : "غير متوفر"}`
       : "none";
 
     const smartFaqAllowed = config?.messaging?.smartFaqReplies === true || fullAiManager;
@@ -849,10 +864,10 @@ export async function analyzeConversationTurn({
         : "",
       '1. "send_voice_and_price": ONLY if no Custom Reply Rule overrides it AND alreadySentVoiceAndPrice is false AND the customer asks for product price, cost, rates, or delivery timing in any language/dialect. Set "matchedProductId" from conversation context. NEVER on greetings alone.',
       deliveryEnabled
-        ? '2. "ask_wilaya": ONLY if customer asks for delivery/livraison fee WITHOUT naming a wilaya/zone AND knownWilaya is "none".'
+        ? '2. "ask_wilaya": ONLY if customer asks for delivery/livraison fee WITHOUT naming a wilaya/zone AND knownWilaya is "none" AND no wilaya appeared earlier in conversationHistory.'
         : '2. "ask_wilaya" is DISABLED because delivery is disabled.',
       deliveryEnabled
-        ? '3. "send_delivery_tariff": ONLY if customer asks for delivery cost to a specific wilaya/zone OR is answering awaitingWilaya=true. Set wilayaCode.'
+        ? '3. "send_delivery_tariff": ALWAYS choose this (NEVER "answer_smart" and NEVER "ask_wilaya") whenever customer asks about delivery/tawsil/livraison to a specific wilaya/zone OR when customer asks for delivery cost and a wilaya is already known (knownWilaya != "none" or mentioned earlier in conversationHistory). Set wilayaCode.'
         : '3. "send_delivery_tariff" is DISABLED because delivery is disabled.',
       smartFaqAllowed
         ? '4. "answer_smart": Use whenever customer asks about product features/colors/variants/stock, total price, delivery/payment/ordering questions, follow-ups, or when Full AI Manager handles a customer question using the Product Catalog & Knowledge Base. Write a tailored "smartReply" and natural Darija "adaptedVoiceScript" plus "contextSummary".'
@@ -950,11 +965,28 @@ export async function analyzeConversationTurn({
         intent = "send_voice_and_price";
         reason = `Matched explicit short price keyword ("${text.trim()}")`;
       }
+      const resolvedWilaya =
+        getWilayaByCode(wilayaCode, config) || directWilaya || effectiveKnownWilaya;
+
       if (alreadySentVoice && intent === "send_voice_and_price") intent = "ignore";
       if (!deliveryEnabled && (intent === "ask_wilaya" || intent === "send_delivery_tariff")) {
         intent = "ignore";
       }
-      if (knownWilaya && intent === "ask_wilaya") intent = "ignore";
+      if (deliveryEnabled && intent === "ask_wilaya" && resolvedWilaya) {
+        intent = "send_delivery_tariff";
+        wilayaCode = resolvedWilaya.code;
+      }
+      if (
+        deliveryEnabled &&
+        intent === "answer_smart" &&
+        !isTotalPriceOrMathCheck(text) &&
+        isDeliveryPriceInquiry(text, config) &&
+        resolvedWilaya
+      ) {
+        intent = "send_delivery_tariff";
+        wilayaCode = resolvedWilaya.code;
+      }
+      if (effectiveKnownWilaya && intent === "ask_wilaya") intent = "ignore";
       if (
         intent === "send_delivery_tariff" &&
         (!Number.isInteger(wilayaCode) || wilayaCode < 1)
@@ -971,6 +1003,7 @@ export async function analyzeConversationTurn({
       return {
         intent,
         wilayaCode,
+        detectedWilayaCode: resolvedWilaya?.code || null,
         matchedProductId: resolvedProduct?.id || null,
         smartReply,
         adaptedVoiceScript,
@@ -1017,23 +1050,30 @@ export async function analyzeConversationTurn({
       isFirstMessage,
       alreadySentVoice,
       awaitingWilaya,
-      knownWilaya,
+      knownWilaya: effectiveKnownWilaya,
       config,
       matchedProduct,
     });
     return {
       ...fb,
+      detectedWilayaCode:
+        fb.detectedWilayaCode || effectiveKnownWilaya?.code || null,
       reason: `${fb.reason} (AI fallback: ${lastErr?.message || "error"})`,
     };
   }
 
-  return fallbackConversationTurn({
+  const fb = fallbackConversationTurn({
     text,
     isFirstMessage,
     alreadySentVoice,
     awaitingWilaya,
-    knownWilaya,
+    knownWilaya: effectiveKnownWilaya,
     config,
     matchedProduct,
   });
+  return {
+    ...fb,
+    detectedWilayaCode:
+      fb.detectedWilayaCode || effectiveKnownWilaya?.code || null,
+  };
 }

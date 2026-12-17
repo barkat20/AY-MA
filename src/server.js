@@ -1329,6 +1329,13 @@ ${
       fetchFn,
     });
 
+    const memWilaya =
+      getWilayaByCode(turn.detectedWilayaCode || turn.wilayaCode, config) ||
+      findWilayaInText(text, { allowBareCode: awaitingWilaya, config });
+    if (memWilaya && activeStore?.setKnownWilaya) {
+      activeStore.setKnownWilaya(channel, "simulator", memWilaya);
+    }
+
     const matchedProduct =
       (config.products || []).find((p) => p.id === turn.matchedProductId) ||
       matchProductInText(text, config) ||
