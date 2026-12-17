@@ -46,8 +46,13 @@ export const DEFAULT_CONFIG = {
     aiProvider: "auto",
     geminiApiKey: "",
     geminiModel: "gemini-2.5-flash",
+    geminiTtsModel: "gemini-2.5-flash-preview-tts",
     openaiApiKey: "",
     openaiModel: "gpt-4o-mini",
+    azureSpeechKey: "",
+    azureSpeechRegion: "francecentral",
+    elevenLabsApiKey: "",
+    elevenLabsModel: "eleven_multilingual_v2",
   },
   pricing: {
     currencyLabel: "DA",
@@ -73,6 +78,20 @@ export const DEFAULT_CONFIG = {
   messaging: {
     voiceFile: "",
     voiceUrl: "",
+    voiceGenerator: {
+      enabled: false,
+      provider: "auto",
+      gender: "female",
+      voiceId: "ar-DZ-AminaNeural",
+      customVoiceId: "",
+      darijaTone: "friendly_store",
+      speakingRate: "0%",
+      optimizeDarijaPronunciation: true,
+      useAiDarijaRewrite: true,
+      scriptTemplate:
+        "سلام مرحبا بيك في {storeName}! سعر {productName} هو {priceDarija}، والتوصيل متوفر لجميع الولايات، مرحبا بيك!",
+      fallbackToStaticVoice: true,
+    },
     priceReplyText:
       "مرحباً بك في {storeName} ❤️\nسعر {productName}: {price} {currency} ({priceAlf} ألف)\nالتوصيل متوفر لجميع الولايات 🚚",
     sendOrder: "text_then_voice",
@@ -308,9 +327,19 @@ export function normalizeConfig(raw = {}, audioDir = AUDIO_DIR) {
   integrations.geminiApiKey = String(integrations.geminiApiKey || "").trim();
   integrations.geminiModel =
     String(integrations.geminiModel || "gemini-2.5-flash").trim() || "gemini-2.5-flash";
+  integrations.geminiTtsModel =
+    String(integrations.geminiTtsModel || "gemini-2.5-flash-preview-tts").trim() ||
+    "gemini-2.5-flash-preview-tts";
   integrations.openaiApiKey = String(integrations.openaiApiKey || "").trim();
   integrations.openaiModel =
     String(integrations.openaiModel || "gpt-4o-mini").trim() || "gpt-4o-mini";
+  integrations.azureSpeechKey = String(integrations.azureSpeechKey || "").trim();
+  integrations.azureSpeechRegion =
+    String(integrations.azureSpeechRegion || "francecentral").trim() || "francecentral";
+  integrations.elevenLabsApiKey = String(integrations.elevenLabsApiKey || "").trim();
+  integrations.elevenLabsModel =
+    String(integrations.elevenLabsModel || "eleven_multilingual_v2").trim() ||
+    "eleven_multilingual_v2";
 
   const pricing = {
     ...base.pricing,
@@ -421,6 +450,34 @@ export function normalizeConfig(raw = {}, audioDir = AUDIO_DIR) {
   messaging.customOrderKeywords = normalizeStringList(messaging.customOrderKeywords);
   messaging.ignoreKeywords = normalizeStringList(messaging.ignoreKeywords);
 
+  const rawVg =
+    raw.messaging?.voiceGenerator && typeof raw.messaging.voiceGenerator === "object"
+      ? raw.messaging.voiceGenerator
+      : {};
+  const vg = {
+    ...base.messaging.voiceGenerator,
+    ...rawVg,
+  };
+  vg.enabled = vg.enabled === true;
+  if (!["auto", "azure", "gemini", "elevenlabs", "openai"].includes(vg.provider)) {
+    vg.provider = "auto";
+  }
+  vg.gender = vg.gender === "male" ? "male" : "female";
+  vg.voiceId = String(vg.voiceId || "ar-DZ-AminaNeural").trim() || "ar-DZ-AminaNeural";
+  vg.customVoiceId = String(vg.customVoiceId || "").trim();
+  if (!["friendly_store", "energetic_promo", "calm_luxury"].includes(vg.darijaTone)) {
+    vg.darijaTone = "friendly_store";
+  }
+  vg.speakingRate = /^-?\+?\d+%$/.test(String(vg.speakingRate || "").trim())
+    ? String(vg.speakingRate).trim()
+    : "0%";
+  vg.optimizeDarijaPronunciation = vg.optimizeDarijaPronunciation !== false;
+  vg.useAiDarijaRewrite = vg.useAiDarijaRewrite !== false;
+  vg.scriptTemplate =
+    String(vg.scriptTemplate || "").trim() || base.messaging.voiceGenerator.scriptTemplate;
+  vg.fallbackToStaticVoice = vg.fallbackToStaticVoice !== false;
+  messaging.voiceGenerator = vg;
+
   // Auto-discover audio file in audioDir if voiceFile is empty or missing on disk
   const available = listAudioFiles(audioDir);
   if (messaging.voiceFile) {
@@ -518,6 +575,13 @@ export function saveConfig(patch, configPath = CONFIG_PATH, audioDir = AUDIO_DIR
       ...(patch.messaging && typeof patch.messaging === "object"
         ? patch.messaging
         : {}),
+      voiceGenerator: {
+        ...current.messaging.voiceGenerator,
+        ...(patch.messaging?.voiceGenerator &&
+        typeof patch.messaging.voiceGenerator === "object"
+          ? patch.messaging.voiceGenerator
+          : {}),
+      },
     },
     delivery: {
       ...current.delivery,
@@ -610,8 +674,16 @@ export function getEnvSettings(env = process.env, config = null) {
     aiProvider: integ.aiProvider || "auto",
     geminiApiKey: integ.geminiApiKey || env.GEMINI_API_KEY || "",
     geminiModel: integ.geminiModel || env.GEMINI_MODEL || "gemini-2.5-flash",
+    geminiTtsModel:
+      integ.geminiTtsModel || env.GEMINI_TTS_MODEL || "gemini-2.5-flash-preview-tts",
     openaiApiKey: integ.openaiApiKey || env.OPENAI_API_KEY || "",
     openaiModel: integ.openaiModel || env.OPENAI_MODEL || "gpt-4o-mini",
+    azureSpeechKey: integ.azureSpeechKey || env.AZURE_SPEECH_KEY || "",
+    azureSpeechRegion:
+      integ.azureSpeechRegion || env.AZURE_SPEECH_REGION || "francecentral",
+    elevenLabsApiKey: integ.elevenLabsApiKey || env.ELEVENLABS_API_KEY || "",
+    elevenLabsModel:
+      integ.elevenLabsModel || env.ELEVENLABS_MODEL || "eleven_multilingual_v2",
   };
 }
 

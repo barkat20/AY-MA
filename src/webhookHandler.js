@@ -28,6 +28,7 @@ import {
   isOrderMessage,
   isStoreOrderPromptEcho,
 } from "./orderDetector.js";
+import { generateVoiceAudio } from "./voiceGenerator.js";
 
 export function verifyMetaSignature(rawBody, signatureHeader, appSecret) {
   if (!appSecret) return true;
@@ -121,6 +122,58 @@ export function extractEchoMessages(payload) {
     }
   }
   return echoes;
+}
+
+export async function resolveEffectiveVoiceForProduct({
+  config,
+  envSettings,
+  staticVoiceSource,
+  matchedProduct,
+  audioDir,
+  fetchFn,
+}) {
+  const vg = config?.messaging?.voiceGenerator;
+  if (vg?.enabled === true) {
+    try {
+      const gen = await generateVoiceAudio({
+        config,
+        envSettings,
+        product: matchedProduct,
+        audioDir,
+        fetchFn,
+      });
+      if (gen.ok) {
+        return {
+          ...gen,
+          generated: true,
+        };
+      }
+      if (vg.fallbackToStaticVoice === false) {
+        return {
+          ready: false,
+          mode: "generator_failed",
+          url: null,
+          localPath: null,
+          filename: null,
+          error: gen.error,
+        };
+      }
+    } catch {
+      if (vg.fallbackToStaticVoice === false) {
+        return {
+          ready: false,
+          mode: "generator_failed",
+          url: null,
+          localPath: null,
+          filename: null,
+        };
+      }
+    }
+  }
+
+  return matchedProduct?.voiceFile || matchedProduct?.voiceUrl
+    ? resolveVoiceSource(config, envSettings, audioDir, matchedProduct)
+    : staticVoiceSource;
 }
 
 export function resolvePriceReplyForProduct(config, product) {
@@ -442,10 +495,14 @@ export async function handleSingleEvent({
         return skipped;
       }
 
-      const effectiveVoice =
-        matchedProduct?.voiceFile || matchedProduct?.voiceUrl
-          ? resolveVoiceSource(config, envSettings, audioDir, matchedProduct)
-          : voiceSource;
+      const effectiveVoice = await resolveEffectiveVoiceForProduct({
+        config,
+        envSettings,
+        staticVoiceSource: voiceSource,
+        matchedProduct,
+        audioDir,
+        fetchFn,
+      });
       const replyText = resolvePriceReplyForProduct(config, matchedProduct);
 
       const actions = [];
@@ -838,10 +895,14 @@ export async function handleSingleCommentEvent({
       store?.markBotSentCommentId(commentRes.data.id);
     }
 
-    const effectiveVoice =
-      matchedProduct?.voiceFile || matchedProduct?.voiceUrl
-        ? resolveVoiceSource(config, envSettings, audioDir, matchedProduct)
-        : voiceSource;
+    const effectiveVoice = await resolveEffectiveVoiceForProduct({
+      config,
+      envSettings,
+      staticVoiceSource: voiceSource,
+      matchedProduct,
+      audioDir,
+      fetchFn,
+    });
     const replyText = resolvePriceReplyForProduct(config, matchedProduct);
 
     const sendVoice = (recipient) =>

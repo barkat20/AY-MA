@@ -1,0 +1,273 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { cloneDefaultConfig } from "../src/config.js";
+import { createApp } from "../src/server.js";
+import {
+  VOICE_CATALOG,
+  buildVoiceScript,
+  formatPriceInAlgerianDarija,
+  generateVoiceAudio,
+  numberToAlgerianDarija,
+  pcmToWavBuffer,
+} from "../src/voiceGenerator.js";
+
+test("numberToAlgerianDarija and formatPriceInAlgerianDarija convert prices accurately", () => {
+  assert.equal(numberToAlgerianDarija(3200), "تلت آلاف وميتين");
+  assert.equal(numberToAlgerianDarija(2500), "ألفين وخمسمية");
+  assert.equal(numberToAlgerianDarija(1500), "ألف وخمسمية");
+  assert.equal(numberToAlgerianDarija(3290), "تلت آلاف وميتين وتسعين");
+
+  const cfg = cloneDefaultConfig();
+  assert.equal(
+    formatPriceInAlgerianDarija(3200, cfg),
+    "تلت آلاف وميتين دينار، يعني تلتمية وعشرين ألف"
+  );
+});
+
+test("buildVoiceScript optimizes mixed Darija/French price text for natural TTS", () => {
+  const cfg = cloneDefaultConfig();
+  cfg.brand.storeName = "Boutique El Bahia";
+  cfg.products[0].name = "Veste Hiver";
+  cfg.products[0].price = 3200;
+
+  const mixed = buildVoiceScript({
+    config: cfg,
+    customText: "Salam le price 3200 DA livraison 58 wilayas",
+  });
+  assert.match(mixed, /سلام/);
+  assert.match(mixed, /السعر/);
+  assert.match(mixed, /تلت آلاف وميتين دينار، يعني تلتمية وعشرين ألف/);
+  assert.match(mixed, /التوصيل/);
+});
+
+test("VOICE_CATALOG includes both female and male voices for every TTS engine", () => {
+  for (const [provider, group] of Object.entries(VOICE_CATALOG)) {
+    const hasFemale = group.voices.some((v) => v.gender === "female");
+    const hasMale = group.voices.some((v) => v.gender === "male");
+    assert.equal(hasFemale, true, `${provider} missing female voice`);
+    assert.equal(hasMale, true, `${provider} missing male voice`);
+  }
+});
+
+test("generateVoiceAudio synthesizes & caches Azure ar-DZ MP3 and Gemini PCM->WAV", async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ayma-vg-"));
+  try {
+    let azureCalls = 0;
+    const mockFetch = async (url, options = {}) => {
+      if (url.includes("tts.speech.microsoft.com")) {
+        azureCalls++;
+        assert.match(options.body, /ar-DZ-IsmaelNeural/);
+        assert.match(options.body, /تلت آلاف وميتين دينار/);
+        return {
+          ok: true,
+          arrayBuffer: async () => Buffer.from("ID3-AZURE-AR-DZ").buffer,
+        };
+      }
+      if (url.includes("generativelanguage.googleapis.com")) {
+        const pcm = Buffer.alloc(64, 1);
+        return {
+          ok: true,
+          json: async () => ({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      inlineData: {
+                        mimeType: "audio/L16;rate=24000",
+                        data: pcm.toString("base64"),
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+        };
+      }
+      throw new Error("Unexpected URL: " + url);
+    };
+
+    const cfg = cloneDefaultConfig();
+    cfg.products[0].price = 3200;
+    cfg.messaging.voiceGenerator.enabled = true;
+    cfg.messaging.voiceGenerator.useAiDarijaRewrite = false;
+    cfg.messaging.voiceGenerator.gender = "male";
+    cfg.messaging.voiceGenerator.voiceId = "ar-DZ-IsmaelNeural";
+
+    const first = await generateVoiceAudio({
+      config: cfg,
+      envSettings: {
+        publicBaseUrl: "https://ayma.example.com",
+        azureSpeechKey: "az-key",
+        azureSpeechRegion: "francecentral",
+      },
+      audioDir: tmpDir,
+      fetchFn: mockFetch,
+    });
+    assert.equal(first.ok, true);
+    assert.equal(first.cached, false);
+    assert.equal(first.provider, "azure");
+    assert.equal(first.voiceId, "ar-DZ-IsmaelNeural");
+    assert.match(first.url, /^https:\/\/ayma\.example\.com\/media\/generated\/gen_azure_/);
+
+    // Second identical request hits disk cache without re-calling Azure
+    const second = await generateVoiceAudio({
+      config: cfg,
+      envSettings: {
+        publicBaseUrl: "https://ayma.example.com",
+        azureSpeechKey: "az-key",
+        azureSpeechRegion: "francecentral",
+      },
+      audioDir: tmpDir,
+      fetchFn: mockFetch,
+    });
+    assert.equal(second.cached, true);
+    assert.equal(azureCalls, 1);
+
+    // Gemini PCM -> valid RIFF WAV
+    const wavTest = pcmToWavBuffer(Buffer.alloc(32, 2), 24000);
+    assert.equal(wavTest.subarray(0, 4).toString("ascii"), "RIFF");
+    assert.equal(wavTest.subarray(8, 12).toString("ascii"), "WAVE");
+
+    const gemRes = await generateVoiceAudio({
+      config: cfg,
+      envSettings: {
+        publicBaseUrl: "https://ayma.example.com",
+        geminiApiKey: "gem-key",
+      },
+      overrides: { provider: "gemini", voiceId: "Aoede", gender: "female", useAiDarijaRewrite: false },
+      audioDir: tmpDir,
+      fetchFn: mockFetch,
+    });
+    assert.equal(gemRes.ok, true);
+    assert.equal(gemRes.provider, "gemini");
+    assert.match(gemRes.filename, /\.wav$/);
+    const savedHeader = fs.readFileSync(gemRes.localPath).subarray(0, 4).toString("ascii");
+    assert.equal(savedHeader, "RIFF");
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("End-to-end webhook & simulator send generated Algerian Darija voice when Voice Generator is activated", async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ayma-vg-e2e-"));
+  const configPath = path.join(tmpDir, "ayma.json");
+  const audioDir = path.join(tmpDir, "audio");
+  const dataDir = path.join(tmpDir, "data");
+  const outboundCalls = [];
+
+  const mockFetch = async (url, options = {}) => {
+    if (url.includes("tts.speech.microsoft.com")) {
+      return {
+        ok: true,
+        arrayBuffer: async () => Buffer.from("ID3-DARIJA-VOICE").buffer,
+      };
+    }
+    outboundCalls.push({ url, body: JSON.parse(options.body) });
+    return {
+      ok: true,
+      json: async () => ({ message_id: `mid.${outboundCalls.length}` }),
+    };
+  };
+
+  const { app } = createApp({ configPath, audioDir, dataDir, fetchFn: mockFetch });
+  const server = app.listen(0);
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    await fetch(`${baseUrl}/api/config`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        integrations: {
+          publicBaseUrl: "https://ayma.example.com",
+          metaPageAccessToken: "fb-tok-1",
+          metaAppSecret: "sec-1",
+          azureSpeechKey: "az-key-1",
+          azureSpeechRegion: "francecentral",
+        },
+        products: [
+          {
+            id: "p1",
+            name: "جاكيت شتوي",
+            price: 3200,
+            keywords: ["جاكيت", "jacket"],
+            active: true,
+            isDefault: true,
+          },
+        ],
+        messaging: {
+          sendOrder: "voice_then_text",
+          voiceGenerator: {
+            enabled: true,
+            provider: "azure",
+            gender: "female",
+            voiceId: "ar-DZ-AminaNeural",
+            useAiDarijaRewrite: false,
+          },
+        },
+      }),
+    });
+
+    // 1. Simulator generates and returns playable /media/generated/... URL
+    const simRes = await fetch(`${baseUrl}/api/simulate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: "شحال السعر؟", channel: "instagram" }),
+    });
+    const simData = await simRes.json();
+    assert.equal(simData.replySteps[0].type, "audio");
+    assert.equal(simData.replySteps[0].generated, true);
+    assert.equal(simData.replySteps[0].ttsProvider, "azure");
+    assert.match(simData.replySteps[0].previewUrl, /^\/media\/generated\/gen_azure_/);
+
+    // 2. Generated file is served via HTTP 200
+    const mediaRes = await fetch(`${baseUrl}${simData.replySteps[0].previewUrl}`);
+    assert.equal(mediaRes.status, 200);
+
+    // 3. Real webhook delivers generated audio URL to Meta
+    const payload = JSON.stringify({
+      object: "page",
+      entry: [
+        {
+          id: "page-1",
+          messaging: [
+            {
+              sender: { id: "user-1" },
+              recipient: { id: "page-1" },
+              message: { mid: "m-vg-1", text: "كم السعر؟" },
+            },
+          ],
+        },
+      ],
+    });
+    const sig =
+      "sha256=" +
+      crypto.createHmac("sha256", "sec-1").update(payload).digest("hex");
+    const whRes = await fetch(`${baseUrl}/webhook`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Hub-Signature-256": sig,
+        "x-ayma-sync": "true",
+      },
+      body: payload,
+    });
+    assert.equal(whRes.status, 200);
+    assert.equal(outboundCalls.length, 2);
+    assert.equal(outboundCalls[0].body.message.attachment.type, "audio");
+    assert.match(
+      outboundCalls[0].body.message.attachment.payload.url,
+      /^https:\/\/ayma\.example\.com\/media\/generated\/gen_azure_/
+    );
+  } finally {
+    server.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

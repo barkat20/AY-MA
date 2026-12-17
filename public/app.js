@@ -143,6 +143,31 @@
       "messaging.customPriceKw": "Custom Price Keywords (comma-separated)",
       "messaging.customOrderKw": "Custom Order Keywords",
       "messaging.ignoreKw": "Ignore Keywords",
+      "vg.title": "AI Voice Generator (Algerian Darija)",
+      "vg.desc": "Optional: automatically generate a natural human-like Algerian Darija voice note announcing your exact product & price in Male or Female voices.",
+      "vg.activate": "Activate",
+      "vg.engine": "Voice Engine",
+      "vg.engineAuto": "Auto Best Available (Azure DZ → ElevenLabs → Gemini → OpenAI)",
+      "vg.gender": "Voice Gender",
+      "vg.female": "Female",
+      "vg.male": "Male",
+      "vg.speaker": "Select Voice",
+      "vg.tone": "Darija Tone & Style",
+      "vg.toneFriendly": "Friendly & Warm Store Owner",
+      "vg.toneEnergetic": "Energetic & Upbeat Promo",
+      "vg.toneCalm": "Calm & Polite Boutique Advisor",
+      "vg.speed": "Speaking Pace",
+      "vg.customVoiceId": "Custom / Cloned Voice ID (ElevenLabs)",
+      "vg.optimizePron": "Algerian Darija Number Pronunciation",
+      "vg.optimizePronHint": "Converts 3200 DA into spoken Darija words (تلت آلاف وميتين دينار / تلت مية وعشرين ألف)",
+      "vg.aiPolish": "AI Darija Accent & Tashkeel Polisher",
+      "vg.aiPolishHint": "Polishes mixed text into natural spoken Algerian Darija using Gemini/OpenAI",
+      "vg.scriptTemplate": "Spoken Voice Script Template",
+      "vg.testPrice": "Test Price",
+      "vg.generateListen": "Generate & Listen",
+      "vg.fallbackStatic": "Fallback to uploaded audio if TTS fails",
+      "integ.ttsTitle": "Voice Generator APIs (Algerian Darija TTS)",
+      "integ.ttsDesc": "Azure Speech gives native Algerian Arabic voices (ar-DZ-AminaNeural & ar-DZ-IsmaelNeural). Gemini and OpenAI keys above also work automatically for AI Voice Generation.",
       "delivery.settingsTitle": "Delivery Settings & Templates",
       "delivery.settingsDesc": "Customize your courier name, reply template, and gender-aware \"which wilaya?\" prompts.",
       "delivery.saveSettings": "Save Delivery Settings",
@@ -386,6 +411,31 @@
       "messaging.customPriceKw": "Mots-clés Prix personnalisés",
       "messaging.customOrderKw": "Mots-clés Commande personnalisés",
       "messaging.ignoreKw": "Mots-clés à ignorer",
+      "vg.title": "Générateur Vocal IA (Darija Algérienne)",
+      "vg.desc": "Optionnel : génère automatiquement un message vocal naturel en Darija algérienne avec le prix exact, en voix Femme ou Homme.",
+      "vg.activate": "Activer",
+      "vg.engine": "Moteur Vocal",
+      "vg.engineAuto": "Auto Meilleur Disponible (Azure DZ → ElevenLabs → Gemini → OpenAI)",
+      "vg.gender": "Genre de Voix",
+      "vg.female": "Femme",
+      "vg.male": "Homme",
+      "vg.speaker": "Choisir la Voix",
+      "vg.tone": "Ton & Style Darija",
+      "vg.toneFriendly": "Vendeur Chaleureux & Naturel",
+      "vg.toneEnergetic": "Promo Dynamique & Enthousiaste",
+      "vg.toneCalm": "Conseiller Boutique Calme & Poli",
+      "vg.speed": "Vitesse de Parole",
+      "vg.customVoiceId": "ID Voix Personnalisée / Clonée (ElevenLabs)",
+      "vg.optimizePron": "Prononciation Darija des Chiffres",
+      "vg.optimizePronHint": "Convertit 3200 DA en mots Darija parlés (تلت آلاف وميتين دينار / تلت مية وعشرين ألف)",
+      "vg.aiPolish": "Polissage Accent & Voyelles Darija par IA",
+      "vg.aiPolishHint": "Transforme le texte mixte en Darija algérienne naturelle via Gemini/OpenAI",
+      "vg.scriptTemplate": "Modèle de Texte Vocal",
+      "vg.testPrice": "Prix Test",
+      "vg.generateListen": "Générer & Écouter",
+      "vg.fallbackStatic": "Repli sur l'audio importé en cas d'échec",
+      "integ.ttsTitle": "APIs Générateur Vocal (Darija Algérienne TTS)",
+      "integ.ttsDesc": "Azure Speech offre des voix algériennes natives (ar-DZ-AminaNeural & ar-DZ-IsmaelNeural). Les clés Gemini et OpenAI ci-dessus fonctionnent aussi automatiquement.",
       "delivery.settingsTitle": "Paramètres & Modèles de Livraison",
       "delivery.settingsDesc": "Personnalisez le transporteur, le modèle de réponse et la question sur la wilaya.",
       "delivery.saveSettings": "Enregistrer Livraison",
@@ -629,6 +679,31 @@
       "messaging.customPriceKw": "كلمات السعر المخصصة (مفصولة بفاصلة)",
       "messaging.customOrderKw": "كلمات الطلب المخصصة",
       "messaging.ignoreKw": "كلمات يتم تجاهلها",
+      "vg.title": "مولّد الصوت بالذكاء الاصطناعي (بالدارجة الجزائرية)",
+      "vg.desc": "خيار إضافي: يولّد تلقائياً رسالة صوتية طبيعية بالدارجة الجزائرية تذكر المنتج والسعر بدقة بصوت رجل أو امرأة.",
+      "vg.activate": "تفعيل",
+      "vg.engine": "محرك الصوت",
+      "vg.engineAuto": "تلقائي (Azure DZ ← ElevenLabs ← Gemini ← OpenAI)",
+      "vg.gender": "جنس الصوت",
+      "vg.female": "امرأة",
+      "vg.male": "رجل",
+      "vg.speaker": "اختر الصوت",
+      "vg.tone": "نبرة الدارجة والأسلوب",
+      "vg.toneFriendly": "بائع ودود وطبيعي",
+      "vg.toneEnergetic": "حماسي وعرض ترويجي",
+      "vg.toneCalm": "هادئ وراقي",
+      "vg.speed": "سرعة الكلام",
+      "vg.customVoiceId": "معرف صوت مخصص / مستنسخ (ElevenLabs)",
+      "vg.optimizePron": "نطق الأرقام بالدارجة الجزائرية",
+      "vg.optimizePronHint": "يحول 3200 دج إلى نطق دارجة طبيعي (تلت آلاف وميتين دينار / تلت مية وعشرين ألف)",
+      "vg.aiPolish": "تحسين اللهجة والتشكيل بالذكاء الاصطناعي",
+      "vg.aiPolishHint": "يصيغ النص تلقائياً بالدارجة الجزائرية المنطوقة بشكل طبيعي عبر Gemini/OpenAI",
+      "vg.scriptTemplate": "قالب النص المنطوق",
+      "vg.testPrice": "سعر التجربة",
+      "vg.generateListen": "توليد واستماع",
+      "vg.fallbackStatic": "الرجوع للصوت المرفوع إذا تعذر التوليد",
+      "integ.ttsTitle": "واجهات API لتوليد الصوت (الدارجة الجزائرية)",
+      "integ.ttsDesc": "يوفر Azure Speech أصواتاً جزائرية أصلية (ar-DZ-AminaNeural و ar-DZ-IsmaelNeural). مفاتيح Gemini و OpenAI أعلاه تعمل تلقائياً أيضاً.",
       "delivery.settingsTitle": "إعدادات التوصيل والقوالب",
       "delivery.settingsDesc": "خصص اسم شركة التوصيل، قالب الرد، وصيغة السؤال عن الولاية.",
       "delivery.saveSettings": "حفظ إعدادات التوصيل",
@@ -745,6 +820,8 @@
   const state = {
     status: null,
     config: null,
+    voiceCatalog: null,
+    vgGender: "female",
     tariffs: [],
     orders: [],
     logs: [],
@@ -1123,6 +1200,22 @@
     $("msgCustomOrderKeywords").value = (cfg.messaging?.customOrderKeywords || []).join(", ");
     $("msgIgnoreKeywords").value = (cfg.messaging?.ignoreKeywords || []).join(", ");
 
+    // Voice Generator
+    const vg = cfg.messaging?.voiceGenerator || {};
+    $("vgEnabled").checked = vg.enabled === true;
+    $("vgProvider").value = vg.provider || "auto";
+    state.vgGender = vg.gender === "male" ? "male" : "female";
+    updateVgGenderButtons();
+    $("vgCustomVoiceId").value = vg.customVoiceId || "";
+    $("vgDarijaTone").value = vg.darijaTone || "friendly_store";
+    $("vgSpeakingRate").value = vg.speakingRate || "0%";
+    $("vgOptimizeDarija").checked = vg.optimizeDarijaPronunciation !== false;
+    $("vgUseAiRewrite").checked = vg.useAiDarijaRewrite !== false;
+    $("vgScriptTemplate").value = vg.scriptTemplate || "";
+    $("vgFallbackStatic").checked = vg.fallbackToStaticVoice !== false;
+    renderVoiceGeneratorOptions(vg.voiceId);
+    updateVgProviderBadge();
+
     // Delivery
     $("delivEnabled").checked = cfg.delivery?.enabled !== false;
     $("delivCourierName").value = cfg.delivery?.courierName || "";
@@ -1150,8 +1243,13 @@
     $("integAiProvider").value = integ.aiProvider || "auto";
     $("integGeminiKey").value = integ.geminiApiKey || "";
     $("integGeminiModel").value = integ.geminiModel || "gemini-2.5-flash";
+    $("integGeminiTtsModel").value = integ.geminiTtsModel || "gemini-2.5-flash-preview-tts";
     $("integOpenaiKey").value = integ.openaiApiKey || "";
     $("integOpenaiModel").value = integ.openaiModel || "gpt-4o-mini";
+    $("integAzureKey").value = integ.azureSpeechKey || "";
+    $("integAzureRegion").value = integ.azureSpeechRegion || "francecentral";
+    $("integElevenKey").value = integ.elevenLabsApiKey || "";
+    $("integElevenModel").value = integ.elevenLabsModel || "eleven_multilingual_v2";
 
     // Brand
     const brand = cfg.brand || {};
@@ -1634,13 +1732,20 @@
           .map((step) => {
             if (step.type === "audio") {
               if (step.ready && step.previewUrl) {
+                const label = step.generated
+                  ? `🎙️ AI Darija Voice (${step.ttsProvider || "tts"} · ${step.voiceId || ""})`
+                  : `🎙️ ${step.filename || "Voice Reply"}`;
+                const scriptHtml = step.generatedScript
+                  ? `<div class="field-hint" dir="rtl">${escapeHtml(step.generatedScript)}</div>`
+                  : "";
                 return `
                 <div class="chat-audio-box">
-                  <span class="field-hint">🎙️ ${escapeHtml(step.filename || "Voice Reply")}</span>
+                  <span class="field-hint">${escapeHtml(label)}</span>
+                  ${scriptHtml}
                   <audio controls preload="none" src="${escapeHtml(step.previewUrl)}"></audio>
                 </div>`;
               }
-              return `<div class="chat-audio-box"><span class="field-hint">⚠️ Voice reply not configured yet (upload audio or set Voice URL).</span></div>`;
+              return `<div class="chat-audio-box"><span class="field-hint">⚠️ Voice reply not configured yet (activate AI Voice Generator or upload audio).</span></div>`;
             }
             const dir = hasArabic(step.text) ? 'dir="rtl"' : 'dir="ltr"';
             return `<div class="chat-bubble" ${dir}>${escapeHtml(step.text || "")}</div>`;
@@ -1681,13 +1786,77 @@
     renderLogsTable();
   }
 
+  function updateVgGenderButtons() {
+    document.querySelectorAll("#vgGenderPills button").forEach((b) => {
+      b.classList.toggle("active", b.dataset.gender === state.vgGender);
+    });
+  }
+
+  function updateVgProviderBadge() {
+    const badge = $("vgProviderBadge");
+    if (!badge) return;
+    const enabled = $("vgEnabled").checked;
+    const providers = state.voiceCatalog?.providers || state.status?.voiceGenerator?.providers || {};
+    const anyReady = Object.values(providers).some(Boolean);
+    if (!enabled) {
+      badge.className = "pill-badge";
+      badge.textContent = "Off";
+    } else if (anyReady) {
+      badge.className = "pill-badge is-ok";
+      badge.textContent = "Active";
+    } else {
+      badge.className = "pill-badge is-warn";
+      badge.textContent = "Needs TTS API Key";
+    }
+  }
+
+  function renderVoiceGeneratorOptions(preferredVoiceId = "") {
+    const select = $("vgVoiceId");
+    if (!select) return;
+    const catalog = state.voiceCatalog?.catalog || {};
+    const available = state.voiceCatalog?.providers || {};
+    let provider = $("vgProvider").value || "auto";
+
+    if (provider === "auto") {
+      if (available.azure) provider = "azure";
+      else if (available.elevenlabs) provider = "elevenlabs";
+      else if (available.gemini) provider = "gemini";
+      else if (available.openai) provider = "openai";
+      else provider = "azure";
+    }
+
+    const customWrap = $("vgCustomVoiceWrap");
+    if (customWrap) {
+      customWrap.classList.toggle("hidden", provider !== "elevenlabs" && $("vgProvider").value !== "auto");
+    }
+
+    const voices = (catalog[provider]?.voices || []).filter(
+      (v) => v.gender === state.vgGender
+    );
+    const list = voices.length ? voices : catalog[provider]?.voices || [];
+    select.innerHTML = list
+      .map(
+        (v) =>
+          `<option value="${escapeHtml(v.id)}">${escapeHtml(v.name)} — ${escapeHtml(v.description)}</option>`
+      )
+      .join("");
+
+    if (preferredVoiceId && list.some((v) => v.id === preferredVoiceId)) {
+      select.value = preferredVoiceId;
+    } else if (list[0]) {
+      select.value = list[0].id;
+    }
+  }
+
   async function loadAll() {
-    const [status, config] = await Promise.all([
+    const [status, config, voiceCatalog] = await Promise.all([
       apiJson("/api/status"),
       apiJson("/api/config"),
+      apiJson("/api/voice/catalog").catch(() => null),
     ]);
     state.status = status;
     state.config = config;
+    state.voiceCatalog = voiceCatalog;
 
     if (!localStorage.getItem(STORAGE_LANG) && config.brand?.uiLanguage) {
       state.lang = config.brand.uiLanguage;
@@ -1718,8 +1887,13 @@
       aiProvider: $("integAiProvider").value,
       geminiApiKey: $("integGeminiKey").value.trim(),
       geminiModel: $("integGeminiModel").value.trim() || "gemini-2.5-flash",
+      geminiTtsModel: $("integGeminiTtsModel").value.trim() || "gemini-2.5-flash-preview-tts",
       openaiApiKey: $("integOpenaiKey").value.trim(),
       openaiModel: $("integOpenaiModel").value.trim() || "gpt-4o-mini",
+      azureSpeechKey: $("integAzureKey").value.trim(),
+      azureSpeechRegion: $("integAzureRegion").value.trim() || "francecentral",
+      elevenLabsApiKey: $("integElevenKey").value.trim(),
+      elevenLabsModel: $("integElevenModel").value.trim() || "eleven_multilingual_v2",
     };
   }
 
@@ -2055,6 +2229,19 @@
               customPriceKeywords: $("msgCustomPriceKeywords").value,
               customOrderKeywords: $("msgCustomOrderKeywords").value,
               ignoreKeywords: $("msgIgnoreKeywords").value,
+              voiceGenerator: {
+                enabled: $("vgEnabled").checked,
+                provider: $("vgProvider").value,
+                gender: state.vgGender,
+                voiceId: $("vgVoiceId").value,
+                customVoiceId: $("vgCustomVoiceId").value.trim(),
+                darijaTone: $("vgDarijaTone").value,
+                speakingRate: $("vgSpeakingRate").value,
+                optimizeDarijaPronunciation: $("vgOptimizeDarija").checked,
+                useAiDarijaRewrite: $("vgUseAiRewrite").checked,
+                scriptTemplate: $("vgScriptTemplate").value,
+                fallbackToStaticVoice: $("vgFallbackStatic").checked,
+              },
             },
           }),
         });
@@ -2064,6 +2251,71 @@
         showToast("Voice & messaging settings saved", "success");
       } catch (err) {
         showToast(err.message, "error");
+      }
+    });
+
+    // Voice Generator interactive controls & preview
+    $("vgEnabled").addEventListener("change", updateVgProviderBadge);
+    $("vgProvider").addEventListener("change", () => renderVoiceGeneratorOptions());
+    document.querySelectorAll("#vgGenderPills button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.vgGender = btn.dataset.gender === "male" ? "male" : "female";
+        updateVgGenderButtons();
+        renderVoiceGeneratorOptions();
+      });
+    });
+
+    $("vgPreviewBtn").addEventListener("click", async () => {
+      const btn = $("vgPreviewBtn");
+      const outBox = $("vgPreviewOutput");
+      const scriptEl = $("vgPreviewScript");
+      const audioEl = $("vgPreviewAudio");
+      btn.disabled = true;
+      try {
+        // Save voiceGenerator settings first so scriptTemplate & optimization flags apply immediately
+        state.config = await apiJson("/api/config", {
+          method: "PUT",
+          body: JSON.stringify({
+            messaging: {
+              voiceGenerator: {
+                enabled: $("vgEnabled").checked,
+                provider: $("vgProvider").value,
+                gender: state.vgGender,
+                voiceId: $("vgVoiceId").value,
+                customVoiceId: $("vgCustomVoiceId").value.trim(),
+                darijaTone: $("vgDarijaTone").value,
+                speakingRate: $("vgSpeakingRate").value,
+                optimizeDarijaPronunciation: $("vgOptimizeDarija").checked,
+                useAiDarijaRewrite: $("vgUseAiRewrite").checked,
+                scriptTemplate: $("vgScriptTemplate").value,
+                fallbackToStaticVoice: $("vgFallbackStatic").checked,
+              },
+            },
+          }),
+        });
+
+        const res = await apiJson("/api/voice/generate", {
+          method: "POST",
+          body: JSON.stringify({
+            samplePrice: Number($("vgPreviewPrice").value || 3200),
+            provider: $("vgProvider").value,
+            voiceId: $("vgVoiceId").value,
+            customVoiceId: $("vgCustomVoiceId").value.trim(),
+            gender: state.vgGender,
+            darijaTone: $("vgDarijaTone").value,
+            speakingRate: $("vgSpeakingRate").value,
+            useAiDarijaRewrite: $("vgUseAiRewrite").checked,
+          }),
+        });
+        scriptEl.textContent = `${res.script}  [${res.provider} · ${res.voiceId}]`;
+        audioEl.src = res.previewUrl;
+        outBox.classList.remove("hidden");
+        audioEl.play().catch(() => {});
+        showToast("Generated Darija voice note!", "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      } finally {
+        btn.disabled = false;
       }
     });
 
@@ -2247,6 +2499,8 @@
     $("testIgBtn").addEventListener("click", () => runIntegrationTest("instagram", $("testIgResult")));
     $("testGeminiBtn").addEventListener("click", () => runIntegrationTest("gemini", $("testGeminiResult")));
     $("testOpenaiBtn").addEventListener("click", () => runIntegrationTest("openai", $("testOpenaiResult")));
+    $("testAzureBtn").addEventListener("click", () => runIntegrationTest("azure", $("testAzureResult")));
+    $("testElevenBtn").addEventListener("click", () => runIntegrationTest("elevenlabs", $("testElevenResult")));
 
     $("saveIntegrationsBtn").addEventListener("click", async () => {
       const integ = readIntegrationsForm();
@@ -2261,6 +2515,7 @@
         } else {
           localStorage.removeItem(STORAGE_SECRET);
         }
+        state.voiceCatalog = await apiJson("/api/voice/catalog").catch(() => state.voiceCatalog);
         await refreshStatusOnly();
         populateConfigForms();
         renderChecklist();

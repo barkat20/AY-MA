@@ -332,9 +332,128 @@
           <div class="section-actions-bar">
             <div>
               <h2 class="section-heading" data-i18n="messaging.heading">Voice Library &amp; Automated Replies</h2>
-              <p class="card-desc" data-i18n="messaging.subheading">Manage your voice notes, channels, comment automation, and smart AI behavior.</p>
+              <p class="card-desc" data-i18n="messaging.subheading">Manage your voice notes, AI Algerian Darija voice generator, channels, and smart AI behavior.</p>
             </div>
             <button id="saveMessagingBtn" class="btn btn-primary" type="button" data-i18n="messaging.saveAll">Save Messaging Settings</button>
+          </div>
+
+          <!-- AI Voice Generator (Algerian Darija) -->
+          <div class="card vg-card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title" data-i18n="vg.title">AI Voice Generator (Algerian Darija)</h3>
+                <p class="card-desc" data-i18n="vg.desc">Optional: automatically generate a natural human-like Algerian Darija voice note announcing your exact product &amp; price in Male or Female voices.</p>
+              </div>
+              <div class="btn-row">
+                <span id="vgProviderBadge" class="pill-badge">Off</span>
+                <label class="vg-enable-pill">
+                  <input id="vgEnabled" type="checkbox" class="switch" />
+                  <span data-i18n="vg.activate">Activate</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="form-grid cols-3">
+              <label class="field">
+                <span class="field-label" data-i18n="vg.engine">Voice Engine</span>
+                <select id="vgProvider" class="input">
+                  <option value="auto" data-i18n="vg.engineAuto">Auto Best Available (Azure DZ &rarr; ElevenLabs &rarr; Gemini &rarr; OpenAI)</option>
+                  <option value="azure">Azure Neural (Native Algerian ar-DZ)</option>
+                  <option value="gemini">Gemini AI Voice (Controllable Darija)</option>
+                  <option value="elevenlabs">ElevenLabs (Ultra-Realistic / Cloned)</option>
+                  <option value="openai">OpenAI Expressive TTS</option>
+                </select>
+              </label>
+
+              <div class="field">
+                <span class="field-label" data-i18n="vg.gender">Voice Gender</span>
+                <div class="segmented gender-pills" id="vgGenderPills">
+                  <button type="button" data-gender="female" class="active" data-i18n="vg.female">Female</button>
+                  <button type="button" data-gender="male" data-i18n="vg.male">Male</button>
+                </div>
+              </div>
+
+              <label class="field">
+                <span class="field-label" data-i18n="vg.speaker">Select Voice</span>
+                <select id="vgVoiceId" class="input"></select>
+              </label>
+            </div>
+
+            <div class="form-grid cols-3 mt-16">
+              <label class="field">
+                <span class="field-label" data-i18n="vg.tone">Darija Tone &amp; Style</span>
+                <select id="vgDarijaTone" class="input">
+                  <option value="friendly_store" data-i18n="vg.toneFriendly">Friendly &amp; Warm Store Owner</option>
+                  <option value="energetic_promo" data-i18n="vg.toneEnergetic">Energetic &amp; Upbeat Promo</option>
+                  <option value="calm_luxury" data-i18n="vg.toneCalm">Calm &amp; Polite Boutique Advisor</option>
+                </select>
+              </label>
+
+              <label class="field">
+                <span class="field-label" data-i18n="vg.speed">Speaking Pace</span>
+                <select id="vgSpeakingRate" class="input">
+                  <option value="-10%">Slightly Slower (-10%)</option>
+                  <option value="0%">Natural Speed (0%)</option>
+                  <option value="+10%">Slightly Brisk (+10%)</option>
+                </select>
+              </label>
+
+              <label class="field" id="vgCustomVoiceWrap">
+                <span class="field-label" data-i18n="vg.customVoiceId">Custom / Cloned Voice ID (ElevenLabs)</span>
+                <input id="vgCustomVoiceId" type="text" class="input mono" placeholder="Optional ElevenLabs Voice ID" />
+              </label>
+            </div>
+
+            <div class="switches-pair mt-16">
+              <label class="field switch-field">
+                <div>
+                  <span class="field-label" data-i18n="vg.optimizePron">Algerian Darija Number Pronunciation</span>
+                  <span class="field-hint" data-i18n="vg.optimizePronHint">Converts 3200 DA into spoken Darija words (تلت آلاف وميتين دينار / تلت مية وعشرين ألف)</span>
+                </div>
+                <input id="vgOptimizeDarija" type="checkbox" class="switch" />
+              </label>
+              <label class="field switch-field">
+                <div>
+                  <span class="field-label" data-i18n="vg.aiPolish">AI Darija Accent &amp; Tashkeel Polisher</span>
+                  <span class="field-hint" data-i18n="vg.aiPolishHint">Polishes mixed text into natural spoken Algerian Darija using Gemini/OpenAI</span>
+                </div>
+                <input id="vgUseAiRewrite" type="checkbox" class="switch" />
+              </label>
+            </div>
+
+            <div class="field mt-16">
+              <span class="field-label" data-i18n="vg.scriptTemplate">Spoken Voice Script Template</span>
+              <div class="var-chips" data-target="vgScriptTemplate">
+                <button type="button" class="var-chip" data-var="{storeName}">{storeName}</button>
+                <button type="button" class="var-chip" data-var="{productName}">{productName}</button>
+                <button type="button" class="var-chip" data-var="{priceDarija}">{priceDarija}</button>
+                <button type="button" class="var-chip" data-var="{priceAlfDarija}">{priceAlfDarija}</button>
+                <button type="button" class="var-chip" data-var="{price}">{price}</button>
+                <button type="button" class="var-chip" data-var="{variants}">{variants}</button>
+              </div>
+              <textarea id="vgScriptTemplate" class="input textarea" rows="2" dir="auto"></textarea>
+            </div>
+
+            <div class="vg-preview-box mt-16">
+              <div class="vg-preview-controls">
+                <label class="inline-field">
+                  <span data-i18n="vg.testPrice">Test Price</span>
+                  <input id="vgPreviewPrice" type="number" min="0" step="10" value="3200" class="input input-sm" style="width:110px;" />
+                </label>
+                <button id="vgPreviewBtn" class="btn btn-primary btn-sm" type="button">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="15" height="15"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                  <span data-i18n="vg.generateListen">Generate &amp; Listen</span>
+                </button>
+                <label class="inline-field">
+                  <input id="vgFallbackStatic" type="checkbox" />
+                  <span data-i18n="vg.fallbackStatic">Fallback to uploaded audio if TTS fails</span>
+                </label>
+              </div>
+              <div id="vgPreviewOutput" class="vg-preview-output hidden">
+                <div class="vg-script-box" id="vgPreviewScript" dir="rtl"></div>
+                <audio id="vgPreviewAudio" controls preload="none"></audio>
+              </div>
+            </div>
           </div>
 
           <div class="two-col-grid">
@@ -857,6 +976,15 @@
                     <option value="gemini-2.0-flash"></option>
                   </datalist>
                 </label>
+                <label class="field">
+                  <span class="field-label">Gemini TTS Voice Model</span>
+                  <input id="integGeminiTtsModel" type="text" class="input mono" list="geminiTtsModelsList" placeholder="gemini-2.5-flash-preview-tts" />
+                  <datalist id="geminiTtsModelsList">
+                    <option value="gemini-2.5-flash-preview-tts"></option>
+                    <option value="gemini-3.1-flash-tts-preview"></option>
+                    <option value="gemini-2.5-pro-preview-tts"></option>
+                  </datalist>
+                </label>
 
                 <div class="field">
                   <span class="field-label">OpenAI API Key</span>
@@ -884,6 +1012,53 @@
                     <button id="testOpenaiBtn" class="btn btn-secondary btn-sm" type="button" data-i18n="integ.testOpenai">Test OpenAI</button>
                     <span id="testOpenaiResult" class="test-result"></span>
                   </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Voice Generator TTS APIs Card -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title" data-i18n="integ.ttsTitle">Voice Generator APIs (Algerian Darija TTS)</h3>
+                <p class="card-desc" data-i18n="integ.ttsDesc">Azure Speech gives native Algerian Arabic voices (ar-DZ-AminaNeural &amp; ar-DZ-IsmaelNeural). Gemini and OpenAI keys above also work automatically for AI Voice Generation.</p>
+              </div>
+            </div>
+            <div class="two-col-grid">
+              <div class="form-grid">
+                <div class="field">
+                  <span class="field-label">Azure Speech Key (ar-DZ Native)</span>
+                  <div class="input-with-eye">
+                    <input id="integAzureKey" type="password" class="input mono" autocomplete="off" />
+                    <button type="button" class="eye-btn" data-toggle-eye="integAzureKey" aria-label="Toggle visibility"></button>
+                  </div>
+                </div>
+                <label class="field">
+                  <span class="field-label">Azure Speech Region</span>
+                  <input id="integAzureRegion" type="text" class="input mono" placeholder="francecentral" />
+                </label>
+                <div class="test-row">
+                  <button id="testAzureBtn" class="btn btn-secondary btn-sm" type="button">Test Azure Speech</button>
+                  <span id="testAzureResult" class="test-result"></span>
+                </div>
+              </div>
+
+              <div class="form-grid">
+                <div class="field">
+                  <span class="field-label">ElevenLabs API Key (Ultra-Realistic / Cloned)</span>
+                  <div class="input-with-eye">
+                    <input id="integElevenKey" type="password" class="input mono" autocomplete="off" />
+                    <button type="button" class="eye-btn" data-toggle-eye="integElevenKey" aria-label="Toggle visibility"></button>
+                  </div>
+                </div>
+                <label class="field">
+                  <span class="field-label">ElevenLabs Model</span>
+                  <input id="integElevenModel" type="text" class="input mono" placeholder="eleven_multilingual_v2" />
+                </label>
+                <div class="test-row">
+                  <button id="testElevenBtn" class="btn btn-secondary btn-sm" type="button">Test ElevenLabs</button>
+                  <span id="testElevenResult" class="test-result"></span>
                 </div>
               </div>
             </div>

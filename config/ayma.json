@@ -24,8 +24,13 @@
     "aiProvider": "auto",
     "geminiApiKey": "",
     "geminiModel": "gemini-2.5-flash",
+    "geminiTtsModel": "gemini-2.5-flash-preview-tts",
     "openaiApiKey": "",
-    "openaiModel": "gpt-4o-mini"
+    "openaiModel": "gpt-4o-mini",
+    "azureSpeechKey": "",
+    "azureSpeechRegion": "francecentral",
+    "elevenLabsApiKey": "",
+    "elevenLabsModel": "eleven_multilingual_v2"
   },
   "pricing": {
     "currencyLabel": "DA",
@@ -51,6 +56,19 @@
   "messaging": {
     "voiceFile": "",
     "voiceUrl": "",
+    "voiceGenerator": {
+      "enabled": false,
+      "provider": "auto",
+      "gender": "female",
+      "voiceId": "ar-DZ-AminaNeural",
+      "customVoiceId": "",
+      "darijaTone": "friendly_store",
+      "speakingRate": "0%",
+      "optimizeDarijaPronunciation": true,
+      "useAiDarijaRewrite": true,
+      "scriptTemplate": "سلام مرحبا بيك في {storeName}! سعر {productName} هو {priceDarija}، والتوصيل متوفر لجميع الولايات، مرحبا بيك!",
+      "fallbackToStaticVoice": true
+    },
     "priceReplyText": "مرحباً بك في {storeName} ❤️\nسعر {productName}: {price} {currency} ({priceAlf} ألف)\nالتوصيل متوفر لجميع الولايات 🚚",
     "sendOrder": "text_then_voice",
     "replyCooldownMinutes": 1440,

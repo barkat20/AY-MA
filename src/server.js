@@ -43,8 +43,14 @@ import {
 import { isOrderMessage } from "./orderDetector.js";
 import { ActivityStore } from "./store.js";
 import {
+  VOICE_CATALOG,
+  generateVoiceAudio,
+  resolveAvailableTtsProviders,
+} from "./voiceGenerator.js";
+import {
   handleSingleCommentEvent,
   processWebhookPayload,
+  resolveEffectiveVoiceForProduct,
   resolvePriceReplyForProduct,
   verifyMetaSignature,
 } from "./webhookHandler.js";
@@ -268,14 +274,14 @@ ${
     });
   });
 
-  // Public media endpoint
-  app.get("/media/:filename", (req, res) => {
-    const safeName = path.basename(req.params.filename || "");
+  // Public media endpoints (static + generated TTS voice notes)
+  const serveAudioFile = (dir, rawName, res) => {
+    const safeName = path.basename(rawName || "");
     const ext = path.extname(safeName).toLowerCase();
     if (!ALLOWED_AUDIO_EXTENSIONS.has(ext)) {
       return res.status(400).json({ error: "Invalid audio file type" });
     }
-    const fullPath = path.join(audioDir, safeName);
+    const fullPath = path.join(dir, safeName);
     if (!fs.existsSync(fullPath)) {
       return res.status(404).json({ error: "Voice file not found" });
     }
@@ -291,6 +297,14 @@ ${
       res.type(contentTypes[ext]);
     }
     return res.sendFile(fullPath);
+  };
+
+  app.get("/media/generated/:filename", (req, res) => {
+    return serveAudioFile(path.join(audioDir, "generated"), req.params.filename, res);
+  });
+
+  app.get("/media/:filename", (req, res) => {
+    return serveAudioFile(audioDir, req.params.filename, res);
   });
 
   // Admin API: Status & Readiness
@@ -298,6 +312,8 @@ ${
     const { config, envSettings } = getContext();
     const voice = resolveVoiceSource(config, envSettings, audioDir);
     const detectedBaseUrl = `${req.protocol}://${req.get("host")}`;
+    const ttsProviders = resolveAvailableTtsProviders(envSettings);
+    const vgEnabled = config.messaging?.voiceGenerator?.enabled === true;
 
     let aiLabel = "keyword-fallback (no AI key set)";
     if (envSettings.aiProvider === "keyword") {
@@ -318,7 +334,16 @@ ${
       enabled: config.enabled !== false,
       agentName: config.brand.agentName,
       storeName: config.brand.storeName,
-      voice,
+      voice:
+        vgEnabled && Object.values(ttsProviders).some(Boolean)
+          ? { ...voice, ready: true, mode: "ai_voice_generator" }
+          : voice,
+      voiceGenerator: {
+        enabled: vgEnabled,
+        providers: ttsProviders,
+        activeProvider: config.messaging?.voiceGenerator?.provider || "auto",
+        voiceId: config.messaging?.voiceGenerator?.voiceId || "ar-DZ-AminaNeural",
+      },
       availableAudioFiles: listAudioFiles(audioDir),
       detectedBaseUrl,
       stats: activeStore.getStats(),
@@ -330,6 +355,8 @@ ${
         publicBaseUrlConfigured: Boolean(envSettings.publicBaseUrl),
         geminiConfigured: Boolean(envSettings.geminiApiKey),
         openaiConfigured: Boolean(envSettings.openaiApiKey),
+        azureSpeechConfigured: ttsProviders.azure,
+        elevenLabsConfigured: ttsProviders.elevenlabs,
         adminSecretConfigured: Boolean(envSettings.adminSecret),
         aiProvider: aiLabel,
       },
@@ -357,6 +384,8 @@ ${
       exported.integrations.metaIgAccessToken = "";
       exported.integrations.geminiApiKey = "";
       exported.integrations.openaiApiKey = "";
+      exported.integrations.azureSpeechKey = "";
+      exported.integrations.elevenLabsApiKey = "";
     }
     res.setHeader("Content-Disposition", 'attachment; filename="ay-ma-config.json"');
     res.json(exported);
@@ -523,7 +552,138 @@ ${
       }
     }
 
+    if (target === "azure") {
+      if (!envSettings.azureSpeechKey || !envSettings.azureSpeechRegion) {
+        return res.json({
+          ok: false,
+          target: "azure",
+          error: "Azure Speech Key and Region are required",
+        });
+      }
+      try {
+        const resVoices = await fetchFn(
+          `https://${encodeURIComponent(
+            envSettings.azureSpeechRegion
+          )}.tts.speech.microsoft.com/cognitiveservices/voices/list`,
+          {
+            method: "GET",
+            headers: { "Ocp-Apim-Subscription-Key": envSettings.azureSpeechKey },
+          }
+        );
+        if (!resVoices.ok) {
+          const errText = await resVoices.text().catch(() => "");
+          return res.json({
+            ok: false,
+            target: "azure",
+            latencyMs: Date.now() - startedAt,
+            error: `HTTP ${resVoices.status}: ${errText || "Unauthorized"}`,
+          });
+        }
+        const voices = await resVoices.json().catch(() => []);
+        const dzVoices = Array.isArray(voices)
+          ? voices.filter((v) => String(v.Locale || "").toLowerCase() === "ar-dz").length
+          : 0;
+        return res.json({
+          ok: true,
+          target: "azure",
+          latencyMs: Date.now() - startedAt,
+          message: `Connected (${envSettings.azureSpeechRegion}, ${dzVoices} Algerian ar-DZ voices ready)`,
+        });
+      } catch (err) {
+        return res.json({
+          ok: false,
+          target: "azure",
+          latencyMs: Date.now() - startedAt,
+          error: err.message,
+        });
+      }
+    }
+
+    if (target === "elevenlabs") {
+      if (!envSettings.elevenLabsApiKey) {
+        return res.json({
+          ok: false,
+          target: "elevenlabs",
+          error: "ElevenLabs API key is empty",
+        });
+      }
+      try {
+        const elRes = await fetchFn("https://api.elevenlabs.io/v1/user", {
+          method: "GET",
+          headers: { "xi-api-key": envSettings.elevenLabsApiKey },
+        });
+        const data = await elRes.json().catch(() => ({}));
+        if (!elRes.ok) {
+          return res.json({
+            ok: false,
+            target: "elevenlabs",
+            latencyMs: Date.now() - startedAt,
+            error: data?.detail?.message || `HTTP ${elRes.status}`,
+          });
+        }
+        return res.json({
+          ok: true,
+          target: "elevenlabs",
+          latencyMs: Date.now() - startedAt,
+          message: `Connected (${data?.subscription?.tier || "active"})`,
+        });
+      } catch (err) {
+        return res.json({
+          ok: false,
+          target: "elevenlabs",
+          latencyMs: Date.now() - startedAt,
+          error: err.message,
+        });
+      }
+    }
+
     return res.status(400).json({ error: "Unknown integration target" });
+  });
+
+  // Admin API: Voice Generator Catalog & Preview Synthesis
+  app.get("/api/voice/catalog", requireAdminIfConfigured, (_req, res) => {
+    const { envSettings } = getContext();
+    res.json({
+      providers: resolveAvailableTtsProviders(envSettings),
+      catalog: VOICE_CATALOG,
+    });
+  });
+
+  app.post("/api/voice/generate", requireAdminIfConfigured, async (req, res) => {
+    const { config, envSettings } = getContext();
+    const body = req.body || {};
+    const product =
+      (body.productId && (config.products || []).find((p) => p.id === body.productId)) ||
+      (body.samplePrice !== undefined
+        ? { ...getDefaultProduct(config), price: Number(body.samplePrice) }
+        : getDefaultProduct(config));
+
+    try {
+      const result = await generateVoiceAudio({
+        config,
+        envSettings,
+        product,
+        customText: typeof body.text === "string" ? body.text : "",
+        overrides: {
+          provider: body.provider,
+          voiceId: body.voiceId,
+          customVoiceId: body.customVoiceId,
+          gender: body.gender,
+          darijaTone: body.darijaTone,
+          speakingRate: body.speakingRate,
+          useAiDarijaRewrite: body.useAiDarijaRewrite,
+          forceRegenerate: body.forceRegenerate === true,
+        },
+        audioDir,
+        fetchFn,
+      });
+      if (!result.ok) {
+        return res.status(400).json(result);
+      }
+      return res.json(result);
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: err.message });
+    }
   });
 
   // Admin API: Voice Library (List, Upload, Delete)
@@ -1158,14 +1318,25 @@ ${
       getDefaultProduct(config);
 
     if (isPrice) {
-      const voice = resolveVoiceSource(config, envSettings, audioDir, matchedProduct);
+      const voice = await resolveEffectiveVoiceForProduct({
+        config,
+        envSettings,
+        staticVoiceSource: resolveVoiceSource(config, envSettings, audioDir, matchedProduct),
+        matchedProduct,
+        audioDir,
+        fetchFn,
+      });
       const voiceStep = {
         type: "audio",
         ready: voice.ready,
+        generated: Boolean(voice.generated),
+        ttsProvider: voice.provider || null,
+        voiceId: voice.voiceId || null,
+        generatedScript: voice.script || null,
         filename: voice.filename,
-        previewUrl: voice.filename
-          ? `/media/${encodeURIComponent(voice.filename)}`
-          : voice.url,
+        previewUrl:
+          voice.previewUrl ||
+          (voice.filename ? `/media/${encodeURIComponent(voice.filename)}` : voice.url),
       };
       const replyText = resolvePriceReplyForProduct(config, matchedProduct);
       const textStep = {

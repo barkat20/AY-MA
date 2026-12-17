@@ -1,0 +1,824 @@
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { getDefaultProduct, interpolateTemplate } from "./config.js";
+
+export const VOICE_CATALOG = {
+  azure: {
+    label: "Azure Neural (Native Algerian ar-DZ)",
+    requiresKey: "azureSpeechKey",
+    voices: [
+      {
+        id: "ar-DZ-AminaNeural",
+        name: "Amina (Algerian Native)",
+        gender: "female",
+        accent: "ar-DZ",
+        description: "Authentic Algerian Arabic female voice — warm & natural",
+      },
+      {
+        id: "ar-DZ-IsmaelNeural",
+        name: "Ismael (Algerian Native)",
+        gender: "male",
+        accent: "ar-DZ",
+        description: "Authentic Algerian Arabic male voice — confident & friendly",
+      },
+    ],
+  },
+  gemini: {
+    label: "Gemini AI Voice (Controllable Darija Tone)",
+    requiresKey: "geminiApiKey",
+    voices: [
+      {
+        id: "Aoede",
+        name: "Aoede (Warm Female)",
+        gender: "female",
+        accent: "Multi / Darija",
+        description: "Breezy, natural & welcoming female voice",
+      },
+      {
+        id: "Kore",
+        name: "Kore (Clear Female)",
+        gender: "female",
+        accent: "Multi / Darija",
+        description: "Crisp, trustworthy boutique female voice",
+      },
+      {
+        id: "Leda",
+        name: "Leda (Friendly Female)",
+        gender: "female",
+        accent: "Multi / Darija",
+        description: "Youthful, energetic conversational female voice",
+      },
+      {
+        id: "Zephyr",
+        name: "Zephyr (Bright Female)",
+        gender: "female",
+        accent: "Multi / Darija",
+        description: "Upbeat, lively customer-care female voice",
+      },
+      {
+        id: "Puck",
+        name: "Puck (Friendly Male)",
+        gender: "male",
+        accent: "Multi / Darija",
+        description: "Upbeat, natural & approachable male voice",
+      },
+      {
+        id: "Charon",
+        name: "Charon (Calm Male)",
+        gender: "male",
+        accent: "Multi / Darija",
+        description: "Smooth, informative & trustworthy male voice",
+      },
+      {
+        id: "Fenrir",
+        name: "Fenrir (Energetic Male)",
+        gender: "male",
+        accent: "Multi / Darija",
+        description: "Excitable, expressive promo male voice",
+      },
+      {
+        id: "Orus",
+        name: "Orus (Firm Male)",
+        gender: "male",
+        accent: "Multi / Darija",
+        description: "Clear, authoritative sales male voice",
+      },
+    ],
+  },
+  elevenlabs: {
+    label: "ElevenLabs (Ultra-Realistic / Cloned Voices)",
+    requiresKey: "elevenLabsApiKey",
+    voices: [
+      {
+        id: "EXAVITQu4vr4xnSDxMaL",
+        name: "Sarah (Natural Female)",
+        gender: "female",
+        accent: "Multilingual v2",
+        description: "Warm, expressive multilingual female voice",
+      },
+      {
+        id: "XB0fDUnXU5powFXDhCwa",
+        name: "Charlotte (Boutique Female)",
+        gender: "female",
+        accent: "Multilingual v2",
+        description: "Polished, engaging female voice",
+      },
+      {
+        id: "pFZP5JQG7iQjIQuC4Bku",
+        name: "Lily (Soft Female)",
+        gender: "female",
+        accent: "Multilingual v2",
+        description: "Calm, friendly female voice",
+      },
+      {
+        id: "JBFqnCBsd6RMkjVDRZzb",
+        name: "George (Warm Male)",
+        gender: "male",
+        accent: "Multilingual v2",
+        description: "Rich, natural & reassuring male voice",
+      },
+      {
+        id: "onwK4e9ZLuTAKqWW03F9",
+        name: "Daniel (Clear Male)",
+        gender: "male",
+        accent: "Multilingual v2",
+        description: "Crisp, trustworthy sales male voice",
+      },
+      {
+        id: "TX3LPaxmHKxFdv7VOQHJ",
+        name: "Liam (Conversational Male)",
+        gender: "male",
+        accent: "Multilingual v2",
+        description: "Natural, young conversational male voice",
+      },
+    ],
+  },
+  openai: {
+    label: "OpenAI Expressive TTS (gpt-4o-mini-tts)",
+    requiresKey: "openaiApiKey",
+    voices: [
+      {
+        id: "coral",
+        name: "Coral (Warm Female)",
+        gender: "female",
+        accent: "Steerable Darija",
+        description: "Expressive, friendly female voice",
+      },
+      {
+        id: "nova",
+        name: "Nova (Bright Female)",
+        gender: "female",
+        accent: "Steerable Darija",
+        description: "Clear, energetic female voice",
+      },
+      {
+        id: "shimmer",
+        name: "Shimmer (Soft Female)",
+        gender: "female",
+        accent: "Steerable Darija",
+        description: "Gentle, polite female voice",
+      },
+      {
+        id: "ash",
+        name: "Ash (Natural Male)",
+        gender: "male",
+        accent: "Steerable Darija",
+        description: "Conversational, clear male voice",
+      },
+      {
+        id: "onyx",
+        name: "Onyx (Deep Male)",
+        gender: "male",
+        accent: "Steerable Darija",
+        description: "Confident, rich male voice",
+      },
+      {
+        id: "echo",
+        name: "Echo (Friendly Male)",
+        gender: "male",
+        accent: "Steerable Darija",
+        description: "Smooth, approachable male voice",
+      },
+    ],
+  },
+};
+
+const ONES_AR = [
+  "",
+  "واحد",
+  "زوج",
+  "تلاتة",
+  "ربعة",
+  "خمسة",
+  "ستة",
+  "سبعة",
+  "تمنية",
+  "تسعة",
+  "عشرة",
+  "حداش",
+  "طناش",
+  "تلطاش",
+  "ربعطاش",
+  "خمسطاش",
+  "سطاش",
+  "سبعطاش",
+  "تمنطاش",
+  "تسعطاش",
+];
+
+const TENS_AR = [
+  "",
+  "عشرة",
+  "عشرين",
+  "تلاتين",
+  "ربعين",
+  "خمسين",
+  "ستين",
+  "سبعين",
+  "تمنين",
+  "تسعين",
+];
+
+const HUNDREDS_AR = [
+  "",
+  "مية",
+  "ميتين",
+  "تلتمية",
+  "ربعمية",
+  "خمسمية",
+  "ستمية",
+  "سبعمية",
+  "تمنمية",
+  "تسعمية",
+];
+
+function underThousandToDarija(n) {
+  const num = Math.floor(Math.abs(Number(n) || 0));
+  if (num === 0) return "";
+  const h = Math.floor(num / 100);
+  const rem = num % 100;
+  const parts = [];
+  if (h > 0) parts.push(HUNDREDS_AR[h]);
+  if (rem > 0) {
+    if (rem < 20) {
+      parts.push(ONES_AR[rem]);
+    } else {
+      const t = Math.floor(rem / 10);
+      const u = rem % 10;
+      if (u > 0) {
+        parts.push(`${ONES_AR[u]} و${TENS_AR[t]}`);
+      } else {
+        parts.push(TENS_AR[t]);
+      }
+    }
+  }
+  return parts.join(" و");
+}
+
+export function numberToAlgerianDarija(value) {
+  const num = Math.round(Number(value));
+  if (!Number.isFinite(num) || num < 0) return String(value ?? "");
+  if (num === 0) return "زيرو";
+  if (num < 1000) return underThousandToDarija(num);
+
+  const thousands = Math.floor(num / 1000);
+  const rest = num % 1000;
+  let thousandPhrase = "";
+
+  if (thousands === 1) {
+    thousandPhrase = "ألف";
+  } else if (thousands === 2) {
+    thousandPhrase = "ألفين";
+  } else if (thousands >= 3 && thousands <= 10) {
+    const unitWord = ["", "", "", "تلت", "ربع", "خمس", "ست", "سبع", "تمن", "تسع", "عشر"][thousands];
+    thousandPhrase = `${unitWord} آلاف`;
+  } else if (thousands < 1000) {
+    thousandPhrase = `${underThousandToDarija(thousands)} ألف`;
+  } else {
+    return String(num);
+  }
+
+  if (rest === 0) return thousandPhrase;
+  return `${thousandPhrase} و${underThousandToDarija(rest)}`;
+}
+
+export function formatPriceInAlgerianDarija(price, config = null) {
+  const num = Math.round(Number(price ?? 0));
+  const currencyLabel = String(config?.pricing?.currencyLabel || "DA").trim();
+  const isDinar = /^(da|dzd|دج)$/i.test(currencyLabel);
+  if (!isDinar) {
+    return `${numberToAlgerianDarija(num)} ${config?.pricing?.currencyArabic || currencyLabel}`;
+  }
+  const dinarWords = `${numberToAlgerianDarija(num)} دينار`;
+  if (config?.pricing?.enableAlfDisplay !== false && num >= 100 && num % 10 === 0) {
+    const alfVal = Math.round(num / 10);
+    const alfWords =
+      alfVal === 100
+        ? "مية ألف"
+        : alfVal === 200
+        ? "ميتين ألف"
+        : `${underThousandToDarija(alfVal)} ألف`;
+    return `${dinarWords}، يعني ${alfWords}`;
+  }
+  return dinarWords;
+}
+
+export function formatPriceAlfDarija(price) {
+  const num = Math.round(Number(price ?? 0));
+  if (num < 10) return numberToAlgerianDarija(num);
+  const alfVal = Math.round(num / 10);
+  if (alfVal >= 1000) return `${numberToAlgerianDarija(alfVal)} ألف`;
+  return `${underThousandToDarija(alfVal)} ألف`;
+}
+
+export function buildVoiceScript({ config, product = null, customText = "" }) {
+  const activeProduct = product || getDefaultProduct(config);
+  const vg = config?.messaging?.voiceGenerator || {};
+  const rawTemplate =
+    (typeof customText === "string" && customText.trim()) ||
+    vg.scriptTemplate ||
+    "سلام مرحبا بيك في {storeName}! سعر {productName} هو {priceDarija}، والتوصيل متوفر لجميع الولايات، مرحبا بيك!";
+
+  const price = Number(activeProduct?.price ?? config?.pricing?.defaultPrice ?? 0);
+  const priceDarija = formatPriceInAlgerianDarija(price, config);
+  const priceAlfDarija = formatPriceAlfDarija(price);
+
+  let text = rawTemplate
+    .replace(/\{priceDarija\}/g, priceDarija)
+    .replace(/\{priceAlfDarija\}/g, priceAlfDarija);
+
+  text = interpolateTemplate(text, config, activeProduct);
+
+  if (vg.optimizeDarijaPronunciation !== false) {
+    // Replace remaining standalone "3200 DA" / "3200 دج" / "DA" cues into spoken Algerian Darija
+    text = text.replace(/(\d{2,6})\s*(?:DA|DZD|دج)\b/gi, (_m, n) =>
+      formatPriceInAlgerianDarija(Number(n), config)
+    );
+    text = text.replace(/\b(?:DA|DZD)\b/gi, "دينار");
+    text = text.replace(/\b(?:le prix|le price|price)\b/gi, "السعر");
+    text = text.replace(/\bsalam\b/gi, "سلام");
+    text = text.replace(/\bmarhba\b/gi, "مرحبا");
+    text = text.replace(/\blivraison\b/gi, "التوصيل");
+  }
+
+  return text.replace(/\s+/g, " ").trim();
+}
+
+export async function refineScriptForDarijaSpeech({
+  script,
+  tone = "friendly_store",
+  envSettings = {},
+  fetchFn = globalThis.fetch,
+}) {
+  if (!script || !script.trim()) return script;
+  const toneDesc =
+    tone === "energetic_promo"
+      ? "upbeat, enthusiastic Algerian e-commerce sales rep"
+      : tone === "calm_luxury"
+      ? "calm, refined, polite Algerian boutique advisor"
+      : "warm, friendly, natural real Algerian shop owner";
+
+  const instruction = [
+    `Rewrite the following short voice-note message into natural, authentic spoken Algerian Darija (دارجة جزائرية طبيعية) for a ${toneDesc}.`,
+    "CRITICAL RULES:",
+    "- Output ONLY Arabic script with light helpful diacritics (تشكيل خفيف) on ambiguous words so a Text-to-Speech engine pronounces the Algerian Darija rhythm and accent naturally.",
+    "- Spell ALL numbers and prices in spoken Algerian Darija words (e.g., 3200 DA -> تْلَتْ آلَافْ ومِيتِينْ دِينَارْ، يَعْنِي تْلَتْ مْيَة وعِشْرِينْ أَلْفْ). NEVER output digits like 3200 or abbreviations like DA.",
+    "- Convert any French/Latin words like 'salam', 'le price', 'livraison' into natural Algerian Arabic spoken equivalents (سلام، السعر، التوصيل).",
+    "- Keep it concise (1 to 3 natural sentences) and keep the exact same price and product meaning.",
+    "- Return ONLY the final spoken Arabic text, no quotes, no explanation.",
+    "",
+    `Input: ${script}`,
+  ].join("\n");
+
+  if (envSettings.geminiApiKey) {
+    try {
+      const model = envSettings.geminiModel || "gemini-2.5-flash";
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+        model
+      )}:generateContent?key=${encodeURIComponent(envSettings.geminiApiKey)}`;
+      const res = await fetchFn(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text: instruction }] }],
+          generationConfig: { temperature: 0.2 },
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const out = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+        if (out) return out.replace(/^["'«»]|["'«»]$/g, "").trim();
+      }
+    } catch {
+      // Fallback cleanly to deterministic script
+    }
+  }
+
+  if (envSettings.openaiApiKey) {
+    try {
+      const res = await fetchFn("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${envSettings.openaiApiKey}`,
+        },
+        body: JSON.stringify({
+          model: envSettings.openaiModel || "gpt-4o-mini",
+          temperature: 0.2,
+          messages: [
+            { role: "system", content: "You output ONLY spoken Algerian Darija Arabic text ready for TTS." },
+            { role: "user", content: instruction },
+          ],
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const out = data?.choices?.[0]?.message?.content?.trim();
+        if (out) return out.replace(/^["'«»]|["'«»]$/g, "").trim();
+      }
+    } catch {
+      // Fallback cleanly
+    }
+  }
+
+  return script;
+}
+
+export function resolveAvailableTtsProviders(envSettings = {}) {
+  return {
+    azure: Boolean(envSettings.azureSpeechKey && envSettings.azureSpeechRegion),
+    gemini: Boolean(envSettings.geminiApiKey),
+    elevenlabs: Boolean(envSettings.elevenLabsApiKey),
+    openai: Boolean(envSettings.openaiApiKey),
+  };
+}
+
+export function selectTtsProviderAndVoice({ config, envSettings, overrides = {} }) {
+  const vg = config?.messaging?.voiceGenerator || {};
+  const available = resolveAvailableTtsProviders(envSettings);
+  let provider = overrides.provider || vg.provider || "auto";
+
+  if (provider === "auto") {
+    if (available.azure) provider = "azure";
+    else if (available.elevenlabs) provider = "elevenlabs";
+    else if (available.gemini) provider = "gemini";
+    else if (available.openai) provider = "openai";
+    else provider = "none";
+  }
+
+  const gender = overrides.gender || vg.gender || "female";
+  let voiceId = overrides.voiceId || vg.voiceId || "";
+  const customVoiceId = overrides.customVoiceId ?? vg.customVoiceId ?? "";
+
+  if (provider === "elevenlabs" && customVoiceId && customVoiceId.trim()) {
+    voiceId = customVoiceId.trim();
+  } else if (provider !== "none" && VOICE_CATALOG[provider]) {
+    const list = VOICE_CATALOG[provider].voices;
+    const valid = list.some((v) => v.id === voiceId);
+    if (!valid) {
+      const byGender = list.find((v) => v.gender === gender) || list[0];
+      voiceId = byGender?.id || "";
+    }
+  }
+
+  return { provider, voiceId, gender, available };
+}
+
+export function pcmToWavBuffer(
+  pcmBuffer,
+  sampleRate = 24000,
+  numChannels = 1,
+  bitsPerSample = 16
+) {
+  const byteRate = (sampleRate * numChannels * bitsPerSample) / 8;
+  const blockAlign = (numChannels * bitsPerSample) / 8;
+  const dataSize = pcmBuffer.length;
+  const header = Buffer.alloc(44);
+
+  header.write("RIFF", 0);
+  header.writeUInt32LE(36 + dataSize, 4);
+  header.write("WAVE", 8);
+  header.write("fmt ", 12);
+  header.writeUInt32LE(16, 16); // PCM chunk size
+  header.writeUInt16LE(1, 20); // PCM format
+  header.writeUInt16LE(numChannels, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(byteRate, 28);
+  header.writeUInt16LE(blockAlign, 32);
+  header.writeUInt16LE(bitsPerSample, 34);
+  header.write("data", 36);
+  header.writeUInt32LE(dataSize, 40);
+
+  return Buffer.concat([header, pcmBuffer]);
+}
+
+function escapeXml(str) {
+  return String(str ?? "").replace(/[<>&'"]/g, (ch) => ({
+    "<": "&lt;",
+    ">": "&gt;",
+    "&": "&amp;",
+    "'": "&apos;",
+    '"': "&quot;",
+  })[ch]);
+}
+
+async function synthesizeWithAzure({ text, voiceId, speakingRate, envSettings, fetchFn }) {
+  const region = envSettings.azureSpeechRegion || "francecentral";
+  const endpoint = `https://${encodeURIComponent(region)}.tts.speech.microsoft.com/cognitiveservices/v1`;
+  const rate = /^-?\d+%$/.test(String(speakingRate || "")) ? speakingRate : "0%";
+  const ssml = `<speak version='1.0' xml:lang='ar-DZ'><voice name='${escapeXml(
+    voiceId || "ar-DZ-AminaNeural"
+  )}'><prosody rate='${rate}'>${escapeXml(text)}</prosody></voice></speak>`;
+
+  const res = await fetchFn(endpoint, {
+    method: "POST",
+    headers: {
+      "Ocp-Apim-Subscription-Key": envSettings.azureSpeechKey,
+      "Content-Type": "application/ssml+xml",
+      "X-Microsoft-OutputFormat": "audio-24khz-96kbitrate-mono-mp3",
+      "User-Agent": "AY-MA-VoiceGenerator",
+    },
+    body: ssml,
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    throw new Error(`Azure TTS HTTP ${res.status}: ${errText}`);
+  }
+  const buf = Buffer.from(await res.arrayBuffer());
+  return { buffer: buf, ext: ".mp3", mimeType: "audio/mpeg" };
+}
+
+async function synthesizeWithGemini({
+  text,
+  voiceId,
+  tone,
+  speakingRate,
+  envSettings,
+  fetchFn,
+}) {
+  const toneGuide =
+    tone === "energetic_promo"
+      ? "Speak energetically, warmly, and naturally in an authentic Algerian Darija accent like an upbeat Algerian shop assistant sending a voice note."
+      : tone === "calm_luxury"
+      ? "Speak calmly, politely, and naturally in an authentic Algerian Darija accent like a friendly boutique advisor sending a voice note."
+      : "Speak warmly, clearly, and naturally in an authentic Algerian Darija accent like a real friendly Algerian seller sending a voice note.";
+  const speedHint =
+    speakingRate && speakingRate.startsWith("-")
+      ? " Slightly unhurried pace."
+      : speakingRate && speakingRate.startsWith("+")
+      ? " Brisk conversational pace."
+      : "";
+
+  const candidates = [
+    envSettings.geminiTtsModel || "gemini-2.5-flash-preview-tts",
+    "gemini-3.1-flash-tts-preview",
+  ].filter((m, i, a) => m && a.indexOf(m) === i);
+
+  let lastErr;
+  for (const model of candidates) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      model
+    )}:generateContent?key=${encodeURIComponent(envSettings.geminiApiKey)}`;
+    const res = await fetchFn(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [
+          {
+            role: "user",
+            parts: [
+              {
+                text: `${toneGuide}${speedHint}\nRead the exact Arabic Darija message below naturally as a real person:\n${text}`,
+              },
+            ],
+          },
+        ],
+        generationConfig: {
+          responseModalities: ["AUDIO"],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: {
+                voiceName: voiceId || "Aoede",
+              },
+            },
+          },
+        },
+      }),
+    });
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      lastErr = new Error(`Gemini TTS HTTP ${res.status}: ${errText}`);
+      if (res.status === 404) continue;
+      throw lastErr;
+    }
+
+    const data = await res.json();
+    const parts = data?.candidates?.[0]?.content?.parts || [];
+    const audioPart = parts.find((p) => p?.inlineData?.data);
+    if (!audioPart) {
+      throw new Error("Gemini TTS returned no audio data");
+    }
+    const rawBuf = Buffer.from(audioPart.inlineData.data, "base64");
+    const mime = String(audioPart.inlineData.mimeType || "audio/wav").toLowerCase();
+
+    if (mime.includes("wav")) {
+      return { buffer: rawBuf, ext: ".wav", mimeType: "audio/wav", modelUsed: model };
+    }
+    if (mime.includes("mpeg") || mime.includes("mp3")) {
+      return { buffer: rawBuf, ext: ".mp3", mimeType: "audio/mpeg", modelUsed: model };
+    }
+    // Raw PCM (audio/L16 or audio/pcm) -> wrap with standard 24kHz 16-bit mono WAV header
+    const rateMatch = mime.match(/rate=(\d+)/);
+    const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
+    return {
+      buffer: pcmToWavBuffer(rawBuf, sampleRate, 1, 16),
+      ext: ".wav",
+      mimeType: "audio/wav",
+      modelUsed: model,
+    };
+  }
+
+  throw lastErr || new Error("Gemini TTS failed");
+}
+
+async function synthesizeWithElevenLabs({ text, voiceId, envSettings, fetchFn }) {
+  const modelId = envSettings.elevenLabsModel || "eleven_multilingual_v2";
+  const targetVoice = voiceId || "EXAVITQu4vr4xnSDxMaL";
+  const url = `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(
+    targetVoice
+  )}?output_format=mp3_44100_128`;
+
+  const res = await fetchFn(url, {
+    method: "POST",
+    headers: {
+      "xi-api-key": envSettings.elevenLabsApiKey,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      text,
+      model_id: modelId,
+      voice_settings: {
+        stability: 0.45,
+        similarity_boost: 0.78,
+        style: 0.35,
+        use_speaker_boost: true,
+      },
+    }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    throw new Error(`ElevenLabs TTS HTTP ${res.status}: ${errText}`);
+  }
+  const buf = Buffer.from(await res.arrayBuffer());
+  return { buffer: buf, ext: ".mp3", mimeType: "audio/mpeg", modelUsed: modelId };
+}
+
+async function synthesizeWithOpenAI({ text, voiceId, tone, envSettings, fetchFn }) {
+  const toneGuide =
+    tone === "energetic_promo"
+      ? "Speak energetically and warmly like a real Algerian store host sending a friendly voice note in natural Algerian Darija."
+      : tone === "calm_luxury"
+      ? "Speak calmly and politely like a real Algerian boutique advisor sending a clear voice note in natural Algerian Darija."
+      : "Speak warmly, clearly, and naturally like a real Algerian person sending a friendly voice note in Algerian Darija.";
+
+  const res = await fetchFn("https://api.openai.com/v1/audio/speech", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${envSettings.openaiApiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model: "gpt-4o-mini-tts",
+      voice: voiceId || "coral",
+      input: text,
+      instructions: toneGuide,
+      response_format: "mp3",
+    }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    throw new Error(`OpenAI TTS HTTP ${res.status}: ${errText}`);
+  }
+  const buf = Buffer.from(await res.arrayBuffer());
+  return { buffer: buf, ext: ".mp3", mimeType: "audio/mpeg", modelUsed: "gpt-4o-mini-tts" };
+}
+
+export async function generateVoiceAudio({
+  config,
+  envSettings,
+  product = null,
+  customText = "",
+  overrides = {},
+  audioDir,
+  fetchFn = globalThis.fetch,
+}) {
+  const vg = config?.messaging?.voiceGenerator || {};
+  const { provider, voiceId, gender } = selectTtsProviderAndVoice({
+    config,
+    envSettings,
+    overrides,
+  });
+
+  if (provider === "none") {
+    return {
+      ok: false,
+      error:
+        "No TTS provider API key configured. Add an Azure Speech (ar-DZ), Gemini, ElevenLabs, or OpenAI key in APIs & Integrations.",
+    };
+  }
+
+  let script = buildVoiceScript({ config, product, customText });
+  const shouldPolish =
+    overrides.useAiDarijaRewrite !== undefined
+      ? Boolean(overrides.useAiDarijaRewrite)
+      : vg.useAiDarijaRewrite !== false;
+  const tone = overrides.darijaTone || vg.darijaTone || "friendly_store";
+  const speakingRate = overrides.speakingRate || vg.speakingRate || "0%";
+
+  if (shouldPolish && (envSettings.geminiApiKey || envSettings.openaiApiKey)) {
+    script = await refineScriptForDarijaSpeech({
+      script,
+      tone,
+      envSettings,
+      fetchFn,
+    });
+  }
+
+  const cacheKey = crypto
+    .createHash("sha1")
+    .update(JSON.stringify({ provider, voiceId, tone, speakingRate, script }))
+    .digest("hex")
+    .slice(0, 16);
+
+  const generatedDir = path.join(audioDir, "generated");
+  fs.mkdirSync(generatedDir, { recursive: true });
+
+  const expectedExt = provider === "gemini" ? ".wav" : ".mp3";
+  const cachedFilename = `gen_${provider}_${cacheKey}${expectedExt}`;
+  const cachedPath = path.join(generatedDir, cachedFilename);
+
+  if (!overrides.forceRegenerate && fs.existsSync(cachedPath)) {
+    const publicUrl = envSettings.publicBaseUrl
+      ? `${envSettings.publicBaseUrl}/media/generated/${encodeURIComponent(cachedFilename)}`
+      : null;
+    return {
+      ok: true,
+      cached: true,
+      provider,
+      voiceId,
+      gender,
+      script,
+      filename: cachedFilename,
+      localPath: cachedPath,
+      previewUrl: `/media/generated/${encodeURIComponent(cachedFilename)}`,
+      url: publicUrl,
+      ready: true,
+      mode: publicUrl ? "generated_hosted" : "generated_local",
+    };
+  }
+
+  let synth;
+  if (provider === "azure") {
+    synth = await synthesizeWithAzure({
+      text: script,
+      voiceId,
+      speakingRate,
+      envSettings,
+      fetchFn,
+    });
+  } else if (provider === "gemini") {
+    synth = await synthesizeWithGemini({
+      text: script,
+      voiceId,
+      tone,
+      speakingRate,
+      envSettings,
+      fetchFn,
+    });
+  } else if (provider === "elevenlabs") {
+    synth = await synthesizeWithElevenLabs({
+      text: script,
+      voiceId,
+      envSettings,
+      fetchFn,
+    });
+  } else if (provider === "openai") {
+    synth = await synthesizeWithOpenAI({
+      text: script,
+      voiceId,
+      tone,
+      envSettings,
+      fetchFn,
+    });
+  } else {
+    return { ok: false, error: `Unsupported TTS provider: ${provider}` };
+  }
+
+  const finalFilename = `gen_${provider}_${cacheKey}${synth.ext}`;
+  const finalPath = path.join(generatedDir, finalFilename);
+  fs.writeFileSync(finalPath, synth.buffer);
+
+  const publicUrl = envSettings.publicBaseUrl
+    ? `${envSettings.publicBaseUrl}/media/generated/${encodeURIComponent(finalFilename)}`
+    : null;
+
+  return {
+    ok: true,
+    cached: false,
+    provider,
+    voiceId,
+    gender,
+    script,
+    filename: finalFilename,
+    localPath: finalPath,
+    previewUrl: `/media/generated/${encodeURIComponent(finalFilename)}`,
+    url: publicUrl,
+    ready: true,
+    mode: publicUrl ? "generated_hosted" : "generated_local",
+  };
+}
