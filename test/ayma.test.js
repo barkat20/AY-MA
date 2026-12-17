@@ -945,6 +945,135 @@ test("POST /api/simulate/voice handles base64/upload voice notes and repeat uncl
   }
 });
 
+test("fullAiManager analyzes conversation + product info before answering and honors voice_only / text_only / both", async () => {
+  let capturedPrompt = "";
+  const mockFetch = async (url, opts) => {
+    if (String(url).includes("tts.speech.microsoft.com")) {
+      return { ok: true, arrayBuffer: async () => Buffer.from("ID3fullaimp3") };
+    }
+    const body = JSON.parse(opts.body);
+    capturedPrompt = body.contents[0].parts[0].text;
+    return {
+      ok: true,
+      json: async () => ({
+        candidates: [
+          {
+            content: {
+              parts: [
+                {
+                  text: JSON.stringify({
+                    intent: "answer_smart",
+                    matchedProductId: "prod_shoes",
+                    smartReply: "نعم متوفر باللون الأسود والأبيض بمقاسات 40-44 وسعره 5200 دج.",
+                    adaptedVoiceScript: "أيه خويا الصباط متوفر في الكحل والبيض، بـ خمس آلاف وميتين دينار.",
+                    contextSummary: "Customer asked available colors for Sport Shoes",
+                    reason: "Answered using Active Products Catalog variants",
+                  }),
+                },
+              ],
+            },
+          },
+        ],
+      }),
+    };
+  };
+
+  const ctx = setupTestServer({ fetchFn: mockFetch });
+  try {
+    // Set fullAiManager ON with voice_only (even with voiceGenerator.enabled=false initially!)
+    await fetch(`${ctx.baseUrl}/api/config`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        integrations: {
+          aiProvider: "gemini",
+          geminiApiKey: "gem-full-ai",
+          azureSpeechKey: "az-full-ai",
+          azureSpeechRegion: "francecentral",
+        },
+        products: [
+          {
+            id: "prod_shoes",
+            name: "Sport Shoes",
+            price: 5200,
+            variants: "Black, White / 40-44",
+            description: "Lightweight running shoes",
+            keywords: ["shoes", "صباط"],
+            active: true,
+            isDefault: true,
+          },
+        ],
+        messaging: {
+          smartFaqReplies: false,
+          replyToGeneralMessages: false,
+          voiceGenerator: {
+            enabled: false,
+            provider: "azure",
+            useAiDarijaRewrite: false,
+          },
+          fullAiManager: {
+            enabled: true,
+            responseMode: "voice_only",
+          },
+        },
+      }),
+    });
+
+    // 1. voice_only mode
+    const resVoiceOnly = await (
+      await fetch(`${ctx.baseUrl}/api/simulate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: "سلام واش الألوان اللي كاينين في الصباط؟" }),
+      })
+    ).json();
+
+    assert.match(capturedPrompt, /FULL AI CONVERSATION MANAGER ACTIVE/);
+    assert.match(capturedPrompt, /Black, White \/ 40-44/);
+    assert.match(capturedPrompt, /Lightweight running shoes/);
+    assert.equal(resVoiceOnly.replySteps.length, 1);
+    assert.equal(resVoiceOnly.replySteps[0].type, "audio");
+    assert.equal(resVoiceOnly.replySteps[0].ready, true);
+
+    // 2. Switch to text_only mode
+    await fetch(`${ctx.baseUrl}/api/config`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messaging: { fullAiManager: { enabled: true, responseMode: "text_only" } } }),
+    });
+    const resTextOnly = await (
+      await fetch(`${ctx.baseUrl}/api/simulate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: "والمقاسات؟" }),
+      })
+    ).json();
+    assert.equal(resTextOnly.replySteps.length, 1);
+    assert.equal(resTextOnly.replySteps[0].type, "text");
+
+    // 3. Switch to both mode
+    await fetch(`${ctx.baseUrl}/api/config`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messaging: { fullAiManager: { enabled: true, responseMode: "both" } } }),
+    });
+    const resBoth = await (
+      await fetch(`${ctx.baseUrl}/api/simulate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: "أوكي شكراً صحا" }),
+      })
+    ).json();
+    assert.equal(resBoth.replySteps.length, 2);
+    assert.equal(resBoth.replySteps[0].type, "text");
+    assert.equal(resBoth.replySteps[1].type, "audio");
+    assert.equal(resBoth.replySteps[1].ready, true);
+  } finally {
+    ctx.cleanup();
+  }
+});
+
+
 
 
 

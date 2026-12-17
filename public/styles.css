@@ -1164,6 +1164,33 @@ a:hover {
 }
 
 /* Custom Reply Rules Grid */
+.full-ai-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 16px;
+  margin-bottom: 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid color-mix(in srgb, var(--brand-accent) 28%, var(--border));
+  background: color-mix(in srgb, var(--brand-accent) 6%, var(--bg-app));
+}
+
+.full-ai-banner-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1 1 280px;
+}
+
+.full-ai-banner-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 .rules-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));

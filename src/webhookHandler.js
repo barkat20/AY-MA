@@ -210,6 +210,16 @@ export function resolveIntentOutputPlan(intent, config, rule = null) {
 
   const bothOrder = globalOrder === "voice_then_text" ? "voice_then_text" : "text_then_voice";
 
+  if (config?.messaging?.fullAiManager?.enabled === true) {
+    const mode = config.messaging.fullAiManager.responseMode || "both";
+    return {
+      mode,
+      sendText: mode !== "voice_only",
+      sendVoice: mode !== "text_only",
+      order: bothOrder,
+    };
+  }
+
   if (intent === "send_voice_and_price") {
     const override = modes.priceInquiry || "default";
     if (override === "text_only") {
@@ -310,8 +320,24 @@ export async function resolveVoiceForReply({
   }
 
   if (intent === "send_voice_and_price") {
+    const fullAiVoiceActive =
+      config?.messaging?.fullAiManager?.enabled === true &&
+      config?.messaging?.fullAiManager?.responseMode !== "text_only";
+    const effectiveConfig = fullAiVoiceActive
+      ? {
+          ...config,
+          messaging: {
+            ...config.messaging,
+            voiceGenerator: {
+              ...(config.messaging?.voiceGenerator || {}),
+              enabled: true,
+            },
+          },
+        }
+      : config;
+
     return resolveEffectiveVoiceForProduct({
-      config,
+      config: effectiveConfig,
       envSettings,
       staticVoiceSource,
       matchedProduct,

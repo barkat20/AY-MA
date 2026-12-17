@@ -635,6 +635,7 @@ export async function analyzeConversationTurn({
   fetchFn = globalThis.fetch,
 }) {
   const matchedProduct = matchProductFromConversation(text, history, config);
+  const fullAiManager = config?.messaging?.fullAiManager?.enabled === true;
   const activeRules = Array.isArray(config?.messaging?.customRules)
     ? config.messaging.customRules.filter((r) => r && r.enabled !== false)
     : [];
@@ -664,13 +665,17 @@ export async function analyzeConversationTurn({
     };
   }
 
+  const useGemini = shouldUseGemini(envSettings);
+  const useOpenAI = shouldUseOpenAI(envSettings);
+
   if (
     !awaitingWilaya &&
     !keywordRuleMatch &&
     isNonActionableFollowUp(text) &&
-    !activeRules.some((r) => r.condition)
+    !activeRules.some((r) => r.condition) &&
+    !(fullAiManager && (useGemini || useOpenAI))
   ) {
-    if (config?.messaging?.replyToGeneralMessages === true) {
+    if (config?.messaging?.replyToGeneralMessages === true || fullAiManager) {
       return {
         intent: "general_reply",
         wilayaCode: null,
@@ -712,7 +717,7 @@ export async function analyzeConversationTurn({
   }
 
   if (!keywordRuleMatch && isTotalPriceOrMathCheck(text)) {
-    if (knownWilaya && config?.messaging?.smartFaqReplies === true) {
+    if (knownWilaya && (config?.messaging?.smartFaqReplies === true || fullAiManager)) {
       return {
         intent: "answer_smart",
         wilayaCode: knownWilaya.code,
@@ -728,7 +733,7 @@ export async function analyzeConversationTurn({
         generalReply: null,
       };
     }
-    if (config?.messaging?.smartFaqReplies !== true) {
+    if (config?.messaging?.smartFaqReplies !== true && !fullAiManager) {
       return {
         intent: "ignore",
         wilayaCode: null,
@@ -741,9 +746,6 @@ export async function analyzeConversationTurn({
     }
   }
 
-  const useGemini = shouldUseGemini(envSettings);
-  const useOpenAI = shouldUseOpenAI(envSettings);
-
   if (useGemini || useOpenAI) {
     const agentName = config?.brand?.agentName || "AY-MA";
     const storeName = config?.brand?.storeName || "My Store";
@@ -753,7 +755,7 @@ export async function analyzeConversationTurn({
       matchedProduct?.price ?? config?.pricing?.defaultPrice ?? 0
     );
     const historyLines = history
-      .slice(-14)
+      .slice(-16)
       .map((h) => `- ${h.role}: ${h.text}`)
       .join("\n");
 
@@ -762,9 +764,9 @@ export async function analyzeConversationTurn({
       ? `${knownWilaya.nameAr} (${knownWilaya.code}) | Home delivery: ${knownWilaya.homePrice} ${currency} (Total with ${matchedProduct?.name || "product"}: ${productPrice + knownWilaya.homePrice} ${currency}) | Stop Desk: ${knownWilaya.deskPrice !== null ? `${knownWilaya.deskPrice} ${currency} (Total: ${productPrice + knownWilaya.deskPrice} ${currency})` : "غير متوفر"}`
       : "none";
 
-    const smartFaqAllowed = config?.messaging?.smartFaqReplies === true;
-    const generalAllowed = config?.messaging?.replyToGeneralMessages === true;
-    const analyzeBeforeReply = config?.messaging?.analyzeBeforeReply !== false;
+    const smartFaqAllowed = config?.messaging?.smartFaqReplies === true || fullAiManager;
+    const generalAllowed = config?.messaging?.replyToGeneralMessages === true || fullAiManager;
+    const analyzeBeforeReply = config?.messaging?.analyzeBeforeReply !== false || fullAiManager;
     const systemHeader =
       config?.messaging?.aiSystemPrompt?.trim() ||
       `You are ${agentName}, an assistant for ${storeName} on Facebook Messenger and Instagram DM.`;
@@ -775,7 +777,9 @@ export async function analyzeConversationTurn({
     const productsListSummary = activeProducts
       .map(
         (p) =>
-          `  * id="${p.id}" | name="${p.name}" | price=${p.price} ${currency}${p.variants ? ` | variants="${p.variants}"` : ""}`
+          `  * id="${p.id}" | name="${p.name}" | price=${p.price} ${currency}${
+            p.variants ? ` | variants="${p.variants}"` : ""
+          }${p.description ? ` | description="${p.description}"` : ""}`
       )
       .join("\n");
 
@@ -805,14 +809,18 @@ export async function analyzeConversationTurn({
       smartFaqAllowed || activeRules.length > 0
         ? `Store & Product Knowledge Base (STRICT FACTS ONLY):\n${buildKnowledgeSummary(config)}\n`
         : "",
-      activeProducts.length > 1 ? `Active Products:\n${productsListSummary}\n` : "",
+      activeProducts.length > 0 ? `Active Products Catalog:\n${productsListSummary}\n` : "",
       customRulesSummary
         ? `Merchant Custom Reply Rules (highest priority when matching):\n${customRulesSummary}\n`
         : "",
       keywordRuleMatch
         ? `Keyword Match Hint: latest message matched keywords (${keywordRuleMatch.matchedKeywords.join(", ")}) for ruleId="${keywordRuleMatch.rule.id}" ("${keywordRuleMatch.rule.name}").`
         : "",
+      fullAiManager
+        ? `FULL AI CONVERSATION MANAGER ACTIVE (responseMode=${config?.messaging?.fullAiManager?.responseMode || "both"}):\n- You are managing the entire customer conversation.\n- Analyze the whole conversation before answering, use the exact Product Catalog & Store Knowledge facts above (never invent fake prices or products), and always provide a clear, helpful reply in the customer's language/dialect in "smartReply" (or "generalReply" for pure greetings) plus natural Algerian Darija spoken phrasing in "adaptedVoiceScript" and a short "contextSummary".\n- Only choose "ignore" if the customer merely sent an empty/closing emoji or final "ok/thanks" after everything is already answered.`
+        : "",
       "Conversation State:",
+      `- fullAiManager: ${fullAiManager}`,
       `- isFirstMessage: ${isFirstMessage}`,
       `- alreadySentVoiceAndPrice: ${alreadySentVoice}`,
       `- deliveryEnabled: ${deliveryEnabled}`,
@@ -837,12 +845,12 @@ export async function analyzeConversationTurn({
         ? '3. "send_delivery_tariff": ONLY if customer asks for delivery cost to a specific wilaya/zone OR is answering awaitingWilaya=true. Set wilayaCode.'
         : '3. "send_delivery_tariff" is DISABLED because delivery is disabled.',
       smartFaqAllowed
-        ? '4. "answer_smart": ONLY if customer asks a clear question about total price, variants/colors, COD, or store details answered in the Knowledge Base (and no Custom Reply Rule matches). Write a tailored "smartReply" and natural Darija "adaptedVoiceScript" based on the conversation.'
+        ? '4. "answer_smart": Use whenever customer asks about product features/colors/variants/stock, total price, delivery/payment/ordering questions, follow-ups, or when Full AI Manager handles a customer question using the Product Catalog & Knowledge Base. Write a tailored "smartReply" and natural Darija "adaptedVoiceScript" plus "contextSummary".'
         : '4. "answer_smart" is DISABLED — NEVER use it.',
       generalAllowed
-        ? '5. "general_reply": Use for polite non-price/non-delivery general messages, with a concise generalReply in the customer language.'
+        ? '5. "general_reply": Use for polite non-price/non-delivery greetings or opening messages, with a concise generalReply in the customer language and "adaptedVoiceScript" in natural Algerian Darija.'
         : '5. "general_reply" is DISABLED — NEVER use it.',
-      '6. "ignore": Use for everything else (greetings when general_reply is off and no custom rule matches, reminders, thank-yous, order details).',
+      '6. "ignore": Use for everything else (greetings when general_reply & fullAiManager are off and no custom rule matches, closing thanks/ok, reminders, order details).',
     ]
       .filter(Boolean)
       .join("\n");

@@ -99,7 +99,16 @@
       "smartFaq": "text_only",
       "generalReply": "text_only"
     },
-    "customRules": []
+    "customRules": [],
+    "voiceListener": {
+      "enabled": true,
+      "unclearResponseMode": "text_only",
+      "unclearReplyText": "عذراً، ما فهمتش مليح هذا الجزء في الرسالة الصوتية 🙏 ممكن تعاود توضّحلي بالكتابة أو بفوكال أوضح شوية؟"
+    },
+    "fullAiManager": {
+      "enabled": false,
+      "responseMode": "both"
+    }
   },
   "delivery": {
     "enabled": true,

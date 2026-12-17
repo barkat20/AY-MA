@@ -190,6 +190,12 @@
       "rules.aiAdapt": "Analyze Full Conversation & Adapt Answer",
       "rules.aiAdaptHint": "AI reads previous messages (product, wilaya, language) to tailor the exact reply naturally",
       "rules.saveRule": "Save Rule",
+      "fullAi.title": "AI Manages All Conversations (Full Product & Context Analysis)",
+      "fullAi.desc": "When ON, AI analyzes the full conversation history and your product catalog (prices, colors, delivery, knowledge) before answering every message.",
+      "fullAi.replyWith": "Answer with:",
+      "fullAi.msgOnly": "💬 Message Only",
+      "fullAi.voiceOnly": "🎙️ Voice Only",
+      "fullAi.both": "💬 + 🎙️ Both",
       "vg.title": "AI Voice Generator (Algerian Darija)",
       "vg.desc": "Optional: automatically generate a natural human-like Algerian Darija voice note announcing your exact product & price in Male or Female voices.",
       "vg.activate": "Activate",
@@ -507,6 +513,12 @@
       "rules.aiAdapt": "Analyser toute la conversation et adapter la réponse",
       "rules.aiAdaptHint": "L'IA lit l'historique (produit, wilaya, langue) pour formuler la réponse exacte",
       "rules.saveRule": "Enregistrer la Règle",
+      "fullAi.title": "L'IA Gère Toute la Conversation (Analyse Complète & Produits)",
+      "fullAi.desc": "Activé : l'IA analyse tout l'historique et les infos produits (prix, couleurs, livraison, boutique) avant chaque réponse.",
+      "fullAi.replyWith": "Répondre par :",
+      "fullAi.msgOnly": "💬 Message uniquement",
+      "fullAi.voiceOnly": "🎙️ Vocal uniquement",
+      "fullAi.both": "💬 + 🎙️ Les deux",
       "vg.title": "Générateur Vocal IA (Darija Algérienne)",
       "vg.desc": "Optionnel : génère automatiquement un message vocal naturel en Darija algérienne avec le prix exact, en voix Femme ou Homme.",
       "vg.activate": "Activer",
@@ -824,6 +836,12 @@
       "rules.aiAdapt": "تحليل المحادثة بالكامل وصياغة الرد بذكاء",
       "rules.aiAdaptHint": "يقرأ الذكاء الاصطناعي سياق الرسائل السابقة (المنتج، الولاية، اللغة) ليعرف ما يقوله بالضبط",
       "rules.saveRule": "حفظ القاعدة",
+      "fullAi.title": "الذكاء الاصطناعي يدير كل المحادثة (تحليل السياق ومعلومات المنتج)",
+      "fullAi.desc": "عند التفعيل: يحلل الذكاء الاصطناعي المحادثة بالكامل ومعلومات المنتجات (الأسعار، الألوان، التوصيل، تفاصيل المتجر) قبل الرد على كل رسالة.",
+      "fullAi.replyWith": "الرد عبر:",
+      "fullAi.msgOnly": "💬 رسالة فقط",
+      "fullAi.voiceOnly": "🎙️ صوت فقط",
+      "fullAi.both": "💬 + 🎙️ كلاهما",
       "vg.title": "مولّد الصوت بالذكاء الاصطناعي (بالدارجة الجزائرية)",
       "vg.desc": "خيار إضافي: يولّد تلقائياً رسالة صوتية طبيعية بالدارجة الجزائرية تذكر المنتج والسعر بدقة بصوت رجل أو امرأة.",
       "vg.activate": "تفعيل",
@@ -969,6 +987,7 @@
     config: null,
     voiceCatalog: null,
     vgGender: "female",
+    fullAiMode: "both",
     tariffs: [],
     orders: [],
     logs: [],
@@ -1362,6 +1381,12 @@
     if ($("vlUnclearReplyText")) {
       $("vlUnclearReplyText").value = vl.unclearReplyText || "";
     }
+    const fullAi = cfg.messaging?.fullAiManager || {};
+    if ($("fullAiEnabled")) $("fullAiEnabled").checked = fullAi.enabled === true;
+    state.fullAiMode = ["text_only", "voice_only", "both"].includes(fullAi.responseMode)
+      ? fullAi.responseMode
+      : "both";
+    updateFullAiModeButtons();
 
     // Voice Generator
     const vg = cfg.messaging?.voiceGenerator || {};
@@ -2188,6 +2213,12 @@
     renderLogsTable();
   }
 
+  function updateFullAiModeButtons() {
+    document.querySelectorAll("#fullAiModePills button").forEach((b) => {
+      b.classList.toggle("active", b.dataset.fullMode === state.fullAiMode);
+    });
+  }
+
   function updateVgGenderButtons() {
     document.querySelectorAll("#vgGenderPills button").forEach((b) => {
       b.classList.toggle("active", b.dataset.gender === state.vgGender);
@@ -2825,6 +2856,10 @@
                 unclearResponseMode: $("vlUnclearResponseMode")?.value || "text_only",
                 unclearReplyText: $("vlUnclearReplyText")?.value.trim() || "",
               },
+              fullAiManager: {
+                enabled: $("fullAiEnabled") ? $("fullAiEnabled").checked : false,
+                responseMode: state.fullAiMode || "both",
+              },
               voiceGenerator: {
                 enabled: $("vgEnabled").checked,
                 provider: $("vgProvider").value,
@@ -2849,6 +2884,52 @@
       } catch (err) {
         showToast(err.message, "error");
       }
+    });
+
+    // Full AI Conversation Manager (All Conversations + Voice/Message/Both Selector)
+    const saveFullAiManager = async (msg) => {
+      try {
+        state.config = await apiJson("/api/config", {
+          method: "PUT",
+          body: JSON.stringify({
+            messaging: {
+              fullAiManager: {
+                enabled: $("fullAiEnabled") ? $("fullAiEnabled").checked : false,
+                responseMode: state.fullAiMode || "both",
+              },
+            },
+          }),
+        });
+        await refreshStatusOnly().catch(() => {});
+        showToast(msg, "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    };
+
+    $("fullAiEnabled")?.addEventListener("change", () => {
+      const enabled = $("fullAiEnabled").checked;
+      saveFullAiManager(
+        enabled
+          ? "Full AI Conversation Manager activated"
+          : "Full AI Conversation Manager turned off"
+      );
+    });
+
+    document.querySelectorAll("#fullAiModePills button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const mode = btn.dataset.fullMode;
+        if (!["text_only", "voice_only", "both"].includes(mode)) return;
+        state.fullAiMode = mode;
+        updateFullAiModeButtons();
+        const label =
+          mode === "voice_only"
+            ? "Voice Only"
+            : mode === "text_only"
+            ? "Message Only"
+            : "Both (Message + Voice)";
+        saveFullAiManager(`AI Reply Mode set to: ${label}`);
+      });
     });
 
     // Custom Reply Rules & Conversation Analysis Controls

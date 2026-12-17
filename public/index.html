@@ -609,6 +609,23 @@
                 </button>
               </div>
             </div>
+            <div class="full-ai-banner">
+              <div class="full-ai-banner-left">
+                <input id="fullAiEnabled" type="checkbox" class="switch" />
+                <div>
+                  <div class="field-label" data-i18n="fullAi.title">AI Manages All Conversations (Full Product &amp; Context Analysis)</div>
+                  <div class="field-hint" data-i18n="fullAi.desc">When ON, AI analyzes the full conversation history and your product catalog (prices, colors, delivery, knowledge) before answering every message.</div>
+                </div>
+              </div>
+              <div class="full-ai-banner-right">
+                <span class="field-hint" data-i18n="fullAi.replyWith">Answer with:</span>
+                <div id="fullAiModePills" class="segmented" role="group" aria-label="Full AI Reply Mode">
+                  <button type="button" data-full-mode="text_only" data-i18n="fullAi.msgOnly">💬 Message Only</button>
+                  <button type="button" data-full-mode="voice_only" data-i18n="fullAi.voiceOnly">🎙️ Voice Only</button>
+                  <button type="button" data-full-mode="both" data-i18n="fullAi.both" class="active">💬 + 🎙️ Both</button>
+                </div>
+              </div>
+            </div>
             <div id="customRulesList" class="rules-grid"></div>
           </div>
 

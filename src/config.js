@@ -127,6 +127,10 @@ export const DEFAULT_CONFIG = {
       unclearReplyText:
         "عذراً، ما فهمتش مليح هذا الجزء في الرسالة الصوتية 🙏 ممكن تعاود توضّحلي بالكتابة أو بفوكال أوضح شوية؟",
     },
+    fullAiManager: {
+      enabled: false,
+      responseMode: "both",
+    },
   },
   delivery: {
     enabled: true,
@@ -565,6 +569,15 @@ export function normalizeConfig(raw = {}, audioDir = AUDIO_DIR) {
       String(rawVl.unclearReplyText || "").trim() || base.messaging.voiceListener.unclearReplyText,
   };
 
+  const rawFullAi =
+    raw.messaging?.fullAiManager && typeof raw.messaging.fullAiManager === "object"
+      ? raw.messaging.fullAiManager
+      : {};
+  messaging.fullAiManager = {
+    enabled: rawFullAi.enabled === true,
+    responseMode: validSimpleMode(rawFullAi.responseMode, "both"),
+  };
+
   // Auto-discover audio file in audioDir if voiceFile is empty or missing on disk
   const available = listAudioFiles(audioDir);
   if (messaging.voiceFile) {
@@ -684,6 +697,13 @@ export function saveConfig(patch, configPath = CONFIG_PATH, audioDir = AUDIO_DIR
         ...(patch.messaging?.voiceListener &&
         typeof patch.messaging.voiceListener === "object"
           ? patch.messaging.voiceListener
+          : {}),
+      },
+      fullAiManager: {
+        ...current.messaging.fullAiManager,
+        ...(patch.messaging?.fullAiManager &&
+        typeof patch.messaging.fullAiManager === "object"
+          ? patch.messaging.fullAiManager
           : {}),
       },
     },
