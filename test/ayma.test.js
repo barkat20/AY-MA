@@ -662,5 +662,289 @@ test("AI analyzes conversation history before answering custom rule with tailore
   }
 });
 
+test("Webhook listens to incoming customer voice attachment, answers clearly, gently clarifies once when unclear, and stays silent on 2nd unclear voice", async () => {
+  const sentMessages = [];
+  let audioScenario = "unclear"; // "unclear" | "clear"
+
+  const mockFetch = async (url, opts) => {
+    const urlStr = String(url);
+    if (urlStr.includes("cdn.fbsbx.com/audio/")) {
+      return {
+        ok: true,
+        headers: { get: () => "audio/mp4" },
+        arrayBuffer: async () => Buffer.alloc(512, 0x11),
+      };
+    }
+    if (urlStr.includes("generativelanguage.googleapis.com")) {
+      const body = JSON.parse(opts.body);
+      const hasInlineAudio = body.contents?.[0]?.parts?.some((p) => p.inlineData);
+      if (hasInlineAudio) {
+        if (audioScenario === "unclear") {
+          return {
+            ok: true,
+            json: async () => ({
+              candidates: [
+                {
+                  content: {
+                    parts: [
+                      {
+                        text: JSON.stringify({
+                          understood: false,
+                          clarity: "unclear",
+                          transcript: "",
+                          unclearPart: "background noise obscured the city name",
+                          gentleClarification:
+                            "عذراً خويا، ما فهمتش مليح هذا الجزء في الفوكال 🙏 تقدر تعاود توضحهولي؟",
+                          detectedLanguage: "ar-dz",
+                          detectedGender: "male",
+                          confidence: 0.2,
+                        }),
+                      },
+                    ],
+                  },
+                },
+              ],
+            }),
+          };
+        }
+        return {
+          ok: true,
+          json: async () => ({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      text: JSON.stringify({
+                        understood: true,
+                        clarity: "clear",
+                        transcript: "شحال سعر الساعة؟",
+                        unclearPart: null,
+                        gentleClarification: null,
+                        detectedLanguage: "ar-dz",
+                        detectedGender: "male",
+                        confidence: 0.94,
+                      }),
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+        };
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    text: JSON.stringify({
+                      intent: "send_voice_and_price",
+                      matchedProductId: "prod_watch",
+                      wilayaCode: null,
+                      reason: "Customer voice asked about watch price",
+                    }),
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+      };
+    }
+
+    if (urlStr.includes("/messages")) {
+      const payload = JSON.parse(opts.body);
+      sentMessages.push(payload);
+      const id = `mid_${sentMessages.length}`;
+      return {
+        ok: true,
+        json: async () => ({ message_id: id }),
+        text: async () => JSON.stringify({ message_id: id }),
+      };
+    }
+
+    return { ok: true, json: async () => ({}), text: async () => "{}" };
+  };
+
+  const ctx = setupTestServer({ fetchFn: mockFetch });
+  try {
+    await fetch(`${ctx.baseUrl}/api/config`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        integrations: {
+          aiProvider: "gemini",
+          geminiApiKey: "gem-voice-ear",
+          metaPageId: "page_1",
+          metaPageAccessToken: "fb-token-123",
+        },
+        products: [
+          {
+            id: "prod_watch",
+            name: "Smart Watch Pro",
+            price: 4500,
+            keywords: ["watch", "ساعة"],
+            active: true,
+            isDefault: true,
+          },
+        ],
+        messaging: {
+          sendOrder: "text_only",
+          voiceListener: {
+            enabled: true,
+            unclearResponseMode: "text_only",
+          },
+        },
+      }),
+    });
+
+    const sendVoiceWebhook = (mid, senderId = "cust_voice_1") =>
+      fetch(`${ctx.baseUrl}/webhook`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          object: "page",
+          entry: [
+            {
+              id: "page_1",
+              messaging: [
+                {
+                  sender: { id: senderId },
+                  recipient: { id: "page_1" },
+                  message: {
+                    mid,
+                    attachments: [
+                      {
+                        type: "audio",
+                        payload: { url: "https://cdn.fbsbx.com/audio/clip.mp4" },
+                      },
+                    ],
+                  },
+                },
+              ],
+            },
+          ],
+        }),
+      });
+
+    // 1st unclear voice -> asks gently once
+    const r1 = await sendVoiceWebhook("m_unclear_1");
+    assert.equal(r1.status, 200);
+    await new Promise((r) => setTimeout(r, 40));
+    assert.equal(sentMessages.length, 1);
+    assert.match(sentMessages[0].message.text, /ما فهمتش مليح/);
+
+    // 2nd unclear voice in a row -> stays silent!
+    const r2 = await sendVoiceWebhook("m_unclear_2");
+    assert.equal(r2.status, 200);
+    await new Promise((r) => setTimeout(r, 40));
+    assert.equal(sentMessages.length, 1);
+
+    // Clear voice from same sender -> resets unclear counter and answers!
+    audioScenario = "clear";
+    const r3 = await sendVoiceWebhook("m_clear_1");
+    assert.equal(r3.status, 200);
+    await new Promise((r) => setTimeout(r, 40));
+    assert.equal(sentMessages.length, 2);
+    assert.match(sentMessages[1].message.text, /4500/);
+
+    // Check logs reflect all 3 outcomes cleanly
+    const logsData = await (await fetch(`${ctx.baseUrl}/api/logs`)).json();
+    const actions = logsData.logs.map((l) => l.action);
+    assert.ok(actions.includes("replied_voice_unclear_first"));
+    assert.ok(actions.includes("ignored_voice_unclear_repeat"));
+    assert.ok(actions.includes("replied_price_voice_and_text"));
+  } finally {
+    ctx.cleanup();
+  }
+});
+
+test("POST /api/simulate/voice handles base64/upload voice notes and repeat unclear silence", async () => {
+  let clarityMode = "unclear";
+  const mockFetch = async () => ({
+    ok: true,
+    json: async () => ({
+      candidates: [
+        {
+          content: {
+            parts: [
+              {
+                text: JSON.stringify(
+                  clarityMode === "unclear"
+                    ? {
+                        understood: false,
+                        clarity: "unclear",
+                        transcript: "",
+                        unclearPart: "audio muffled",
+                        gentleClarification: "عذراً، الصوت ما كانش واضح 🙏 ممكن تعاود؟",
+                        confidence: 0.1,
+                      }
+                    : {
+                        understood: true,
+                        clarity: "clear",
+                        transcript: "سعر المنتج كم؟",
+                        confidence: 0.95,
+                      }
+                ),
+              },
+            ],
+          },
+        },
+      ],
+    }),
+  });
+
+  const ctx = setupTestServer({ fetchFn: mockFetch });
+  try {
+    await fetch(`${ctx.baseUrl}/api/config`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        integrations: {
+          aiProvider: "gemini",
+          geminiApiKey: "gem-sim-ear",
+        },
+        messaging: {
+          sendOrder: "text_only",
+        },
+      }),
+    });
+
+    const b64 = Buffer.alloc(256, 0x22).toString("base64");
+
+    // 1st unclear in simulator -> replies gently
+    const res1 = await (
+      await fetch(`${ctx.baseUrl}/api/simulate/voice`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ audioBase64: b64, mimeType: "audio/mp4" }),
+      })
+    ).json();
+    assert.equal(res1.analysis.unclearVoice, true);
+    assert.equal(res1.analysis.firstTime, true);
+    assert.equal(res1.replySteps.length, 1);
+    assert.match(res1.replySteps[0].text, /الصوت ما كانش واضح/);
+
+    // 2nd unclear in simulator -> stays silent
+    const res2 = await (
+      await fetch(`${ctx.baseUrl}/api/simulate/voice`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ audioBase64: b64, mimeType: "audio/mp4" }),
+      })
+    ).json();
+    assert.equal(res2.analysis.unclearVoice, true);
+    assert.equal(res2.analysis.firstTime, false);
+    assert.equal(res2.replySteps.length, 0);
+  } finally {
+    ctx.cleanup();
+  }
+});
+
+
 
 

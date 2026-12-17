@@ -84,7 +84,14 @@
       "sim.quickTest": "Quick tests:",
       "sim.inputPlaceholder": "Type a customer message (Arabic, Darija, French, or English)...",
       "sim.send": "Send",
+      "sim.sendVoiceTest": "🎙️ Voice Note",
       "sim.empty": "Send a test message or click a quick chip above to simulate a customer conversation.",
+      "vl.title": "Incoming Voice Listener (Understand Client Voice Notes)",
+      "vl.desc": "Automatically listen to customer voice messages on Messenger & Instagram. If unclear, AY-MA asks gently once; if still unclear again, it stays silent.",
+      "vl.enabled": "Listen to Voice Notes",
+      "vl.unclearMode": "Clarification Reply Format (1st Unclear Voice)",
+      "vl.smartRuleHint": "2nd consecutive unclear voice stays silent automatically so human support can step in.",
+      "vl.unclearText": "Fallback Gentle Clarification Text",
       "products.pricingTitle": "Currency & Display Settings",
       "products.pricingDesc": "Configure your store currency labels and optional Algerian \"Alf\" price formatting.",
       "products.currencyLabel": "Currency Label (Latin)",
@@ -394,7 +401,14 @@
       "sim.quickTest": "Tests rapides :",
       "sim.inputPlaceholder": "Écrivez un message client (Arabe, Darija, Français ou Anglais)...",
       "sim.send": "Envoyer",
+      "sim.sendVoiceTest": "🎙️ Note Vocale",
       "sim.empty": "Envoyez un message ou cliquez sur un bouton rapide ci-dessus pour simuler une conversation.",
+      "vl.title": "Écoute Vocale Entrante (Comprendre les vocaux clients)",
+      "vl.desc": "Écoute automatiquement les vocaux Messenger & Instagram. Si incompris, demande poliment une fois ; si encore incompris, reste silencieux.",
+      "vl.enabled": "Écouter les notes vocales",
+      "vl.unclearMode": "Format de clarification (1er vocal flou)",
+      "vl.smartRuleHint": "Au 2e vocal incompréhensible de suite, l'assistant reste automatiquement silencieux.",
+      "vl.unclearText": "Message poli de secours si le vocal n'est pas clair",
       "products.pricingTitle": "Devise & Affichage",
       "products.pricingDesc": "Configurez la devise du magasin et l'affichage optionnel en « Alf ».",
       "products.currencyLabel": "Devise (Latin)",
@@ -704,7 +718,14 @@
       "sim.quickTest": "اختبارات سريعة:",
       "sim.inputPlaceholder": "اكتب رسالة عميل (عربية، دارجة، فرنسية أو إنجليزية)...",
       "sim.send": "إرسال",
+      "sim.sendVoiceTest": "🎙️ رسالة صوتية",
       "sim.empty": "أرسل رسالة تجريبية أو اضغط على أحد الأزرار السريعة أعلاه لبدء المحاكاة.",
+      "vl.title": "الاستماع لرسائل الصوت (فهم فوكال العميل)",
+      "vl.desc": "يستمع تلقائياً للرسائل الصوتية على ماسنجر وإنستغرام ويجيب عليها. إذا لم يفهم يطلب بلطف التوضيح مرة واحدة، وإذا لم يفهم مجدداً يصمت تلقائياً.",
+      "vl.enabled": "تفعيل الاستماع للفوكال",
+      "vl.unclearMode": "صيغة طلب التوضيح (المرة الأولى فقط)",
+      "vl.smartRuleHint": "في المرة الثانية المتتالية إذا بقي الصوت غير واضح، يصمت المساعد تلقائياً ليتدخل الدعم.",
+      "vl.unclearText": "نص طلب التوضيح اللطيف الافتراضي",
       "products.pricingTitle": "إعدادات العملة والعرض",
       "products.pricingDesc": "اضبط تسمية العملة وخيار عرض السعر بالألف الجزائري.",
       "products.currencyLabel": "اسم العملة (لاتيني)",
@@ -1333,6 +1354,14 @@
     if ($("intentModeAskWilaya")) $("intentModeAskWilaya").value = im.askWilaya || "text_only";
     if ($("intentModeSmartFaq")) $("intentModeSmartFaq").value = im.smartFaq || "text_only";
     if ($("intentModeGeneral")) $("intentModeGeneral").value = im.generalReply || "text_only";
+    const vl = cfg.messaging?.voiceListener || {};
+    if ($("vlEnabled")) $("vlEnabled").checked = vl.enabled !== false;
+    if ($("vlUnclearResponseMode")) {
+      $("vlUnclearResponseMode").value = vl.unclearResponseMode || "text_only";
+    }
+    if ($("vlUnclearReplyText")) {
+      $("vlUnclearReplyText").value = vl.unclearReplyText || "";
+    }
 
     // Voice Generator
     const vg = cfg.messaging?.voiceGenerator || {};
@@ -2462,6 +2491,60 @@
     }
   }
 
+  async function sendSimulationVoiceFile(file) {
+    if (!file) return;
+    const channel = $("simChannel").value;
+    const senderGender = $("simGender").value;
+    const voiceMode = $("simVoiceMode") ? $("simVoiceMode").value : "default";
+
+    const userMsg = {
+      role: "user",
+      text: `🎙️ [Customer Voice Note: ${file.name}]`,
+    };
+    state.simMessages.push(userMsg);
+    renderSimThread();
+
+    try {
+      const form = new FormData();
+      form.append("audio", file);
+      form.append("channel", channel);
+      form.append("voiceMode", voiceMode);
+      if (senderGender === "male" || senderGender === "female") {
+        form.append("senderGender", senderGender);
+      }
+
+      const headers = {};
+      const secret = getStoredSecret();
+      if (secret) headers["x-admin-secret"] = secret;
+
+      const resp = await fetch("/api/simulate/voice", {
+        method: "POST",
+        headers,
+        body: form,
+      });
+      const res = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        throw new Error(res.error || `HTTP ${resp.status}`);
+      }
+
+      if (res.voiceListener?.transcript) {
+        userMsg.text = `🎙️ [Voice Heard]: "${res.voiceListener.transcript}"`;
+      } else if (res.voiceListener?.understood === false) {
+        userMsg.text = `🎙️ [Unclear Voice Note: ${file.name}]`;
+      }
+
+      state.simMessages.push({
+        role: "bot",
+        analysis: res.analysis,
+        replySteps: res.replySteps || [],
+      });
+      renderSimThread();
+      refreshStatusOnly().catch(() => {});
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  }
+
   async function downloadWithAuth(url, fallbackFilename) {
     try {
       const res = await apiFetch(url);
@@ -2591,6 +2674,17 @@
       input.value = "";
       await sendSimulationMessage(val);
     });
+
+    if ($("simVoiceUploadBtn") && $("simVoiceFileInput")) {
+      $("simVoiceUploadBtn").addEventListener("click", () => $("simVoiceFileInput").click());
+      $("simVoiceFileInput").addEventListener("change", async (e) => {
+        const file = e.target.files?.[0];
+        if (file) {
+          await sendSimulationVoiceFile(file);
+        }
+        e.target.value = "";
+      });
+    }
 
     $("simQuickChips").querySelectorAll(".chip-btn").forEach((btn) => {
       btn.addEventListener("click", () => sendSimulationMessage(btn.dataset.msg));
@@ -2725,6 +2819,11 @@
                 askWilaya: $("intentModeAskWilaya")?.value || "text_only",
                 smartFaq: $("intentModeSmartFaq")?.value || "text_only",
                 generalReply: $("intentModeGeneral")?.value || "text_only",
+              },
+              voiceListener: {
+                enabled: $("vlEnabled") ? $("vlEnabled").checked : true,
+                unclearResponseMode: $("vlUnclearResponseMode")?.value || "text_only",
+                unclearReplyText: $("vlUnclearReplyText")?.value.trim() || "",
               },
               voiceGenerator: {
                 enabled: $("vgEnabled").checked,

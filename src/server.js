@@ -48,7 +48,12 @@ import {
   resolveAvailableTtsProviders,
 } from "./voiceGenerator.js";
 import {
+  inferAudioMimeType,
+  listenAndUnderstandVoice,
+} from "./voiceListener.js";
+import {
   handleSingleCommentEvent,
+  handleUnclearVoiceOutcome,
   processWebhookPayload,
   resolveEffectiveVoiceForProduct,
   resolveIntentOutputPlan,
@@ -148,6 +153,11 @@ export function createApp({
       }
       cb(null, true);
     },
+  });
+
+  const simVoiceUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 15 * 1024 * 1024 },
   });
 
   // Healthcheck
@@ -1251,16 +1261,19 @@ ${
     res.json({ ok: true });
   });
 
-  app.post("/api/simulate", requireAdminIfConfigured, async (req, res) => {
-    const { text = "", channel = "instagram" } = req.body || {};
-    if (!text || typeof text !== "string" || !text.trim()) {
-      return res.status(400).json({ error: "Message text is required" });
-    }
+  async function runSimulatorTextPipeline({
+    text = "",
+    channel = "instagram",
+    senderGender = "",
+    voiceMode: rawVoiceMode = "default",
+    voiceDetectedGender = "",
+    isIncomingVoice = false,
+  }) {
     const { config, envSettings } = getContext();
     const agentName = config.brand.agentName || "AY-MA";
 
     if (config.enabled === false) {
-      return res.json({
+      return {
         channel,
         analysis: {
           isPriceInquiry: false,
@@ -1268,10 +1281,16 @@ ${
           reason: `${agentName} is currently STOPPED — click Start to resume replies`,
         },
         replySteps: [],
-      });
+      };
     }
 
-    activeStore.addConversationTurn(channel, "simulator", "customer", text);
+    activeStore.resetVoiceUnclearCount(channel, "simulator");
+    activeStore.addConversationTurn(
+      channel,
+      "simulator",
+      "customer",
+      isIncomingVoice ? `[Voice]: ${text}` : text
+    );
 
     if (isOrderMessage(text, config)) {
       activeStore.clearAwaitingWilaya(channel, "simulator");
@@ -1283,7 +1302,7 @@ ${
         action: "simulated_ignored_order",
         reason: "Customer sent order/contact details",
       });
-      return res.json({
+      return {
         channel,
         analysis: {
           isPriceInquiry: false,
@@ -1291,7 +1310,7 @@ ${
           reason: `Order/contact details detected — ${agentName} stays silent`,
         },
         replySteps: [],
-      });
+      };
     }
 
     const awaitingWilaya = activeStore.isAwaitingWilaya(channel, "simulator");
@@ -1315,7 +1334,7 @@ ${
       matchProductInText(text, config) ||
       getDefaultProduct(config);
 
-    const voiceMode = String(req.body?.voiceMode || "default").trim();
+    const voiceMode = String(rawVoiceMode || "default").trim();
     let simConfig = config;
     let voiceOverrides = {};
     if (voiceMode === "ai_female" || voiceMode === "ai_male") {
@@ -1455,7 +1474,7 @@ ${
           action: "simulated_custom_rule",
           reason: turn.reason || `Matched rule: ${matchedRule.name}`,
         });
-        return res.json({
+        return {
           channel,
           analysis: {
             isPriceInquiry: false,
@@ -1466,7 +1485,7 @@ ${
             reason: turn.reason || `Matched rule: ${matchedRule.name}`,
           },
           replySteps,
-        });
+        };
       }
     }
 
@@ -1491,7 +1510,7 @@ ${
           action: "simulated_delivery_tariff",
           reason: `Zone: ${wilaya.nameAr} (${wilaya.code})`,
         });
-        return res.json({
+        return {
           channel,
           analysis: {
             isPriceInquiry: false,
@@ -1501,20 +1520,25 @@ ${
             reason: `Matched zone: ${wilaya.nameAr} (${wilaya.code})`,
           },
           replySteps,
-        });
+        };
       }
     }
 
     if (turn.intent === "ask_wilaya") {
+      const explicitGender =
+        senderGender === "male" || senderGender === "female"
+          ? senderGender
+          : voiceDetectedGender === "male" || voiceDetectedGender === "female"
+          ? voiceDetectedGender
+          : null;
       const simGender =
-        req.body?.senderGender === "male" || req.body?.senderGender === "female"
-          ? req.body.senderGender
-          : await detectSenderGender({
-              text,
-              profile: null,
-              envSettings,
-              fetchFn,
-            });
+        explicitGender ||
+        (await detectSenderGender({
+          text,
+          profile: null,
+          envSettings,
+          fetchFn,
+        }));
       const askText = formatAskWilayaPrompt(simGender, config);
       activeStore.setAwaitingWilaya(channel, "simulator");
       const replySteps = await buildSimReplySteps({
@@ -1530,7 +1554,7 @@ ${
         action: "simulated_ask_wilaya",
         reason: `Delivery price asked without zone (gender=${simGender})`,
       });
-      return res.json({
+      return {
         channel,
         analysis: {
           isPriceInquiry: false,
@@ -1540,7 +1564,7 @@ ${
           reason: `Delivery price asked without zone (gender=${simGender})`,
         },
         replySteps,
-      });
+      };
     }
 
     if (turn.intent === "answer_smart" && turn.smartReply) {
@@ -1558,7 +1582,7 @@ ${
         action: "simulated_smart_faq",
         reason: turn.reason || "Smart FAQ / total answer",
       });
-      return res.json({
+      return {
         channel,
         analysis: {
           isPriceInquiry: false,
@@ -1568,7 +1592,7 @@ ${
           reason: turn.reason || "Smart FAQ / total answer",
         },
         replySteps,
-      });
+      };
     }
 
     if (turn.intent === "general_reply" && turn.generalReply) {
@@ -1585,7 +1609,7 @@ ${
         action: "simulated_general_reply",
         reason: turn.reason || "General message reply",
       });
-      return res.json({
+      return {
         channel,
         analysis: {
           isPriceInquiry: false,
@@ -1595,7 +1619,7 @@ ${
           reason: turn.reason || "General message reply",
         },
         replySteps,
-      });
+      };
     }
 
     let replySteps = [];
@@ -1626,7 +1650,7 @@ ${
       action: isPrice ? "simulated_price_reply" : "simulated_ignored",
     });
 
-    res.json({
+    return {
       channel,
       analysis: {
         isPriceInquiry: isPrice,
@@ -1636,8 +1660,130 @@ ${
         reason: turn.reason,
       },
       replySteps,
+    };
+  }
+
+  app.post("/api/simulate", requireAdminIfConfigured, async (req, res) => {
+    const { text = "", channel = "instagram", senderGender = "", voiceMode = "default" } =
+      req.body || {};
+    if (!text || typeof text !== "string" || !text.trim()) {
+      return res.status(400).json({ error: "Message text is required" });
+    }
+    const result = await runSimulatorTextPipeline({
+      text,
+      channel,
+      senderGender,
+      voiceMode,
     });
+    res.json(result);
   });
+
+  app.post(
+    "/api/simulate/voice",
+    requireAdminIfConfigured,
+    simVoiceUpload.single("audio"),
+    async (req, res) => {
+      const channel = String(req.body?.channel || "instagram");
+      const senderGender = String(req.body?.senderGender || "");
+      const voiceMode = String(req.body?.voiceMode || "default");
+      const { config, envSettings } = getContext();
+      const agentName = config.brand.agentName || "AY-MA";
+
+      if (config.enabled === false) {
+        return res.json({
+          channel,
+          analysis: {
+            isPriceInquiry: false,
+            provider: "agent-control",
+            reason: `${agentName} is currently STOPPED — click Start to resume replies`,
+          },
+          replySteps: [],
+        });
+      }
+
+      if (config.messaging?.voiceListener?.enabled === false) {
+        return res.status(400).json({
+          error: "Incoming Voice Listener is disabled in Voice & Messages settings.",
+        });
+      }
+
+      let buffer = req.file?.buffer || null;
+      let mimeType = req.file
+        ? inferAudioMimeType("", req.file.mimetype, req.file.originalname)
+        : String(req.body?.mimeType || "audio/mp4");
+
+      if (!buffer && typeof req.body?.audioBase64 === "string" && req.body.audioBase64.trim()) {
+        buffer = Buffer.from(req.body.audioBase64.trim(), "base64");
+      }
+
+      if (!buffer || buffer.length === 0) {
+        return res.status(400).json({ error: "Audio file is required" });
+      }
+
+      const history = activeStore.getConversationHistory(channel, "simulator");
+      let listenerResult;
+      try {
+        listenerResult = await listenAndUnderstandVoice({
+          buffer,
+          mimeType,
+          channel,
+          history,
+          config,
+          envSettings,
+          fetchFn,
+        });
+      } catch (err) {
+        listenerResult = {
+          understood: false,
+          clarity: "unclear",
+          transcript: "",
+          unclearPart: err.message,
+          provider: "voice-listener:error",
+        };
+      }
+
+      if (!listenerResult.understood) {
+        const outcome = await handleUnclearVoiceOutcome({
+          listenerResult,
+          channel,
+          senderId: "simulator",
+          config,
+          envSettings,
+          staticVoiceSource: resolveVoiceSource(config, envSettings, audioDir),
+          audioDir,
+          store: activeStore,
+          fetchFn,
+          simulateOnly: true,
+        });
+        return res.json({
+          channel,
+          voiceListener: listenerResult,
+          analysis: {
+            isPriceInquiry: false,
+            unclearVoice: true,
+            firstTime: outcome.firstTime,
+            provider: listenerResult.provider,
+            reason: outcome.record.reason,
+          },
+          replySteps: outcome.replySteps,
+        });
+      }
+
+      const result = await runSimulatorTextPipeline({
+        text: listenerResult.transcript,
+        channel,
+        senderGender,
+        voiceMode,
+        voiceDetectedGender: listenerResult.detectedGender,
+        isIncomingVoice: true,
+      });
+
+      return res.json({
+        ...result,
+        voiceListener: listenerResult,
+      });
+    }
+  );
 
   // Serve Admin Dashboard UI without stale browser cache
   app.use(

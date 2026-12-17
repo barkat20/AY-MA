@@ -28,6 +28,7 @@ export class ActivityStore {
     this.botSentMessageIds = new Set();
     this.botSentCommentIds = new Set();
     this.senderQueues = new Map();
+    this.voiceUnclearCounts = new Map();
   }
 
   _loadJsonArray(filePath) {
@@ -137,6 +138,25 @@ export class ActivityStore {
     this.repliedSenders.delete(key);
     this.orderInProgressSenders.delete(key);
     this.humanTakeoverSenders.delete(key);
+    this.voiceUnclearCounts.delete(key);
+  }
+
+  getVoiceUnclearCount(channel, senderId) {
+    if (!channel || !senderId) return 0;
+    return Number(this.voiceUnclearCounts.get(this._senderKey(channel, senderId)) || 0);
+  }
+
+  incrementVoiceUnclearCount(channel, senderId) {
+    if (!channel || !senderId) return 0;
+    const key = this._senderKey(channel, senderId);
+    const next = Number(this.voiceUnclearCounts.get(key) || 0) + 1;
+    this.voiceUnclearCounts.set(key, next);
+    return next;
+  }
+
+  resetVoiceUnclearCount(channel, senderId) {
+    if (!channel || !senderId) return;
+    this.voiceUnclearCounts.delete(this._senderKey(channel, senderId));
   }
 
   setKnownWilaya(channel, senderId, wilaya) {

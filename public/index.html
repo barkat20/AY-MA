@@ -288,6 +288,8 @@
 
             <form id="simForm" class="chat-composer">
               <input id="simInput" type="text" class="input" data-i18n-placeholder="sim.inputPlaceholder" placeholder="Type a customer message (Arabic, Darija, French, or English)..." autocomplete="off" />
+              <input id="simVoiceFileInput" type="file" accept="audio/*,.mp3,.ogg,.m4a,.wav,.mp4,.webm,.opus,.aac" class="hidden" />
+              <button id="simVoiceUploadBtn" type="button" class="btn btn-secondary" title="Upload/test a customer voice note" data-i18n="sim.sendVoiceTest">🎙️ Voice Note</button>
               <button type="submit" class="btn btn-primary" data-i18n="sim.send">Send</button>
             </form>
           </div>
@@ -608,6 +610,35 @@
               </div>
             </div>
             <div id="customRulesList" class="rules-grid"></div>
+          </div>
+
+          <!-- Incoming Voice Listener (Listen & Answer Customer Voice Notes) -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title" data-i18n="vl.title">Incoming Voice Listener (Understand Client Voice Notes)</h3>
+                <p class="card-desc" data-i18n="vl.desc">Automatically listen to customer voice messages on Messenger &amp; Instagram. If unclear, AY-MA asks gently once; if still unclear again, it stays silent.</p>
+              </div>
+              <label class="field switch-field" style="margin:0;padding:8px 12px;">
+                <span class="field-label" data-i18n="vl.enabled">Listen to Voice Notes</span>
+                <input id="vlEnabled" type="checkbox" class="switch" checked />
+              </label>
+            </div>
+            <div class="form-grid cols-2">
+              <label class="field">
+                <span class="field-label" data-i18n="vl.unclearMode">Clarification Reply Format (1st Unclear Voice)</span>
+                <select id="vlUnclearResponseMode" class="input">
+                  <option value="text_only" data-i18n="rules.modeTextOnly">Text Only</option>
+                  <option value="voice_only" data-i18n="rules.modeVoiceOnly">Voice Only</option>
+                  <option value="both" data-i18n="rules.modeBoth">Both (Text + Voice)</option>
+                </select>
+                <span class="field-hint" data-i18n="vl.smartRuleHint">2nd consecutive unclear voice stays silent automatically so human support can step in.</span>
+              </label>
+              <label class="field">
+                <span class="field-label" data-i18n="vl.unclearText">Fallback Gentle Clarification Text</span>
+                <textarea id="vlUnclearReplyText" class="input textarea" rows="2" dir="auto"></textarea>
+              </label>
+            </div>
           </div>
 
           <!-- Comments Automation -->

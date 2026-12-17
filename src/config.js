@@ -121,6 +121,12 @@ export const DEFAULT_CONFIG = {
       generalReply: "text_only",
     },
     customRules: [],
+    voiceListener: {
+      enabled: true,
+      unclearResponseMode: "text_only",
+      unclearReplyText:
+        "عذراً، ما فهمتش مليح هذا الجزء في الرسالة الصوتية 🙏 ممكن تعاود توضّحلي بالكتابة أو بفوكال أوضح شوية؟",
+    },
   },
   delivery: {
     enabled: true,
@@ -548,6 +554,17 @@ export function normalizeConfig(raw = {}, audioDir = AUDIO_DIR) {
     ? raw.messaging.customRules.map((r, i) => sanitizeCustomRule(r, i))
     : [];
 
+  const rawVl =
+    raw.messaging?.voiceListener && typeof raw.messaging.voiceListener === "object"
+      ? raw.messaging.voiceListener
+      : {};
+  messaging.voiceListener = {
+    enabled: rawVl.enabled !== false,
+    unclearResponseMode: validSimpleMode(rawVl.unclearResponseMode, "text_only"),
+    unclearReplyText:
+      String(rawVl.unclearReplyText || "").trim() || base.messaging.voiceListener.unclearReplyText,
+  };
+
   // Auto-discover audio file in audioDir if voiceFile is empty or missing on disk
   const available = listAudioFiles(audioDir);
   if (messaging.voiceFile) {
@@ -662,6 +679,13 @@ export function saveConfig(patch, configPath = CONFIG_PATH, audioDir = AUDIO_DIR
       customRules: Array.isArray(patch.messaging?.customRules)
         ? patch.messaging.customRules
         : current.messaging.customRules,
+      voiceListener: {
+        ...current.messaging.voiceListener,
+        ...(patch.messaging?.voiceListener &&
+        typeof patch.messaging.voiceListener === "object"
+          ? patch.messaging.voiceListener
+          : {}),
+      },
     },
     delivery: {
       ...current.delivery,

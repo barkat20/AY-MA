@@ -29,6 +29,10 @@ import {
   isStoreOrderPromptEcho,
 } from "./orderDetector.js";
 import { generateVoiceAudio } from "./voiceGenerator.js";
+import {
+  buildGentleClarification,
+  listenAndUnderstandVoice,
+} from "./voiceListener.js";
 
 export function verifyMetaSignature(rawBody, signatureHeader, appSecret) {
   if (!appSecret) return true;
@@ -79,14 +83,25 @@ export function extractMessagingEvents(payload) {
       const recipientId = item?.recipient?.id || entry?.id || "";
       const messageId = item?.message?.mid || null;
       const text = typeof item.message.text === "string" ? item.message.text : "";
+      const attachments = Array.isArray(item.message.attachments)
+        ? item.message.attachments
+        : [];
+      const audioAttachment = attachments.find(
+        (att) =>
+          (att?.type === "audio" || att?.type === "voice") &&
+          typeof att?.payload?.url === "string" &&
+          att.payload.url.trim()
+      );
+      const audioUrl = audioAttachment ? audioAttachment.payload.url.trim() : "";
 
-      if (!senderId || !text.trim()) continue;
+      if (!senderId || (!text.trim() && !audioUrl)) continue;
       events.push({
         channel,
         senderId,
         recipientId,
         messageId,
         text,
+        audioUrl,
       });
     }
   }
@@ -357,6 +372,171 @@ export function resolvePriceReplyForProduct(config, product) {
   return interpolateTemplate(rawTemplate, config, product);
 }
 
+export async function handleUnclearVoiceOutcome({
+  listenerResult = {},
+  channel = "instagram",
+  senderId = "simulator",
+  recipientId = "",
+  config = {},
+  envSettings = {},
+  staticVoiceSource = null,
+  audioDir = AUDIO_DIR,
+  store = null,
+  fetchFn = globalThis.fetch,
+  simulateOnly = false,
+  voiceOverrides = {},
+}) {
+  const agentName = config?.brand?.agentName || "AY-MA";
+  const vl = config?.messaging?.voiceListener || {};
+  const mode = vl.unclearResponseMode || "text_only";
+  const sendOrder =
+    config?.messaging?.sendOrder === "voice_then_text" ? "voice_then_text" : "text_then_voice";
+
+  const previousUnclear = store ? store.getVoiceUnclearCount(channel, senderId) : 0;
+  store?.incrementVoiceUnclearCount(channel, senderId);
+
+  if (previousUnclear >= 1) {
+    store?.addConversationTurn(channel, senderId, "customer", "[Voice message - unclear again]");
+    const record = {
+      channel,
+      senderId,
+      incomingText: "[voice_note]",
+      provider: listenerResult?.provider || "voice-listener",
+      unclearPart: listenerResult?.unclearPart || null,
+      action: simulateOnly ? "simulated_voice_unclear_repeat" : "ignored_voice_unclear_repeat",
+      reason: "Could not understand customer voice message again — staying silent",
+      results: [],
+    };
+    store?.addLog(record);
+    return {
+      firstTime: false,
+      clarifyText: null,
+      replySteps: [],
+      actions: [],
+      record,
+    };
+  }
+
+  const clarifyText = buildGentleClarification({ listenerResult, config });
+  const sendText = mode !== "voice_only";
+  const sendVoice = mode !== "text_only";
+
+  let effectiveVoice = null;
+  if (sendVoice) {
+    effectiveVoice = await resolveVoiceForReply({
+      intent: "general_reply",
+      textToSpeak: clarifyText,
+      customScript: clarifyText,
+      config,
+      envSettings,
+      staticVoiceSource,
+      matchedProduct: getDefaultProduct(config),
+      audioDir,
+      fetchFn,
+      voiceOverrides,
+    });
+  }
+
+  const actions = [];
+  const replySteps = [];
+
+  if (simulateOnly) {
+    const voiceStep = sendVoice
+      ? {
+          type: "audio",
+          ready: Boolean(effectiveVoice?.ready),
+          generated: Boolean(effectiveVoice?.generated),
+          ttsProvider: effectiveVoice?.provider || null,
+          voiceId: effectiveVoice?.voiceId || null,
+          generatedScript: effectiveVoice?.script || null,
+          error: effectiveVoice?.error || null,
+          filename: effectiveVoice?.filename || null,
+          previewUrl:
+            effectiveVoice?.previewUrl ||
+            (effectiveVoice?.filename
+              ? `/media/${encodeURIComponent(effectiveVoice.filename)}`
+              : effectiveVoice?.url || null),
+        }
+      : null;
+    const textStep = sendText ? { type: "text", text: clarifyText } : null;
+    if (sendText && sendVoice) {
+      if (sendOrder === "voice_then_text") {
+        if (voiceStep) replySteps.push(voiceStep);
+        if (textStep) replySteps.push(textStep);
+      } else {
+        if (textStep) replySteps.push(textStep);
+        if (voiceStep) replySteps.push(voiceStep);
+      }
+    } else if (sendVoice && voiceStep) {
+      replySteps.push(voiceStep);
+    } else if (textStep) {
+      replySteps.push(textStep);
+    }
+  } else {
+    const doText = async () =>
+      sendTextMessage({
+        channel,
+        recipientId: senderId,
+        accountId: recipientId,
+        text: clarifyText,
+        envSettings,
+        fetchFn,
+      });
+    const doVoice = async () =>
+      sendAudioMessage({
+        channel,
+        recipientId: senderId,
+        accountId: recipientId,
+        voiceSource: effectiveVoice,
+        envSettings,
+        fetchFn,
+      });
+
+    if (sendText && sendVoice) {
+      if (sendOrder === "voice_then_text") {
+        actions.push(await doVoice());
+        actions.push(await doText());
+      } else {
+        actions.push(await doText());
+        actions.push(await doVoice());
+      }
+    } else if (sendVoice) {
+      actions.push(await doVoice());
+    } else if (sendText) {
+      actions.push(await doText());
+    }
+
+    for (const r of actions) {
+      if (r?.data?.message_id) store?.markBotSentMessageId(r.data.message_id);
+    }
+  }
+
+  store?.addConversationTurn(channel, senderId, "customer", "[Voice message - unclear]");
+  store?.addConversationTurn(channel, senderId, agentName, clarifyText);
+
+  const record = {
+    channel,
+    senderId,
+    incomingText: "[voice_note]",
+    provider: listenerResult?.provider || "voice-listener",
+    unclearPart: listenerResult?.unclearPart || null,
+    action: simulateOnly ? "simulated_voice_unclear_first" : "replied_voice_unclear_first",
+    reason: listenerResult?.unclearPart
+      ? `Unclear voice (${listenerResult.unclearPart}) — asked gently once`
+      : "Unclear voice — asked gently once",
+    results: actions,
+  };
+  store?.addLog(record);
+
+  return {
+    firstTime: true,
+    clarifyText,
+    replySteps,
+    actions,
+    record,
+  };
+}
+
 export async function handleSingleEvent({
   event,
   config,
@@ -409,7 +589,101 @@ export async function handleSingleEvent({
       ? !store.hasSeenSender(event.channel, event.senderId)
       : false;
     store?.markSenderSeen(event.channel, event.senderId);
-    store?.addConversationTurn(event.channel, event.senderId, "customer", event.text);
+
+    if (event.audioUrl) {
+      if (messagingCfg.voiceListener?.enabled === false) {
+        const skipped = {
+          channel: event.channel,
+          senderId: event.senderId,
+          incomingText: event.text || "[voice_note]",
+          action: "ignored_voice_listener_disabled",
+          reason: "Incoming voice listener is disabled",
+          results: [],
+        };
+        store?.addLog(skipped);
+        return skipped;
+      }
+
+      const takeoverMinutesPre = Number(messagingCfg.humanTakeoverMinutes ?? 30);
+      const takeoverMsPre =
+        Number.isFinite(takeoverMinutesPre) && takeoverMinutesPre > 0
+          ? takeoverMinutesPre * 60 * 1000
+          : 0;
+      if (
+        takeoverMsPre > 0 &&
+        store?.isHumanTakeoverActive(event.channel, event.senderId, takeoverMsPre)
+      ) {
+        const skipped = {
+          channel: event.channel,
+          senderId: event.senderId,
+          incomingText: event.text || "[voice_note]",
+          action: "ignored_human_takeover",
+          reason: `Human store owner replied within ${takeoverMinutesPre} min`,
+          results: [],
+        };
+        store?.addLog(skipped);
+        return skipped;
+      }
+
+      const preHistory = store ? store.getConversationHistory(event.channel, event.senderId) : [];
+      let listenerResult;
+      try {
+        listenerResult = await listenAndUnderstandVoice({
+          audioUrl: event.audioUrl,
+          channel: event.channel,
+          history: preHistory,
+          config,
+          envSettings,
+          fetchFn,
+        });
+      } catch (err) {
+        listenerResult = {
+          understood: false,
+          clarity: "unclear",
+          transcript: "",
+          unclearPart: err.message,
+          provider: "voice-listener:error",
+        };
+      }
+
+      if (!listenerResult.understood) {
+        const outcome = await handleUnclearVoiceOutcome({
+          listenerResult,
+          channel: event.channel,
+          senderId: event.senderId,
+          recipientId: event.recipientId,
+          config,
+          envSettings,
+          staticVoiceSource: voiceSource,
+          audioDir,
+          store,
+          fetchFn,
+          simulateOnly: false,
+        });
+        return outcome.record;
+      }
+
+      store?.resetVoiceUnclearCount(event.channel, event.senderId);
+      const combinedText = event.text?.trim()
+        ? `${listenerResult.transcript}\n${event.text.trim()}`
+        : listenerResult.transcript;
+      event = {
+        ...event,
+        text: combinedText,
+        voiceTranscript: listenerResult.transcript,
+        voiceDetectedGender: listenerResult.detectedGender,
+        isIncomingVoice: true,
+      };
+    } else {
+      store?.resetVoiceUnclearCount(event.channel, event.senderId);
+    }
+
+    store?.addConversationTurn(
+      event.channel,
+      event.senderId,
+      "customer",
+      event.isIncomingVoice ? `[Voice]: ${event.text}` : event.text
+    );
 
     if (isOrderMessage(event.text, config)) {
       store?.clearAwaitingWilaya(event.channel, event.senderId);
@@ -674,18 +948,24 @@ export async function handleSingleEvent({
     }
 
     if (turn.intent === "ask_wilaya") {
-      const profile = await fetchSenderProfile({
-        channel: event.channel,
-        senderId: event.senderId,
-        envSettings,
-        fetchFn,
-      });
-      const gender = await detectSenderGender({
-        text: event.text,
-        profile,
-        envSettings,
-        fetchFn,
-      });
+      let gender =
+        event.voiceDetectedGender === "male" || event.voiceDetectedGender === "female"
+          ? event.voiceDetectedGender
+          : null;
+      if (!gender) {
+        const profile = await fetchSenderProfile({
+          channel: event.channel,
+          senderId: event.senderId,
+          envSettings,
+          fetchFn,
+        });
+        gender = await detectSenderGender({
+          text: event.text,
+          profile,
+          envSettings,
+          fetchFn,
+        });
+      }
       const askText = formatAskWilayaPrompt(gender, config);
       store?.setAwaitingWilaya(event.channel, event.senderId);
       const actions = await dispatchPlanActions({
