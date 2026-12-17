@@ -1910,6 +1910,9 @@
       });
       const ms = res.latencyMs ? ` (${res.latencyMs}ms)` : "";
       if (res.ok) {
+        if (target === "gemini" && res.model) {
+          $("integGeminiModel").value = res.model;
+        }
         const detail = res.pageName || res.username || res.message || "Connected";
         resultEl.className = "test-result is-ok";
         resultEl.textContent = `✓ ${detail}${ms}`;

@@ -606,8 +606,11 @@ async function synthesizeWithGemini({
       lastErr = new Error(`Gemini TTS HTTP ${res.status}: ${errText}`);
       if (
         res.status === 404 ||
-        (res.status === 400 &&
-          /(no longer available|not found|not supported|deprecated)/i.test(errText))
+        res.status === 410 ||
+        ((res.status === 400 || res.status === 403) &&
+          /(no longer available|not found|not supported|deprecated|retired|shut down)/i.test(
+            errText
+          ))
       ) {
         continue;
       }

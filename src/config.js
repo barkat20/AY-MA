@@ -327,12 +327,12 @@ export function normalizeConfig(raw = {}, audioDir = AUDIO_DIR) {
   integrations.geminiApiKey = String(integrations.geminiApiKey || "").trim();
   const rawGemModel = String(integrations.geminiModel || "").trim();
   integrations.geminiModel =
-    !rawGemModel || rawGemModel === "gemini-2.5-flash"
+    !rawGemModel || /^gemini-(1\.|2\.)/i.test(rawGemModel)
       ? "gemini-3.5-flash-lite"
       : rawGemModel;
   const rawGemTts = String(integrations.geminiTtsModel || "").trim();
   integrations.geminiTtsModel =
-    !rawGemTts || rawGemTts === "gemini-2.5-flash-preview-tts"
+    !rawGemTts || /^gemini-(1\.|2\.)/i.test(rawGemTts)
       ? "gemini-3.8-flash-tts"
       : rawGemTts;
   integrations.openaiApiKey = String(integrations.openaiApiKey || "").trim();

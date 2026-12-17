@@ -271,3 +271,36 @@ test("Products CRUD, Tariffs bulk/custom zones, Orders status & CSV export, and 
     ctx.cleanup();
   }
 });
+
+test("POST /api/integrations/test auto-upgrades legacy gemini-2.5-flash to gemini-3.5-flash-lite", async () => {
+  const seenUrls = [];
+  const mockFetch = async (url) => {
+    seenUrls.push(url);
+    return {
+      ok: true,
+      json: async () => ({
+        candidates: [{ content: { parts: [{ text: '{"ok":true}' }] } }],
+      }),
+    };
+  };
+  const ctx = setupTestServer({ fetchFn: mockFetch });
+  try {
+    const res = await fetch(`${ctx.baseUrl}/api/integrations/test`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        target: "gemini",
+        integrations: {
+          geminiApiKey: "test-key-123",
+          geminiModel: "gemini-2.5-flash",
+        },
+      }),
+    });
+    const data = await res.json();
+    assert.equal(data.ok, true);
+    assert.equal(data.model, "gemini-3.5-flash-lite");
+    assert.match(seenUrls[0], /gemini-3\.5-flash-lite:generateContent/);
+  } finally {
+    ctx.cleanup();
+  }
+});

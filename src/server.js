@@ -467,8 +467,13 @@ ${
       if (!envSettings.geminiApiKey) {
         return res.json({ ok: false, target: "gemini", error: "Gemini API key is empty" });
       }
+      const configuredModel = String(envSettings.geminiModel || "").trim();
+      const preferredModel =
+        !configuredModel || /^gemini-(1\.|2\.)/i.test(configuredModel)
+          ? "gemini-3.5-flash-lite"
+          : configuredModel;
       const candidates = [
-        envSettings.geminiModel || "gemini-3.5-flash-lite",
+        preferredModel,
         "gemini-3.5-flash-lite",
         "gemini-3.8-flash",
         "gemini-4-hydrogen",
@@ -503,8 +508,11 @@ ${
           lastErrMsg = data?.error?.message || `HTTP ${response.status}`;
           const retryable =
             response.status === 404 ||
-            (response.status === 400 &&
-              /(no longer available|not found|not supported|deprecated)/i.test(lastErrMsg));
+            response.status === 410 ||
+            ((response.status === 400 || response.status === 403) &&
+              /(no longer available|not found|not supported|deprecated|retired|shut down)/i.test(
+                lastErrMsg
+              ));
           if (!retryable) break;
         }
         return res.json({
@@ -1402,8 +1410,16 @@ ${
     });
   });
 
-  // Serve Admin Dashboard UI
-  app.use(express.static(path.join(ROOT_DIR, "public")));
+  // Serve Admin Dashboard UI without stale browser cache
+  app.use(
+    express.static(path.join(ROOT_DIR, "public"), {
+      etag: false,
+      maxAge: 0,
+      setHeaders: (res) => {
+        res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+      },
+    })
+  );
 
   return { app, store: activeStore, scanRecentComments };
 }
