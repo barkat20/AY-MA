@@ -1,0 +1,1028 @@
+import crypto from "node:crypto";
+import {
+  AUDIO_DIR,
+  getDefaultProduct,
+  interpolateTemplate,
+  resolveVoiceSource,
+} from "./config.js";
+import { analyzeConversationTurn, matchProductInText } from "./detector.js";
+import {
+  findWilayaInText,
+  formatWilayaReply,
+  getWilayaByCode,
+  isExplicitProductPriceQuestion,
+} from "./deliveryTariffs.js";
+import {
+  detectSenderGender,
+  formatAskWilayaPrompt,
+} from "./genderDetector.js";
+import {
+  fetchCommentDetails,
+  fetchSenderProfile,
+  replyToComment,
+  sendAudioMessage,
+  sendTextMessage,
+} from "./metaClient.js";
+import {
+  extractOrderDetails,
+  isOrderMessage,
+  isStoreOrderPromptEcho,
+} from "./orderDetector.js";
+
+export function verifyMetaSignature(rawBody, signatureHeader, appSecret) {
+  if (!appSecret) return true;
+  if (!rawBody || !signatureHeader || typeof signatureHeader !== "string") {
+    return false;
+  }
+  const expectedPrefix = "sha256=";
+  if (!signatureHeader.startsWith(expectedPrefix)) {
+    return false;
+  }
+  const providedHex = signatureHeader.slice(expectedPrefix.length);
+  const expectedHex = crypto
+    .createHmac("sha256", appSecret)
+    .update(rawBody)
+    .digest("hex");
+
+  const providedBuf = Buffer.from(providedHex, "utf8");
+  const expectedBuf = Buffer.from(expectedHex, "utf8");
+  if (providedBuf.length !== expectedBuf.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(providedBuf, expectedBuf);
+}
+
+export function extractMessagingEvents(payload) {
+  if (!payload || typeof payload !== "object") return [];
+  let channel = null;
+  if (payload.object === "page") channel = "facebook";
+  else if (payload.object === "instagram") channel = "instagram";
+  else return [];
+
+  const events = [];
+  const entries = Array.isArray(payload.entry) ? payload.entry : [];
+  for (const entry of entries) {
+    const messaging = Array.isArray(entry.messaging) ? entry.messaging : [];
+    const changes = Array.isArray(entry.changes) ? entry.changes : [];
+    const items = [...messaging];
+
+    for (const change of changes) {
+      if (change?.field === "messages" && change?.value) {
+        items.push(change.value);
+      }
+    }
+
+    for (const item of items) {
+      if (!item?.message || item.message.is_echo) continue;
+      const senderId = item?.sender?.id;
+      const recipientId = item?.recipient?.id || entry?.id || "";
+      const messageId = item?.message?.mid || null;
+      const text = typeof item.message.text === "string" ? item.message.text : "";
+
+      if (!senderId || !text.trim()) continue;
+      events.push({
+        channel,
+        senderId,
+        recipientId,
+        messageId,
+        text,
+      });
+    }
+  }
+  return events;
+}
+
+export function extractEchoMessages(payload) {
+  if (!payload || typeof payload !== "object") return [];
+  let channel = null;
+  if (payload.object === "page") channel = "facebook";
+  else if (payload.object === "instagram") channel = "instagram";
+  else return [];
+
+  const echoes = [];
+  const entries = Array.isArray(payload.entry) ? payload.entry : [];
+  for (const entry of entries) {
+    const messaging = Array.isArray(entry.messaging) ? entry.messaging : [];
+    const changes = Array.isArray(entry.changes) ? entry.changes : [];
+    const items = [...messaging];
+    for (const change of changes) {
+      if (change?.field === "messages" && change?.value) {
+        items.push(change.value);
+      }
+    }
+    for (const item of items) {
+      if (!item?.message?.is_echo) continue;
+      const customerId = item?.recipient?.id;
+      const messageId = item?.message?.mid || null;
+      const text = typeof item.message.text === "string" ? item.message.text : "";
+      if (customerId && text) {
+        echoes.push({ channel, customerId, messageId, text });
+      }
+    }
+  }
+  return echoes;
+}
+
+export function resolvePriceReplyForProduct(config, product) {
+  const rawTemplate =
+    (product?.priceReplyText && product.priceReplyText.trim()) ||
+    config?.messaging?.priceReplyText ||
+    "";
+  return interpolateTemplate(rawTemplate, config, product);
+}
+
+export async function handleSingleEvent({
+  event,
+  config,
+  envSettings,
+  voiceSource,
+  audioDir = AUDIO_DIR,
+  store,
+  fetchFn = globalThis.fetch,
+}) {
+  const agentName = config?.brand?.agentName || "AY-MA";
+  const messagingCfg = config?.messaging || {};
+
+  const run = async () => {
+    if (config.enabled === false) {
+      const skipped = {
+        channel: event.channel,
+        senderId: event.senderId,
+        incomingText: event.text,
+        action: "ignored_agent_stopped",
+        reason: `${agentName} is stopped/paused in the dashboard`,
+      };
+      store?.addLog(skipped);
+      return skipped;
+    }
+
+    if (!config.channels?.[event.channel]) {
+      const skipped = {
+        channel: event.channel,
+        senderId: event.senderId,
+        incomingText: event.text,
+        action: "ignored_channel_disabled",
+      };
+      store?.addLog(skipped);
+      return skipped;
+    }
+
+    if (event.messageId && store?.hasSeenMessage(event.messageId)) {
+      return {
+        channel: event.channel,
+        senderId: event.senderId,
+        incomingText: event.text,
+        action: "ignored_duplicate",
+      };
+    }
+    if (event.messageId) {
+      store?.markMessageSeen(event.messageId);
+    }
+
+    const isFirstMessage = store
+      ? !store.hasSeenSender(event.channel, event.senderId)
+      : false;
+    store?.markSenderSeen(event.channel, event.senderId);
+    store?.addConversationTurn(event.channel, event.senderId, "customer", event.text);
+
+    if (isOrderMessage(event.text, config)) {
+      store?.clearAwaitingWilaya(event.channel, event.senderId);
+      store?.markOrderInProgress(event.channel, event.senderId);
+      const extractedOrder = extractOrderDetails(event.text, config);
+      store?.addOrder({
+        channel: event.channel,
+        senderId: event.senderId,
+        rawText: event.text,
+        ...extractedOrder,
+      });
+      const skipped = {
+        channel: event.channel,
+        senderId: event.senderId,
+        incomingText: event.text,
+        action: "ignored_order_message",
+        reason: "Customer sent order/contact details",
+        extractedOrder,
+        results: [],
+      };
+      store?.addLog(skipped);
+      return skipped;
+    }
+
+    if (
+      store?.isOrderInProgress(event.channel, event.senderId) &&
+      !isExplicitProductPriceQuestion(event.text, config)
+    ) {
+      const skipped = {
+        channel: event.channel,
+        senderId: event.senderId,
+        incomingText: event.text,
+        action: "ignored_order_in_progress",
+        reason: "Order confirmation in progress for this client",
+        results: [],
+      };
+      store?.addLog(skipped);
+      return skipped;
+    }
+
+    const takeoverMinutes = Number(messagingCfg.humanTakeoverMinutes ?? 30);
+    const takeoverMs =
+      Number.isFinite(takeoverMinutes) && takeoverMinutes > 0
+        ? takeoverMinutes * 60 * 1000
+        : 0;
+    if (
+      takeoverMs > 0 &&
+      store?.isHumanTakeoverActive(event.channel, event.senderId, takeoverMs)
+    ) {
+      const skipped = {
+        channel: event.channel,
+        senderId: event.senderId,
+        incomingText: event.text,
+        action: "ignored_human_takeover",
+        reason: `Human store owner replied within ${takeoverMinutes} min`,
+        results: [],
+      };
+      store?.addLog(skipped);
+      return skipped;
+    }
+
+    const awaitingWilaya = store
+      ? store.isAwaitingWilaya(event.channel, event.senderId)
+      : false;
+    if (awaitingWilaya && /^\s*0?(50|54|56)\s*$/.test(event.text.trim())) {
+      const directMatch = findWilayaInText(event.text, { allowBareCode: true, config });
+      if (!directMatch) {
+        store.clearAwaitingWilaya(event.channel, event.senderId);
+        const unavailableText =
+          config?.delivery?.unavailableMessage ||
+          "عذراً، التوصيل لهذه الولاية غير متوفر حالياً في جدول التوصيل.";
+        const res = await sendTextMessage({
+          channel: event.channel,
+          recipientId: event.senderId,
+          accountId: event.recipientId,
+          text: unavailableText,
+          envSettings,
+          fetchFn,
+        });
+        if (res.data?.message_id) store.markBotSentMessageId(res.data.message_id);
+        const record = {
+          channel: event.channel,
+          senderId: event.senderId,
+          incomingText: event.text,
+          action: "replied_delivery_unavailable",
+          reason: "Zone code not in delivery tariff table",
+          results: [res],
+        };
+        store.addLog(record);
+        return record;
+      }
+    }
+
+    const cooldownMinutes = Number(messagingCfg.replyCooldownMinutes ?? 1440);
+    const cooldownMs =
+      Number.isFinite(cooldownMinutes) && cooldownMinutes > 0
+        ? cooldownMinutes * 60 * 1000
+        : 0;
+    const alreadySentVoice =
+      cooldownMs > 0 && store
+        ? store.hasRepliedToSender(event.channel, event.senderId, cooldownMs)
+        : false;
+    const knownWilaya = store
+      ? store.getKnownWilaya(event.channel, event.senderId)
+      : null;
+    const history = store
+      ? store.getConversationHistory(event.channel, event.senderId)
+      : [];
+
+    const turn = await analyzeConversationTurn({
+      text: event.text,
+      history,
+      isFirstMessage,
+      alreadySentVoice,
+      awaitingWilaya,
+      knownWilaya,
+      config,
+      envSettings,
+      fetchFn,
+    });
+
+    const matchedProduct =
+      (config?.products || []).find((p) => p.id === turn.matchedProductId) ||
+      matchProductInText(event.text, config) ||
+      getDefaultProduct(config);
+
+    if (turn.intent === "send_delivery_tariff") {
+      const wilaya =
+        getWilayaByCode(turn.wilayaCode, config) ||
+        findWilayaInText(event.text, { allowBareCode: awaitingWilaya, config });
+      if (wilaya) {
+        store?.clearAwaitingWilaya(event.channel, event.senderId);
+        store?.setKnownWilaya(event.channel, event.senderId, wilaya);
+        const replyText = formatWilayaReply(wilaya, config);
+        const res = await sendTextMessage({
+          channel: event.channel,
+          recipientId: event.senderId,
+          accountId: event.recipientId,
+          text: replyText,
+          envSettings,
+          fetchFn,
+        });
+        if (res.data?.message_id) store?.markBotSentMessageId(res.data.message_id);
+        store?.addConversationTurn(event.channel, event.senderId, agentName, replyText);
+        const record = {
+          channel: event.channel,
+          senderId: event.senderId,
+          incomingText: event.text,
+          provider: turn.provider,
+          action: "replied_delivery_tariff",
+          reason: `Zone: ${wilaya.nameAr} (${wilaya.code})`,
+          results: [res],
+        };
+        store?.addLog(record);
+        return record;
+      }
+    }
+
+    if (turn.intent === "ask_wilaya") {
+      const profile = await fetchSenderProfile({
+        channel: event.channel,
+        senderId: event.senderId,
+        envSettings,
+        fetchFn,
+      });
+      const gender = await detectSenderGender({
+        text: event.text,
+        profile,
+        envSettings,
+        fetchFn,
+      });
+      const askText = formatAskWilayaPrompt(gender, config);
+      store?.setAwaitingWilaya(event.channel, event.senderId);
+      const res = await sendTextMessage({
+        channel: event.channel,
+        recipientId: event.senderId,
+        accountId: event.recipientId,
+        text: askText,
+        envSettings,
+        fetchFn,
+      });
+      if (res.data?.message_id) store?.markBotSentMessageId(res.data.message_id);
+      store?.addConversationTurn(event.channel, event.senderId, agentName, askText);
+      const record = {
+        channel: event.channel,
+        senderId: event.senderId,
+        incomingText: event.text,
+        provider: turn.provider,
+        action: "asked_delivery_wilaya",
+        reason: `Delivery price asked without zone (gender=${gender})`,
+        results: [res],
+      };
+      store?.addLog(record);
+      return record;
+    }
+
+    if (turn.intent === "answer_smart" && turn.smartReply) {
+      store?.clearAwaitingWilaya(event.channel, event.senderId);
+      const res = await sendTextMessage({
+        channel: event.channel,
+        recipientId: event.senderId,
+        accountId: event.recipientId,
+        text: turn.smartReply,
+        envSettings,
+        fetchFn,
+      });
+      if (res.data?.message_id) store?.markBotSentMessageId(res.data.message_id);
+      store?.addConversationTurn(event.channel, event.senderId, agentName, turn.smartReply);
+      const record = {
+        channel: event.channel,
+        senderId: event.senderId,
+        incomingText: event.text,
+        provider: turn.provider,
+        action: "answered_smart_faq",
+        reason: turn.reason || "Smart FAQ / total answer",
+        results: [res],
+      };
+      store?.addLog(record);
+      return record;
+    }
+
+    if (turn.intent === "general_reply" && turn.generalReply) {
+      const res = await sendTextMessage({
+        channel: event.channel,
+        recipientId: event.senderId,
+        accountId: event.recipientId,
+        text: turn.generalReply,
+        envSettings,
+        fetchFn,
+      });
+      if (res.data?.message_id) store?.markBotSentMessageId(res.data.message_id);
+      store?.addConversationTurn(event.channel, event.senderId, agentName, turn.generalReply);
+      const record = {
+        channel: event.channel,
+        senderId: event.senderId,
+        incomingText: event.text,
+        provider: turn.provider,
+        action: "replied_general_message",
+        reason: turn.reason || "General message reply",
+        results: [res],
+      };
+      store?.addLog(record);
+      return record;
+    }
+
+    if (turn.intent === "send_voice_and_price") {
+      if (alreadySentVoice) {
+        const skipped = {
+          channel: event.channel,
+          senderId: event.senderId,
+          incomingText: event.text,
+          action: "ignored_sender_cooldown",
+          reason: `Already replied to this client within ${cooldownMinutes} min`,
+        };
+        store?.addLog(skipped);
+        return skipped;
+      }
+
+      const effectiveVoice =
+        matchedProduct?.voiceFile || matchedProduct?.voiceUrl
+          ? resolveVoiceSource(config, envSettings, audioDir, matchedProduct)
+          : voiceSource;
+      const replyText = resolvePriceReplyForProduct(config, matchedProduct);
+
+      const actions = [];
+      const sendVoice = async () =>
+        sendAudioMessage({
+          channel: event.channel,
+          recipientId: event.senderId,
+          accountId: event.recipientId,
+          voiceSource: effectiveVoice,
+          envSettings,
+          fetchFn,
+        });
+
+      const sendWritten = async () => {
+        if (!replyText.trim()) {
+          return {
+            ok: false,
+            channel: event.channel,
+            type: "text",
+            error: "priceReplyText is empty",
+          };
+        }
+        return sendTextMessage({
+          channel: event.channel,
+          recipientId: event.senderId,
+          accountId: event.recipientId,
+          text: replyText,
+          envSettings,
+          fetchFn,
+        });
+      };
+
+      const sendOrder = messagingCfg.sendOrder || "text_then_voice";
+      if (sendOrder === "voice_only") {
+        actions.push(await sendVoice());
+      } else if (sendOrder === "text_only") {
+        actions.push(await sendWritten());
+      } else if (sendOrder === "voice_then_text") {
+        actions.push(await sendVoice());
+        actions.push(await sendWritten());
+      } else {
+        actions.push(await sendWritten());
+        actions.push(await sendVoice());
+      }
+
+      for (const res of actions) {
+        if (res.data?.message_id) store?.markBotSentMessageId(res.data.message_id);
+      }
+      if (actions.some((a) => a.ok)) {
+        store?.markSenderReplied(event.channel, event.senderId);
+        store?.addConversationTurn(
+          event.channel,
+          event.senderId,
+          agentName,
+          `[Sent price reply (${matchedProduct?.name || "default"}): ${replyText}]`
+        );
+      }
+
+      const record = {
+        channel: event.channel,
+        senderId: event.senderId,
+        incomingText: event.text,
+        isPriceInquiry: true,
+        product: matchedProduct?.name || null,
+        provider: turn.provider,
+        reason: turn.reason,
+        action: "replied_price_voice_and_text",
+        results: actions,
+      };
+      store?.addLog(record);
+      return record;
+    }
+
+    store?.clearAwaitingWilaya(event.channel, event.senderId);
+    const ignored = {
+      channel: event.channel,
+      senderId: event.senderId,
+      incomingText: event.text,
+      isPriceInquiry: false,
+      provider: turn.provider,
+      reason: turn.reason,
+      action: alreadySentVoice
+        ? "ignored_sender_cooldown"
+        : "ignored_not_price_inquiry",
+      results: [],
+    };
+    store?.addLog(ignored);
+    return ignored;
+  };
+
+  return store
+    ? store.enqueueSenderTask(event.channel, event.senderId, run)
+    : run();
+}
+
+export function extractCommentEvents(payload) {
+  if (!payload || typeof payload !== "object") return [];
+  const entries = Array.isArray(payload.entry) ? payload.entry : [];
+  const events = [];
+
+  if (payload.object === "page") {
+    for (const entry of entries) {
+      const pageId = entry?.id ? String(entry.id) : "";
+      const changes = Array.isArray(entry.changes) ? entry.changes : [];
+      for (const change of changes) {
+        if (change?.field !== "feed" && change?.field !== "group_feed") continue;
+        const val = change.value;
+        if (!val || val.item !== "comment") continue;
+        if (val.verb && val.verb !== "add") continue;
+
+        const commentId = val.comment_id || val.id;
+        const commenterId = val.from?.id || val.sender_id || "";
+        const commenterName = val.from?.name || val.sender_name || "";
+        const text =
+          typeof val.message === "string"
+            ? val.message
+            : typeof val.text === "string"
+            ? val.text
+            : "";
+
+        if (!commentId) continue;
+        if (commenterId && pageId && String(commenterId) === pageId) continue;
+
+        events.push({
+          channel: "facebook",
+          commentId: String(commentId),
+          postId: val.post_id ? String(val.post_id) : "",
+          parentId: val.parent_id ? String(val.parent_id) : "",
+          senderId: commenterId ? String(commenterId) : "",
+          senderName: commenterName,
+          recipientId: pageId,
+          text,
+        });
+      }
+    }
+  } else if (payload.object === "instagram") {
+    for (const entry of entries) {
+      const accountId = entry?.id ? String(entry.id) : "";
+      const changes = Array.isArray(entry.changes) ? entry.changes : [];
+      for (const change of changes) {
+        if (change?.field !== "comments" && change?.field !== "live_comments") continue;
+        const val = change.value;
+        if (!val) continue;
+
+        const commentId = val.id || val.comment_id;
+        const commenterId = val.from?.id || "";
+        const commenterName = val.from?.username || val.from?.name || "";
+        const text =
+          typeof val.text === "string"
+            ? val.text
+            : typeof val.message === "string"
+            ? val.message
+            : "";
+
+        if (!commentId) continue;
+        if (commenterId && accountId && String(commenterId) === accountId) continue;
+
+        events.push({
+          channel: "instagram",
+          commentId: String(commentId),
+          postId: val.media?.id ? String(val.media.id) : "",
+          parentId: val.parent_id ? String(val.parent_id) : "",
+          senderId: commenterId ? String(commenterId) : "",
+          senderName: commenterName,
+          recipientId: accountId,
+          text,
+        });
+      }
+    }
+  }
+
+  return events;
+}
+
+export async function handleSingleCommentEvent({
+  event,
+  config,
+  envSettings,
+  voiceSource,
+  audioDir = AUDIO_DIR,
+  store,
+  fetchFn = globalThis.fetch,
+}) {
+  const agentName = config?.brand?.agentName || "AY-MA";
+  const messagingCfg = config?.messaging || {};
+  const queueKey = event.senderId || `comment:${event.commentId}`;
+
+  const run = async () => {
+    if (config.enabled === false) {
+      const skipped = {
+        channel: event.channel,
+        commentId: event.commentId,
+        senderId: event.senderId,
+        incomingText: event.text,
+        action: "ignored_agent_stopped",
+        reason: `${agentName} is stopped/paused in the dashboard`,
+      };
+      store?.addLog(skipped);
+      return skipped;
+    }
+
+    if (!config.channels?.[event.channel]) {
+      const skipped = {
+        channel: event.channel,
+        commentId: event.commentId,
+        senderId: event.senderId,
+        incomingText: event.text,
+        action: "ignored_channel_disabled",
+      };
+      store?.addLog(skipped);
+      return skipped;
+    }
+
+    if (messagingCfg.replyToComments === false) {
+      const skipped = {
+        channel: event.channel,
+        commentId: event.commentId,
+        senderId: event.senderId,
+        incomingText: event.text,
+        action: "ignored_comments_disabled",
+      };
+      store?.addLog(skipped);
+      return skipped;
+    }
+
+    if (store?.isBotSentCommentId(event.commentId)) {
+      return {
+        channel: event.channel,
+        commentId: event.commentId,
+        senderId: event.senderId,
+        incomingText: event.text,
+        action: "ignored_self_comment",
+      };
+    }
+
+    const dedupKey = `comment:${event.commentId}`;
+    if (store?.hasSeenMessage(dedupKey)) {
+      return {
+        channel: event.channel,
+        commentId: event.commentId,
+        senderId: event.senderId,
+        incomingText: event.text,
+        action: "ignored_duplicate_comment",
+      };
+    }
+    store?.markMessageSeen(dedupKey);
+
+    if (!event.text || !event.text.trim()) {
+      const details = await fetchCommentDetails({
+        channel: event.channel,
+        commentId: event.commentId,
+        envSettings,
+        fetchFn,
+      });
+      if (details) {
+        if (details.text) event.text = details.text;
+        if (!event.senderId && details.senderId) event.senderId = details.senderId;
+        if (!event.senderName && details.senderName) event.senderName = details.senderName;
+      }
+      if (
+        event.senderId &&
+        event.recipientId &&
+        String(event.senderId) === String(event.recipientId)
+      ) {
+        return {
+          channel: event.channel,
+          commentId: event.commentId,
+          senderId: event.senderId,
+          incomingText: event.text,
+          action: "ignored_self_comment",
+        };
+      }
+      if (!event.text || !event.text.trim()) {
+        return {
+          channel: event.channel,
+          commentId: event.commentId,
+          senderId: event.senderId,
+          incomingText: "",
+          action: "ignored_empty_comment",
+        };
+      }
+    }
+
+    if (isOrderMessage(event.text, config)) {
+      const skipped = {
+        channel: event.channel,
+        commentId: event.commentId,
+        senderId: event.senderId,
+        incomingText: event.text,
+        action: "ignored_order_message",
+        reason: "Order/contact details in comment",
+        results: [],
+      };
+      store?.addLog(skipped);
+      return skipped;
+    }
+
+    const takeoverMinutes = Number(messagingCfg.humanTakeoverMinutes ?? 30);
+    const takeoverMs =
+      Number.isFinite(takeoverMinutes) && takeoverMinutes > 0
+        ? takeoverMinutes * 60 * 1000
+        : 0;
+    if (
+      event.senderId &&
+      takeoverMs > 0 &&
+      store?.isHumanTakeoverActive(event.channel, event.senderId, takeoverMs)
+    ) {
+      const skipped = {
+        channel: event.channel,
+        commentId: event.commentId,
+        senderId: event.senderId,
+        incomingText: event.text,
+        action: "ignored_human_takeover",
+        reason: `Human store owner replied within ${takeoverMinutes} min`,
+        results: [],
+      };
+      store?.addLog(skipped);
+      return skipped;
+    }
+
+    const cooldownMinutes = Number(messagingCfg.replyCooldownMinutes ?? 1440);
+    const cooldownMs =
+      Number.isFinite(cooldownMinutes) && cooldownMinutes > 0
+        ? cooldownMinutes * 60 * 1000
+        : 0;
+    const alreadySentVoice =
+      event.senderId && cooldownMs > 0 && store
+        ? store.hasRepliedToSender(event.channel, event.senderId, cooldownMs)
+        : false;
+
+    if (alreadySentVoice) {
+      const skipped = {
+        channel: event.channel,
+        commentId: event.commentId,
+        senderId: event.senderId,
+        incomingText: event.text,
+        action: "ignored_sender_cooldown",
+        reason: `Already replied to this client within ${cooldownMinutes} min`,
+      };
+      store?.addLog(skipped);
+      return skipped;
+    }
+
+    const turn = await analyzeConversationTurn({
+      text: event.text,
+      history: [],
+      isFirstMessage: false,
+      alreadySentVoice: false,
+      awaitingWilaya: false,
+      knownWilaya: null,
+      config,
+      envSettings,
+      fetchFn,
+    });
+
+    if (turn.intent !== "send_voice_and_price") {
+      const ignored = {
+        channel: event.channel,
+        commentId: event.commentId,
+        senderId: event.senderId,
+        incomingText: event.text,
+        isPriceInquiry: false,
+        provider: turn.provider,
+        reason: turn.reason,
+        action: "ignored_comment_not_price_inquiry",
+        results: [],
+      };
+      store?.addLog(ignored);
+      return ignored;
+    }
+
+    const matchedProduct =
+      (config?.products || []).find((p) => p.id === turn.matchedProductId) ||
+      matchProductInText(event.text, config) ||
+      getDefaultProduct(config);
+
+    const publicReplyText = interpolateTemplate(
+      messagingCfg.commentReplyText?.trim() || "تم التواصل معك في الخاص",
+      config,
+      matchedProduct
+    );
+    const commentRes = await replyToComment({
+      channel: event.channel,
+      commentId: event.commentId,
+      text: publicReplyText,
+      envSettings,
+      fetchFn,
+    });
+    if (commentRes.data?.id) {
+      store?.markBotSentCommentId(commentRes.data.id);
+    }
+
+    const effectiveVoice =
+      matchedProduct?.voiceFile || matchedProduct?.voiceUrl
+        ? resolveVoiceSource(config, envSettings, audioDir, matchedProduct)
+        : voiceSource;
+    const replyText = resolvePriceReplyForProduct(config, matchedProduct);
+
+    const sendVoice = (recipient) =>
+      sendAudioMessage({
+        channel: event.channel,
+        recipientId: event.senderId,
+        recipient,
+        accountId: event.recipientId,
+        voiceSource: effectiveVoice,
+        envSettings,
+        fetchFn,
+      });
+
+    const sendWritten = async (recipient) => {
+      if (!replyText.trim()) {
+        return {
+          ok: false,
+          channel: event.channel,
+          type: "text",
+          error: "priceReplyText is empty",
+        };
+      }
+      return sendTextMessage({
+        channel: event.channel,
+        recipientId: event.senderId,
+        recipient,
+        accountId: event.recipientId,
+        text: replyText,
+        envSettings,
+        fetchFn,
+      });
+    };
+
+    const dmActions = [];
+    const commentRecipient = { comment_id: event.commentId };
+    let resolvedUserId = event.senderId;
+    const sendOrder = messagingCfg.sendOrder || "text_then_voice";
+
+    if (sendOrder === "voice_only") {
+      dmActions.push(await sendVoice(commentRecipient));
+    } else if (sendOrder === "text_only") {
+      dmActions.push(await sendWritten(commentRecipient));
+    } else if (sendOrder === "voice_then_text") {
+      const voiceRes = await sendVoice(commentRecipient);
+      dmActions.push(voiceRes);
+      if (voiceRes.data?.recipient_id) {
+        resolvedUserId = String(voiceRes.data.recipient_id);
+      }
+      if (!voiceRes.ok) {
+        const textFallback = await sendWritten(commentRecipient);
+        dmActions.push(textFallback);
+        if (textFallback.data?.recipient_id) {
+          resolvedUserId = String(textFallback.data.recipient_id);
+        }
+      } else if (resolvedUserId) {
+        dmActions.push(await sendWritten({ id: resolvedUserId }));
+      }
+    } else {
+      const textRes = await sendWritten(commentRecipient);
+      dmActions.push(textRes);
+      if (textRes.data?.recipient_id) {
+        resolvedUserId = String(textRes.data.recipient_id);
+      }
+      if (resolvedUserId) {
+        dmActions.push(await sendVoice({ id: resolvedUserId }));
+      }
+    }
+
+    for (const res of dmActions) {
+      if (res.data?.message_id) store?.markBotSentMessageId(res.data.message_id);
+      if (res.data?.recipient_id && !resolvedUserId) {
+        resolvedUserId = String(res.data.recipient_id);
+      }
+    }
+
+    if (dmActions.some((a) => a.ok)) {
+      if (event.senderId) store?.markSenderReplied(event.channel, event.senderId);
+      if (resolvedUserId && resolvedUserId !== event.senderId) {
+        store?.markSenderReplied(event.channel, resolvedUserId);
+      }
+      if (resolvedUserId) {
+        store?.addConversationTurn(
+          event.channel,
+          resolvedUserId,
+          agentName,
+          `[Comment reply + DM voice note & price text: ${replyText}]`
+        );
+      }
+    }
+
+    const record = {
+      channel: event.channel,
+      commentId: event.commentId,
+      senderId: event.senderId || resolvedUserId,
+      senderName: event.senderName,
+      incomingText: event.text,
+      isPriceInquiry: true,
+      product: matchedProduct?.name || null,
+      provider: turn.provider,
+      reason: turn.reason,
+      action: "replied_comment_and_dm",
+      results: [commentRes, ...dmActions],
+    };
+    store?.addLog(record);
+    return record;
+  };
+
+  return store
+    ? store.enqueueSenderTask(event.channel, queueKey, run)
+    : run();
+}
+
+export async function processWebhookPayload({
+  payload,
+  config,
+  envSettings,
+  voiceSource,
+  audioDir = AUDIO_DIR,
+  store,
+  fetchFn = globalThis.fetch,
+}) {
+  for (const { channel, customerId, messageId, text } of extractEchoMessages(payload)) {
+    if (!store?.isBotSentMessageId(messageId)) {
+      store?.markSenderSeen(channel, customerId);
+      store?.addConversationTurn(channel, customerId, "store_owner", text);
+      store?.markHumanTakeover(channel, customerId);
+      if (isStoreOrderPromptEcho(text)) {
+        store?.clearAwaitingWilaya(channel, customerId);
+        store?.markOrderInProgress(channel, customerId);
+      }
+    }
+  }
+
+  const events = extractMessagingEvents(payload);
+  const commentEvents = extractCommentEvents(payload);
+
+  if (
+    events.length === 0 &&
+    commentEvents.length === 0 &&
+    (payload?.object === "instagram" || payload?.object === "page")
+  ) {
+    const changeSummary = (Array.isArray(payload.entry) ? payload.entry : [])
+      .flatMap((e) => (Array.isArray(e.changes) ? e.changes : []))
+      .map((c) => {
+        const v = c?.value || {};
+        return [c?.field, v.item, v.verb].filter(Boolean).join(":");
+      })
+      .filter(Boolean);
+    store?.addLog({
+      channel: payload.object === "page" ? "facebook" : "instagram",
+      action: "ignored_webhook_no_text_message",
+      reason: changeSummary.length
+        ? `Webhook fields (${changeSummary.join(", ")}) had no actionable text/comment`
+        : "Echo, read receipt, non-text attachment, or unsupported webhook field",
+    });
+  }
+
+  const outcomes = [];
+  for (const event of events) {
+    const result = await handleSingleEvent({
+      event,
+      config,
+      envSettings,
+      voiceSource,
+      audioDir,
+      store,
+      fetchFn,
+    });
+    outcomes.push(result);
+  }
+  for (const commentEvent of commentEvents) {
+    const result = await handleSingleCommentEvent({
+      event: commentEvent,
+      config,
+      envSettings,
+      voiceSource,
+      audioDir,
+      store,
+      fetchFn,
+    });
+    outcomes.push(result);
+  }
+  return outcomes;
+}

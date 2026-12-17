@@ -1,0 +1,20 @@
+{
+  "name": "ay-ma",
+  "version": "2.0.0",
+  "description": "AY-MA — Fully dynamic, white-label Meta Business Suite (Facebook Messenger & Instagram DM) AI sales & auto-reply platform.",
+  "main": "src/server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "multer": "^2.5.0"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

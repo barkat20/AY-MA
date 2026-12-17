@@ -1,0 +1,90 @@
+{
+  "enabled": true,
+  "brand": {
+    "agentName": "AY-MA",
+    "storeName": "My Store",
+    "storeTagline": "Smart Automated Sales Assistant",
+    "contactEmail": "support@example.com",
+    "primaryColor": "#0ea5e9",
+    "uiLanguage": "en",
+    "privacyPolicyText": "",
+    "dataDeletionText": ""
+  },
+  "integrations": {
+    "publicBaseUrl": "",
+    "adminSecret": "",
+    "metaVerifyToken": "ayma_verify_token_change_me",
+    "metaAppSecret": "",
+    "metaPageId": "",
+    "metaPageAccessToken": "",
+    "metaIgAccountId": "",
+    "metaIgAccessToken": "",
+    "metaIgUseInstagramGraph": false,
+    "metaGraphApiVersion": "v21.0",
+    "aiProvider": "auto",
+    "geminiApiKey": "",
+    "geminiModel": "gemini-2.5-flash",
+    "openaiApiKey": "",
+    "openaiModel": "gpt-4o-mini"
+  },
+  "pricing": {
+    "currencyLabel": "DA",
+    "currencyArabic": "دج",
+    "enableAlfDisplay": true,
+    "defaultPrice": 2500
+  },
+  "products": [
+    {
+      "id": "prod_default",
+      "name": "Flagship Product",
+      "price": 2500,
+      "variants": "Standard",
+      "description": "Main store item with nationwide cash-on-delivery.",
+      "keywords": ["product", "item", "المنتج", "produit"],
+      "priceReplyText": "",
+      "voiceFile": "",
+      "voiceUrl": "",
+      "active": true,
+      "isDefault": true
+    }
+  ],
+  "messaging": {
+    "voiceFile": "",
+    "voiceUrl": "",
+    "priceReplyText": "مرحباً بك في {storeName} ❤️\nسعر {productName}: {price} {currency} ({priceAlf} ألف)\nالتوصيل متوفر لجميع الولايات 🚚",
+    "sendOrder": "text_then_voice",
+    "replyCooldownMinutes": 1440,
+    "humanTakeoverMinutes": 30,
+    "replyToComments": true,
+    "commentReplyText": "تم التواصل معك في الخاص",
+    "commentPollingEnabled": true,
+    "commentPollIntervalSeconds": 45,
+    "smartFaqReplies": true,
+    "storeKnowledge": "المتجر: {storeName}\nالمنتج: {productName}\nالسعر: {price} {currency}\nالتوصيل: متوفر لجميع الولايات (للمكتب أو للمنزل)، والدفع عند الاستلام.",
+    "replyToGeneralMessages": false,
+    "generalReplyText": "Hello! Thanks for messaging {storeName}. Ask about our prices or delivery anytime!",
+    "aiSystemPrompt": "",
+    "customPriceKeywords": [],
+    "customOrderKeywords": [],
+    "ignoreKeywords": [],
+    "orderAutoSilence": true
+  },
+  "delivery": {
+    "enabled": true,
+    "courierName": "DHD Livraison",
+    "replyTemplate": "التوصيل {toZone} :\nللبيت :{homePrice} {currency}\nللمكتب :{deskPrice}\n{courier}",
+    "deskUnavailableLabel": "غير متوفر",
+    "unavailableMessage": "عذراً، التوصيل لهذه الولاية غير متوفر حالياً في جدول التوصيل.",
+    "askPrompts": {
+      "male": "لأي ولاية أخي؟",
+      "female": "لأي ولاية أختي؟",
+      "neutral": "لأي ولاية؟"
+    },
+    "customZones": [],
+    "overrides": {}
+  },
+  "channels": {
+    "facebook": true,
+    "instagram": true
+  }
+}

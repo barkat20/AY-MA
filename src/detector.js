@@ -1,0 +1,802 @@
+import {
+  buildKnowledgeSummary,
+  getDefaultProduct,
+  interpolateTemplate,
+} from "./config.js";
+import {
+  findWilayaInText,
+  isDeliveryPriceInquiry,
+} from "./deliveryTariffs.js";
+
+const PRICE_PATTERNS = [
+  /\b(price|prices|pricing|cost|costs|how much|rate|rates|fee|fees|quote|quotation|charges|tariffs?|package|packages|budget|discount|offer|deals?|how many dollars|hm)\b/i,
+  /(السعر|سعر|اسعر|الأسعار|اسعار|السومة|سومة|سومه|بكم|بكام|بقداش|قداه|قديش|بشحال|شحال|شحال داير|شحال يدير|شحال دير|يدير|كم السعر|كم سعر|كم اسعر|كم ثمن|الثمن|ثمن|التمن|تمن|تكلفة|التكلفة|بفلوس|كام|الباقة|العرض|عرض السعر)/i,
+  /\b(bchhal|chhal|bkm|bkam|b9dach|9deh|ch7al|bch7al|se3r|si3r|taman|thaman)\b/i,
+  /\b(prix|combien|co[uû]t|co[uû]te|tarif|tarifs|devis|montant|cher|c'est combien)\b/i,
+  /\b(precio|precios|cu[aá]nto cuesta|cu[aá]nto vale|costo|tarifa|pre[çc]o|quanto custa)\b/i,
+  /\b(preis|preise|wie viel kostet|fiyat|fiyat[ıi]|ne kadar|prezzo|quanto costa)\b/i,
+  /(\$|€|£|د\.م|درهم|ريال|دولار|دينار|جنيه)\s*\?/i,
+  /(التوصيل|توصيل|يتم التوصيل|يوصل|منزلي|الولايات|ولاية|شحن|الشحن|ديليفري|توصيلكم)/i,
+  /\b(delivery|deliver|shipping|ship|livraison|livrer|env[ií]o|env[ií]an)\b/i,
+];
+
+export function matchProductInText(text, config = null) {
+  const products = Array.isArray(config?.products) ? config.products : [];
+  const active = products.filter((p) => p.active !== false);
+  if (!active.length) return getDefaultProduct(config);
+  if (!text || typeof text !== "string") return getDefaultProduct(config);
+
+  const lower = text.toLowerCase();
+  for (const prod of active) {
+    const tokens = [
+      prod.name,
+      ...(Array.isArray(prod.keywords) ? prod.keywords : []),
+    ]
+      .map((k) => String(k || "").trim().toLowerCase())
+      .filter((k) => k.length >= 2);
+    if (tokens.some((tok) => lower.includes(tok))) {
+      return prod;
+    }
+  }
+  return getDefaultProduct(config);
+}
+
+export function fallbackDetectPriceInquiry(text, config = null) {
+  if (!text || typeof text !== "string") {
+    return {
+      isPriceInquiry: false,
+      confidence: 0,
+      reason: "Empty or non-text message",
+      provider: "keyword-fallback",
+      generalReply: null,
+    };
+  }
+
+  const trimmed = text.trim();
+  const lower = trimmed.toLowerCase();
+
+  const customKeywords = Array.isArray(config?.messaging?.customPriceKeywords)
+    ? config.messaging.customPriceKeywords
+    : [];
+  for (const kw of customKeywords) {
+    const k = String(kw || "").trim().toLowerCase();
+    if (k && lower.includes(k)) {
+      return {
+        isPriceInquiry: true,
+        confidence: 0.9,
+        reason: `Matched custom price keyword: "${kw}"`,
+        provider: "keyword-fallback",
+        generalReply: null,
+      };
+    }
+  }
+
+  for (const pattern of PRICE_PATTERNS) {
+    const match = trimmed.match(pattern);
+    if (match) {
+      return {
+        isPriceInquiry: true,
+        confidence: 0.85,
+        reason: `Matched inquiry keyword: "${match[0]}"`,
+        provider: "keyword-fallback",
+        generalReply: null,
+      };
+    }
+  }
+
+  return {
+    isPriceInquiry: false,
+    confidence: 0.7,
+    reason: "No price or delivery inquiry keywords matched",
+    provider: "keyword-fallback",
+    generalReply: null,
+  };
+}
+
+function buildClassifierPrompt(text, config) {
+  const agentName = config?.brand?.agentName || "AY-MA";
+  const storeName = config?.brand?.storeName || "the store";
+  const replyGeneral = config?.messaging?.replyToGeneralMessages === true;
+  const generalInstruction = replyGeneral
+    ? `Also provide a short, polite "generalReply" in the same language as the customer if isPriceInquiry is false (otherwise null).`
+    : `Set "generalReply" to null.`;
+
+  const systemLine =
+    config?.messaging?.aiSystemPrompt?.trim() ||
+    `You are ${agentName}, an assistant classifying incoming customer messages for ${storeName}.`;
+
+  return [
+    systemLine,
+    "",
+    "Analyze the customer message below and return ONLY valid JSON with this exact shape:",
+    '{ "isPriceInquiry": boolean, "confidence": number (0 to 1), "reason": string, "generalReply": string | null }',
+    "",
+    "Rules:",
+    '- Set "isPriceInquiry" to true whenever the customer asks about the product price, cost, how much an item is, rates, discounts, OR when delivery arrives in ANY language or dialect.',
+    '- Set "isPriceInquiry" to false if the customer is only naming a city/wilaya or asking about the delivery fee, or for greetings alone ("hi", "hello", "salam").',
+    `- ${generalInstruction}`,
+    "",
+    `Customer message: ${JSON.stringify(text)}`,
+  ].join("\n");
+}
+
+function parseAiJson(rawText) {
+  if (!rawText || typeof rawText !== "string") return null;
+  const cleaned = rawText
+    .trim()
+    .replace(/^```json\s*/i, "")
+    .replace(/^```\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+  try {
+    const parsed = JSON.parse(cleaned);
+    if (typeof parsed.isPriceInquiry === "boolean") {
+      return {
+        isPriceInquiry: parsed.isPriceInquiry,
+        confidence:
+          typeof parsed.confidence === "number" ? parsed.confidence : 0.9,
+        reason:
+          typeof parsed.reason === "string" ? parsed.reason : "Classified by AI",
+        generalReply:
+          typeof parsed.generalReply === "string" ? parsed.generalReply : null,
+      };
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+const GEMINI_FALLBACK_MODELS = [
+  "gemini-2.5-flash",
+  "gemini-2.5-flash-lite",
+  "gemini-2.0-flash",
+];
+
+function shouldUseGemini(envSettings) {
+  const pref = envSettings?.aiProvider || "auto";
+  if (pref === "keyword" || pref === "openai") return false;
+  return Boolean(envSettings?.geminiApiKey);
+}
+
+function shouldUseOpenAI(envSettings) {
+  const pref = envSettings?.aiProvider || "auto";
+  if (pref === "keyword" || pref === "gemini") return false;
+  return Boolean(envSettings?.openaiApiKey);
+}
+
+async function callGeminiJson(prompt, envSettings, fetchFn) {
+  const candidates = [
+    envSettings.geminiModel || "gemini-2.5-flash",
+    ...GEMINI_FALLBACK_MODELS,
+  ].filter((m, idx, arr) => m && arr.indexOf(m) === idx);
+
+  let lastError;
+  for (const model of candidates) {
+    try {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+        model
+      )}:generateContent?key=${encodeURIComponent(envSettings.geminiApiKey)}`;
+      const response = await fetchFn(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text: prompt }] }],
+          generationConfig: {
+            temperature: 0.1,
+            responseMimeType: "application/json",
+          },
+        }),
+      });
+      if (!response.ok) {
+        const errText = await response.text().catch(() => "");
+        const err = new Error(`Gemini HTTP ${response.status}: ${errText}`);
+        err.status = response.status;
+        throw err;
+      }
+      const data = await response.json();
+      const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+      return { raw, provider: `gemini:${model}` };
+    } catch (err) {
+      lastError = err;
+      if (err.status !== 404) throw err;
+    }
+  }
+  throw lastError || new Error("Gemini request failed");
+}
+
+async function callOpenAIJson(systemPrompt, userPrompt, envSettings, fetchFn) {
+  const model = envSettings.openaiModel || "gpt-4o-mini";
+  const response = await fetchFn("https://api.openai.com/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${envSettings.openaiApiKey}`,
+    },
+    body: JSON.stringify({
+      model,
+      temperature: 0.1,
+      response_format: { type: "json_object" },
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userPrompt },
+      ],
+    }),
+  });
+
+  if (!response.ok) {
+    const errText = await response.text().catch(() => "");
+    throw new Error(`OpenAI HTTP ${response.status}: ${errText}`);
+  }
+  const data = await response.json();
+  const raw = data?.choices?.[0]?.message?.content || "";
+  return { raw, provider: `openai:${model}` };
+}
+
+export async function analyzeMessage(
+  text,
+  config,
+  envSettings,
+  { fetchFn = globalThis.fetch } = {}
+) {
+  if (!text || typeof text !== "string" || !text.trim()) {
+    return fallbackDetectPriceInquiry(text, config);
+  }
+
+  const prompt = buildClassifierPrompt(text, config);
+
+  if (shouldUseGemini(envSettings)) {
+    try {
+      const { raw, provider } = await callGeminiJson(prompt, envSettings, fetchFn);
+      const parsed = parseAiJson(raw);
+      if (!parsed) throw new Error("Gemini returned unparseable JSON");
+      return { ...parsed, provider };
+    } catch (err) {
+      if (shouldUseOpenAI(envSettings) && envSettings.aiProvider === "auto") {
+        // Fall through to OpenAI below
+      } else {
+        const fallback = fallbackDetectPriceInquiry(text, config);
+        return {
+          ...fallback,
+          reason: `${fallback.reason} (Gemini fallback: ${err.message})`,
+        };
+      }
+    }
+  }
+
+  if (shouldUseOpenAI(envSettings)) {
+    try {
+      const { raw, provider } = await callOpenAIJson(
+        "You output strict JSON only for classifying customer price inquiries.",
+        prompt,
+        envSettings,
+        fetchFn
+      );
+      const parsed = parseAiJson(raw);
+      if (!parsed) throw new Error("OpenAI returned unparseable JSON");
+      return { ...parsed, provider };
+    } catch (err) {
+      const fallback = fallbackDetectPriceInquiry(text, config);
+      return {
+        ...fallback,
+        reason: `${fallback.reason} (OpenAI fallback: ${err.message})`,
+      };
+    }
+  }
+
+  return fallbackDetectPriceInquiry(text, config);
+}
+
+const PURE_NOISE_PATTERNS = [
+  /^(شكرا|شكراً|يعطيك الصحة|يعطيك الصحه|بارك الله فيك|صحيت|صحه|تمام|اوكي|أوكي|حسنا|نعم|ايه|إيه|لا|مرسي|سلام|السلام عليكم|سلام عليكم|مرحبا|صباح الخير|مساء الخير|اهلا|أهلا|bonjour|bonsoir|hello|hi|hey|merci|thanks|thank you|ok|okay|oui|non|d'accord|bnj|slm|salam|ahla)[\s!?.❤️👍🙏]*$/i,
+  /(?:^|\s)(قتلك|قلتلك|راني قلتلك)(?=\s|$|[؟?!,.])/i,
+];
+
+export function isNonActionableFollowUp(text) {
+  if (!text || typeof text !== "string") return true;
+  const trimmed = text.trim();
+  if (!trimmed) return true;
+  if (/^[\p{Emoji}\p{P}\s]+$/u.test(trimmed)) return true;
+  return PURE_NOISE_PATTERNS.some((p) => p.test(trimmed));
+}
+
+function matchesIgnoreKeywords(text, config) {
+  const list = Array.isArray(config?.messaging?.ignoreKeywords)
+    ? config.messaging.ignoreKeywords
+    : [];
+  if (!list.length || !text) return false;
+  const lower = text.toLowerCase();
+  return list.some((kw) => kw && lower.includes(String(kw).toLowerCase()));
+}
+
+function isTotalPriceOrMathCheck(text) {
+  if (!text || typeof text !== "string") return false;
+  const trimmed = text.trim();
+  return (
+    /(شحال كلش|كم الكل|مع التوصيل|مع الليفريزون|بالشحن|المجموع|الاجمالي|الإجمالي|total)/i.test(
+      trimmed
+    ) ||
+    (/(?:^|\s)(تسما|يعني)(?=\s|$|[؟?!,.])/i.test(trimmed) &&
+      /(\d{3,6}|شحال|كلش|توصيل|السعر)/i.test(trimmed)) ||
+    /^\s*\d{3,6}\s*[؟?]\s*$/.test(trimmed)
+  );
+}
+
+function buildTotalReply({ text, knownWilaya, config, product }) {
+  if (!knownWilaya) return null;
+  const activeProd = product || getDefaultProduct(config);
+  const productPrice = Number(activeProd?.price ?? config?.pricing?.defaultPrice ?? 0);
+  const productName = activeProd?.name || "المنتج";
+  const currency =
+    config?.pricing?.currencyArabic || config?.pricing?.currencyLabel || "DA";
+  const showAlf = config?.pricing?.enableAlfDisplay !== false;
+
+  const homeTotal = productPrice + knownWilaya.homePrice;
+  const homeAlfStr = showAlf ? ` (${Math.round(homeTotal / 10)} ألف)` : "";
+  const deskTotal =
+    knownWilaya.deskPrice !== null ? productPrice + knownWilaya.deskPrice : null;
+
+  if (/(مكتب|المكتب|desk|stop)/i.test(text) && deskTotal !== null) {
+    const deskAlfStr = showAlf ? ` (${Math.round(deskTotal / 10)} ألف)` : "";
+    return `السعر الإجمالي مع التوصيل للمكتب لولاية ${knownWilaya.nameAr} هو ${deskTotal} ${currency}${deskAlfStr}: ${productPrice} ${currency} (${productName}) + ${knownWilaya.deskPrice} ${currency} للتوصيل.`;
+  }
+
+  if (/(منزل|المنزل|البيت|دار|domicile|home)/i.test(text) || deskTotal === null) {
+    return `السعر الإجمالي مع التوصيل للمنزل لولاية ${knownWilaya.nameAr} هو ${homeTotal} ${currency}${homeAlfStr}: ${productPrice} ${currency} (${productName}) + ${knownWilaya.homePrice} ${currency} للتوصيل.`;
+  }
+
+  const deskAlfStr = showAlf ? ` (${Math.round(deskTotal / 10)} ألف)` : "";
+  return `السعر الإجمالي لولاية ${knownWilaya.nameAr} (${productName}):\n🏠 مع التوصيل للمنزل: ${homeTotal} ${currency}${homeAlfStr}\n🏢 مع التوصيل للمكتب: ${deskTotal} ${currency}${deskAlfStr}`;
+}
+
+function fallbackConversationTurn({
+  text,
+  alreadySentVoice,
+  awaitingWilaya,
+  knownWilaya,
+  config,
+  matchedProduct,
+}) {
+  if (awaitingWilaya && config?.delivery?.enabled !== false) {
+    const w = findWilayaInText(text, { allowBareCode: true, config });
+    if (w) {
+      return {
+        intent: "send_delivery_tariff",
+        wilayaCode: w.code,
+        matchedProductId: matchedProduct?.id || null,
+        reason: `Matched zone reply: ${w.nameAr}`,
+        provider: "rule-engine",
+        smartReply: null,
+        generalReply: null,
+      };
+    }
+  }
+
+  if (isNonActionableFollowUp(text)) {
+    const replyGeneral = config?.messaging?.replyToGeneralMessages === true;
+    if (replyGeneral) {
+      return {
+        intent: "general_reply",
+        wilayaCode: null,
+        matchedProductId: matchedProduct?.id || null,
+        reason: "General greeting/message reply enabled",
+        provider: "rule-engine",
+        smartReply: null,
+        generalReply: interpolateTemplate(
+          config?.messaging?.generalReplyText || "",
+          config,
+          matchedProduct
+        ),
+      };
+    }
+    return {
+      intent: "ignore",
+      wilayaCode: null,
+      matchedProductId: matchedProduct?.id || null,
+      reason: "Greeting, thank-you, or reminder — stay silent",
+      provider: "rule-engine",
+      smartReply: null,
+      generalReply: null,
+    };
+  }
+
+  if (isTotalPriceOrMathCheck(text)) {
+    if (knownWilaya && config?.messaging?.smartFaqReplies === true) {
+      return {
+        intent: "answer_smart",
+        wilayaCode: knownWilaya.code,
+        matchedProductId: matchedProduct?.id || null,
+        reason: `Calculated total for ${knownWilaya.nameAr}`,
+        provider: "rule-engine",
+        smartReply: buildTotalReply({
+          text,
+          knownWilaya,
+          config,
+          product: matchedProduct,
+        }),
+        generalReply: null,
+      };
+    }
+    return {
+      intent: "ignore",
+      wilayaCode: null,
+      matchedProductId: matchedProduct?.id || null,
+      reason: "Not a standalone price or delivery-tariff inquiry — stay silent",
+      provider: "rule-engine",
+      smartReply: null,
+      generalReply: null,
+    };
+  }
+
+  if (isDeliveryPriceInquiry(text, config)) {
+    const w = findWilayaInText(text, { allowBareCode: false, config });
+    if (w) {
+      return {
+        intent: "send_delivery_tariff",
+        wilayaCode: w.code,
+        matchedProductId: matchedProduct?.id || null,
+        reason: `Delivery inquiry for ${w.nameAr}`,
+        provider: "rule-engine",
+        smartReply: null,
+        generalReply: null,
+      };
+    }
+    if (knownWilaya) {
+      return {
+        intent: "ignore",
+        wilayaCode: null,
+        matchedProductId: matchedProduct?.id || null,
+        reason: `Zone already known (${knownWilaya.nameAr}) — avoid re-asking`,
+        provider: "rule-engine",
+        smartReply: null,
+        generalReply: null,
+      };
+    }
+    return {
+      intent: "ask_wilaya",
+      wilayaCode: null,
+      matchedProductId: matchedProduct?.id || null,
+      reason: "Delivery price asked without zone/wilaya",
+      provider: "rule-engine",
+      smartReply: null,
+      generalReply: null,
+    };
+  }
+
+  const priceDetect = fallbackDetectPriceInquiry(text, config);
+  if (!alreadySentVoice && priceDetect.isPriceInquiry) {
+    return {
+      intent: "send_voice_and_price",
+      wilayaCode: null,
+      matchedProductId: matchedProduct?.id || null,
+      reason: priceDetect.reason,
+      provider: "rule-engine",
+      smartReply: null,
+      generalReply: null,
+    };
+  }
+
+  if (config?.messaging?.replyToGeneralMessages === true) {
+    return {
+      intent: "general_reply",
+      wilayaCode: null,
+      matchedProductId: matchedProduct?.id || null,
+      reason: "General reply fallback",
+      provider: "rule-engine",
+      smartReply: null,
+      generalReply: interpolateTemplate(
+        config?.messaging?.generalReplyText || "",
+        config,
+        matchedProduct
+      ),
+    };
+  }
+
+  return {
+    intent: "ignore",
+    wilayaCode: null,
+    matchedProductId: matchedProduct?.id || null,
+    reason: "Not a price or delivery inquiry — stay silent",
+    provider: "rule-engine",
+    smartReply: null,
+    generalReply: null,
+  };
+}
+
+export async function analyzeConversationTurn({
+  text,
+  history = [],
+  isFirstMessage = false,
+  alreadySentVoice = false,
+  awaitingWilaya = false,
+  knownWilaya = null,
+  config = {},
+  envSettings = {},
+  fetchFn = globalThis.fetch,
+}) {
+  const matchedProduct = matchProductInText(text, config);
+
+  if (!text || typeof text !== "string" || !text.trim()) {
+    return {
+      intent: "ignore",
+      wilayaCode: null,
+      matchedProductId: matchedProduct?.id || null,
+      reason: "Empty message",
+      provider: "rule-engine",
+      smartReply: null,
+      generalReply: null,
+    };
+  }
+
+  if (matchesIgnoreKeywords(text, config)) {
+    return {
+      intent: "ignore",
+      wilayaCode: null,
+      matchedProductId: matchedProduct?.id || null,
+      reason: "Matched configured ignore keyword",
+      provider: "rule-engine",
+      smartReply: null,
+      generalReply: null,
+    };
+  }
+
+  if (!awaitingWilaya && isNonActionableFollowUp(text)) {
+    if (config?.messaging?.replyToGeneralMessages === true) {
+      return {
+        intent: "general_reply",
+        wilayaCode: null,
+        matchedProductId: matchedProduct?.id || null,
+        reason: "General reply enabled for greetings/follow-ups",
+        provider: "rule-engine",
+        smartReply: null,
+        generalReply: interpolateTemplate(
+          config?.messaging?.generalReplyText || "",
+          config,
+          matchedProduct
+        ),
+      };
+    }
+    return {
+      intent: "ignore",
+      wilayaCode: null,
+      matchedProductId: matchedProduct?.id || null,
+      reason: "Greeting, thank-you, confirmation, or reminder — stay silent",
+      provider: "rule-engine",
+      smartReply: null,
+      generalReply: null,
+    };
+  }
+
+  if (awaitingWilaya && config?.delivery?.enabled !== false) {
+    const directWilaya = findWilayaInText(text, { allowBareCode: true, config });
+    if (directWilaya) {
+      return {
+        intent: "send_delivery_tariff",
+        wilayaCode: directWilaya.code,
+        matchedProductId: matchedProduct?.id || null,
+        reason: `Customer provided zone: ${directWilaya.nameAr}`,
+        provider: "rule-engine",
+        smartReply: null,
+        generalReply: null,
+      };
+    }
+  }
+
+  if (isTotalPriceOrMathCheck(text)) {
+    if (knownWilaya && config?.messaging?.smartFaqReplies === true) {
+      return {
+        intent: "answer_smart",
+        wilayaCode: knownWilaya.code,
+        matchedProductId: matchedProduct?.id || null,
+        reason: `Calculated exact total for ${knownWilaya.nameAr}`,
+        provider: "rule-engine",
+        smartReply: buildTotalReply({
+          text,
+          knownWilaya,
+          config,
+          product: matchedProduct,
+        }),
+        generalReply: null,
+      };
+    }
+    if (config?.messaging?.smartFaqReplies !== true) {
+      return {
+        intent: "ignore",
+        wilayaCode: null,
+        matchedProductId: matchedProduct?.id || null,
+        reason: "Not a standalone price or delivery-tariff inquiry — stay silent",
+        provider: "rule-engine",
+        smartReply: null,
+        generalReply: null,
+      };
+    }
+  }
+
+  const useGemini = shouldUseGemini(envSettings);
+  const useOpenAI = shouldUseOpenAI(envSettings);
+
+  if (useGemini || useOpenAI) {
+    const agentName = config?.brand?.agentName || "AY-MA";
+    const storeName = config?.brand?.storeName || "My Store";
+    const currency =
+      config?.pricing?.currencyArabic || config?.pricing?.currencyLabel || "DA";
+    const productPrice = Number(
+      matchedProduct?.price ?? config?.pricing?.defaultPrice ?? 0
+    );
+    const historyLines = history
+      .slice(-10)
+      .map((h) => `- ${h.role}: ${h.text}`)
+      .join("\n");
+
+    const deliveryEnabled = config?.delivery?.enabled !== false;
+    const wilayaSummary = knownWilaya
+      ? `${knownWilaya.nameAr} (${knownWilaya.code}) | Home delivery: ${knownWilaya.homePrice} ${currency} (Total with ${matchedProduct?.name || "product"}: ${productPrice + knownWilaya.homePrice} ${currency}) | Stop Desk: ${knownWilaya.deskPrice !== null ? `${knownWilaya.deskPrice} ${currency} (Total: ${productPrice + knownWilaya.deskPrice} ${currency})` : "غير متوفر"}`
+      : "none";
+
+    const smartFaqAllowed = config?.messaging?.smartFaqReplies === true;
+    const generalAllowed = config?.messaging?.replyToGeneralMessages === true;
+    const systemHeader =
+      config?.messaging?.aiSystemPrompt?.trim() ||
+      `You are ${agentName}, an assistant for ${storeName} on Facebook Messenger and Instagram DM.`;
+
+    const prompt = [
+      systemHeader,
+      "Classify the customer message and decide the exact action. Return ONLY valid JSON with this shape:",
+      '{"intent": "send_voice_and_price" | "ask_wilaya" | "send_delivery_tariff" | "answer_smart" | "general_reply" | "ignore", "wilayaCode": number | null, "smartReply": string | null, "generalReply": string | null, "reason": string}',
+      "",
+      smartFaqAllowed
+        ? `Store & Product Knowledge Base (STRICT FACTS ONLY):\n${buildKnowledgeSummary(config)}\n`
+        : "",
+      "Conversation State:",
+      `- isFirstMessage: ${isFirstMessage}`,
+      `- alreadySentVoiceAndPrice: ${alreadySentVoice}`,
+      `- deliveryEnabled: ${deliveryEnabled}`,
+      `- awaitingWilaya: ${awaitingWilaya}`,
+      `- knownWilaya: ${wilayaSummary}`,
+      `- matchedProduct: ${matchedProduct?.name || "default"} (${productPrice} ${currency})`,
+      `- smartFaqRepliesAllowed: ${smartFaqAllowed}`,
+      `- generalRepliesAllowed: ${generalAllowed}`,
+      historyLines ? `- Recent conversation:\n${historyLines}` : "- Recent conversation: (none)",
+      `- Latest customer message: ${JSON.stringify(text)}`,
+      "",
+      "Strict Rules:",
+      '1. "send_voice_and_price": ONLY if alreadySentVoiceAndPrice is false AND the customer asks for product price, cost, rates, or delivery timing in any language/dialect. NEVER on greetings alone.',
+      deliveryEnabled
+        ? '2. "ask_wilaya": ONLY if customer asks for delivery/livraison fee WITHOUT naming a wilaya/zone AND knownWilaya is "none".'
+        : '2. "ask_wilaya" is DISABLED because delivery is disabled.',
+      deliveryEnabled
+        ? '3. "send_delivery_tariff": ONLY if customer asks for delivery cost to a specific wilaya/zone OR is answering awaitingWilaya=true. Set wilayaCode.'
+        : '3. "send_delivery_tariff" is DISABLED because delivery is disabled.',
+      smartFaqAllowed
+        ? '4. "answer_smart": ONLY if customer asks a clear question about total price, variants/colors, COD, or store details answered in the Knowledge Base.'
+        : '4. "answer_smart" is DISABLED — NEVER use it.',
+      generalAllowed
+        ? '5. "general_reply": Use for polite non-price/non-delivery general messages, with a concise generalReply in the customer language.'
+        : '5. "general_reply" is DISABLED — NEVER use it.',
+      '6. "ignore": Use for everything else (greetings when general_reply is off, reminders, thank-yous, order details).',
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    const validateAndReturn = (raw, provider) => {
+      const parsed = JSON.parse(raw.replace(/```json|```/gi, "").trim());
+      let intent = parsed?.intent;
+      const wilayaCode = parsed?.wilayaCode != null ? Number(parsed.wilayaCode) : null;
+      const smartReply =
+        typeof parsed?.smartReply === "string" && parsed.smartReply.trim()
+          ? parsed.smartReply.trim()
+          : null;
+      const generalReply =
+        typeof parsed?.generalReply === "string" && parsed.generalReply.trim()
+          ? parsed.generalReply.trim()
+          : null;
+      let reason =
+        typeof parsed?.reason === "string" ? parsed.reason : `Classified by ${provider}`;
+
+      const validIntents = [
+        "send_voice_and_price",
+        "ask_wilaya",
+        "send_delivery_tariff",
+        "answer_smart",
+        "general_reply",
+        "ignore",
+      ];
+      if (!validIntents.includes(intent)) intent = "ignore";
+
+      if (
+        intent === "ignore" &&
+        !alreadySentVoice &&
+        !isDeliveryPriceInquiry(text, config) &&
+        !isTotalPriceOrMathCheck(text) &&
+        /^(?:كم\s*)?(?:ال)?[اأ]?سعر[\s؟?!.]*$|^(?:ب?شحال|بكم|بقداش|قداه|قديش|prix|combien|how much)(?:\s+[\p{L}\d]+){0,3}[\s؟?!.]*$/iu.test(
+          text.trim()
+        )
+      ) {
+        intent = "send_voice_and_price";
+        reason = `Matched explicit short price keyword ("${text.trim()}")`;
+      }
+      if (alreadySentVoice && intent === "send_voice_and_price") intent = "ignore";
+      if (!deliveryEnabled && (intent === "ask_wilaya" || intent === "send_delivery_tariff")) {
+        intent = "ignore";
+      }
+      if (knownWilaya && intent === "ask_wilaya") intent = "ignore";
+      if (
+        intent === "send_delivery_tariff" &&
+        (!Number.isInteger(wilayaCode) || wilayaCode < 1)
+      ) {
+        intent = "ignore";
+      }
+      if (intent === "answer_smart" && (!smartFaqAllowed || !smartReply)) {
+        intent = "ignore";
+      }
+      if (intent === "general_reply" && !generalAllowed) {
+        intent = "ignore";
+      }
+
+      return {
+        intent,
+        wilayaCode,
+        matchedProductId: matchedProduct?.id || null,
+        smartReply,
+        generalReply:
+          intent === "general_reply"
+            ? generalReply ||
+              interpolateTemplate(
+                config?.messaging?.generalReplyText || "",
+                config,
+                matchedProduct
+              )
+            : null,
+        reason,
+        provider,
+      };
+    };
+
+    let lastErr;
+    if (useGemini) {
+      try {
+        const { raw, provider } = await callGeminiJson(prompt, envSettings, fetchFn);
+        return validateAndReturn(raw, provider);
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+    if (useOpenAI && (envSettings.aiProvider !== "gemini" || !useGemini)) {
+      try {
+        const { raw, provider } = await callOpenAIJson(
+          "You output strict JSON only for routing customer sales messages.",
+          prompt,
+          envSettings,
+          fetchFn
+        );
+        return validateAndReturn(raw, provider);
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+
+    const fb = fallbackConversationTurn({
+      text,
+      isFirstMessage,
+      alreadySentVoice,
+      awaitingWilaya,
+      knownWilaya,
+      config,
+      matchedProduct,
+    });
+    return {
+      ...fb,
+      reason: `${fb.reason} (AI fallback: ${lastErr?.message || "error"})`,
+    };
+  }
+
+  return fallbackConversationTurn({
+    text,
+    isFirstMessage,
+    alreadySentVoice,
+    awaitingWilaya,
+    knownWilaya,
+    config,
+    matchedProduct,
+  });
+}

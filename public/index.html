@@ -1,0 +1,1149 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AY-MA — Smart Commerce Messaging Console</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="sidebarBackdrop" class="sidebar-backdrop" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <!-- Left Navigation Rail -->
+    <aside id="sidebar" class="sidebar" aria-label="Primary navigation">
+      <div class="sidebar-header">
+        <a href="#overview" class="brand-lockup" data-nav="tab-overview">
+          <svg class="brand-mark" viewBox="0 0 44 44" fill="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="sbMarkGrad" x1="4" y1="4" x2="40" y2="40" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#0f766e" />
+                <stop offset="100%" stop-color="#0284c7" />
+              </linearGradient>
+            </defs>
+            <path d="M12 4H32C36.4183 4 40 7.58172 40 12V28C40 32.4183 36.4183 36 32 36H17.5L9.5 41.2C8.4 41.9 7 41.1 7 39.8V35.2C5.2 33.8 4 31.5 4 28V12C4 7.58172 7.58172 4 12 4Z" fill="url(#sbMarkGrad)" />
+            <path d="M13.5 29L20.6 12.2C21.1 11 22.9 11 23.4 12.2L30.5 29" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M15.8 23.5H19.4L21 20.5L23.2 26L25 23.5H28.2" stroke="#7dd3fc" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <div class="brand-text">
+            <span id="sidebarAgentName" class="brand-name">AY-MA</span>
+            <span id="sidebarStoreName" class="brand-store">My Store</span>
+          </div>
+        </a>
+        <button id="sidebarCloseBtn" class="icon-btn mobile-only" type="button" aria-label="Close menu">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <nav class="nav-list">
+        <button class="nav-item active" type="button" data-tab="tab-overview">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span data-i18n="nav.overview">Overview</span>
+        </button>
+        <button class="nav-item" type="button" data-tab="tab-simulator">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+          <span data-i18n="nav.simulator">Chat Simulator</span>
+        </button>
+        <button class="nav-item" type="button" data-tab="tab-products">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><circle cx="7" cy="7" r="1.5"/></svg>
+          <span data-i18n="nav.products">Products &amp; Pricing</span>
+        </button>
+        <button class="nav-item" type="button" data-tab="tab-messaging">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+          <span data-i18n="nav.messaging">Voice &amp; Messages</span>
+        </button>
+        <button class="nav-item" type="button" data-tab="tab-delivery">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="1" y="3" width="15" height="13" rx="1.5"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+          <span data-i18n="nav.delivery">Delivery &amp; Tariffs</span>
+        </button>
+        <button class="nav-item" type="button" data-tab="tab-integrations">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+          <span data-i18n="nav.integrations">APIs &amp; Integrations</span>
+        </button>
+        <button class="nav-item" type="button" data-tab="tab-orders">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          <span data-i18n="nav.orders">Orders &amp; Logs</span>
+        </button>
+        <button class="nav-item" type="button" data-tab="tab-brand">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span data-i18n="nav.brand">Brand &amp; White-Label</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sidebar-links">
+          <a href="/privacy" target="_blank" rel="noopener" data-i18n="common.privacyPolicy">Privacy Policy</a>
+          <span>&middot;</span>
+          <a href="/data-deletion" target="_blank" rel="noopener" data-i18n="common.dataDeletion">Data Deletion</a>
+        </div>
+        <button id="lockSecretBtn" class="btn btn-ghost btn-sm hidden" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          <span data-i18n="common.lockSession">Lock Console</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="main-area">
+      <!-- Top Status Bar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="menuToggleBtn" class="icon-btn mobile-only" type="button" aria-label="Open menu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <h1 id="topbarTitle" class="topbar-title" data-i18n="nav.overview">Overview</h1>
+        </div>
+
+        <div class="topbar-right">
+          <div class="readiness-pills" aria-label="Channel readiness">
+            <span id="badgeVoice" class="mini-badge" title="Voice status">
+              <span class="dot"></span>
+              <span data-i18n="badge.voice">Voice</span>
+            </span>
+            <span id="badgeFacebook" class="mini-badge" title="Facebook Messenger status">
+              <span class="dot"></span>
+              <span>FB</span>
+            </span>
+            <span id="badgeInstagram" class="mini-badge" title="Instagram DM status">
+              <span class="dot"></span>
+              <span>IG</span>
+            </span>
+            <span id="badgeAi" class="mini-badge" title="AI Provider">
+              <span class="dot"></span>
+              <span id="badgeAiText">AI</span>
+            </span>
+          </div>
+
+          <div class="agent-control-group">
+            <span id="agentStatusPill" class="status-pill is-running">
+              <span class="pulse-dot"></span>
+              <span id="agentStatusText" data-i18n="status.running">Running</span>
+            </span>
+            <button id="agentToggleBtn" class="btn btn-primary btn-sm" type="button">
+              <svg id="agentToggleIcon" viewBox="0 0 24 24" fill="currentColor" width="14" height="14"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+              <span id="agentToggleLabel" data-i18n="action.pauseAgent">Pause</span>
+            </button>
+          </div>
+
+          <div id="langSwitcher" class="segmented" role="group" aria-label="UI Language">
+            <button type="button" data-lang="en" class="active">EN</button>
+            <button type="button" data-lang="fr">FR</button>
+            <button type="button" data-lang="ar">AR</button>
+          </div>
+
+          <button id="themeToggleBtn" class="icon-btn" type="button" aria-label="Toggle theme" title="Toggle light/dark mode">
+            <svg id="themeIconSun" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+            <svg id="themeIconMoon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- 1. OVERVIEW TAB -->
+        <section id="tab-overview" class="tab-panel active">
+          <div class="hero-card">
+            <div class="hero-info">
+              <div class="hero-eyebrow">
+                <span id="heroStatusBadge" class="status-pill is-running">
+                  <span class="pulse-dot"></span>
+                  <span id="heroStatusLabel" data-i18n="status.running">Running</span>
+                </span>
+                <span id="heroAgentName" class="chip-muted">AY-MA</span>
+              </div>
+              <h2 id="heroStoreName" class="hero-title">My Store</h2>
+              <p id="heroTagline" class="hero-subtitle" data-i18n="overview.heroDesc">Automated Facebook Messenger, Instagram DM &amp; Comment sales assistant.</p>
+            </div>
+            <div class="hero-actions">
+              <button id="quickSimBtn" class="btn btn-secondary" type="button">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                <span data-i18n="overview.testInSimulator">Test in Simulator</span>
+              </button>
+              <button id="heroToggleBtn" class="btn btn-primary" type="button">
+                <span id="heroToggleLabel" data-i18n="action.pauseAgent">Pause Agent</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <span class="kpi-label" data-i18n="kpi.totalOrders">Total Orders</span>
+              <strong id="kpiTotalOrders" class="kpi-value">0</strong>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label" data-i18n="kpi.newOrders">New Orders</span>
+              <strong id="kpiNewOrders" class="kpi-value accent-text">0</strong>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label" data-i18n="kpi.priceReplies">Price Replies Sent</span>
+              <strong id="kpiPriceReplies" class="kpi-value">0</strong>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label" data-i18n="kpi.deliveryReplies">Delivery Replies Sent</span>
+              <strong id="kpiDeliveryReplies" class="kpi-value">0</strong>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label" data-i18n="kpi.commentReplies">Comment Replies Sent</span>
+              <strong id="kpiCommentReplies" class="kpi-value">0</strong>
+            </div>
+          </div>
+
+          <div class="overview-grid">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title" data-i18n="overview.checklistTitle">Setup Readiness Checklist</h3>
+                  <p class="card-desc" data-i18n="overview.checklistDesc">Complete these steps so your assistant can reply automatically across Facebook &amp; Instagram.</p>
+                </div>
+                <span id="readinessScore" class="pill-badge">0/5</span>
+              </div>
+              <div id="readinessChecklist" class="checklist"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title" data-i18n="overview.backupTitle">Backup &amp; Portability</h3>
+                  <p class="card-desc" data-i18n="overview.backupDesc">Export your store configuration to JSON, restore from a backup, or reset to factory defaults.</p>
+                </div>
+              </div>
+              <div class="backup-body">
+                <label class="checkbox-row">
+                  <input id="exportIncludeSecrets" type="checkbox" />
+                  <span data-i18n="overview.includeSecrets">Include API keys &amp; secret tokens in export</span>
+                </label>
+                <div class="btn-row wrap">
+                  <button id="exportConfigBtn" class="btn btn-secondary" type="button">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    <span data-i18n="overview.exportJson">Export Config JSON</span>
+                  </button>
+                  <button id="importConfigBtn" class="btn btn-secondary" type="button">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                    <span data-i18n="overview.importJson">Import Config JSON</span>
+                  </button>
+                  <input id="importConfigFile" type="file" accept=".json,application/json" class="hidden" />
+                  <button id="resetConfigBtn" class="btn btn-danger-outline" type="button">
+                    <span data-i18n="overview.resetDefaults">Reset to Defaults</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. CHAT SIMULATOR TAB -->
+        <section id="tab-simulator" class="tab-panel">
+          <div class="card simulator-card">
+            <div class="card-header simulator-toolbar">
+              <div>
+                <h2 class="card-title" data-i18n="sim.title">Live Chat Simulator</h2>
+                <p class="card-desc" data-i18n="sim.desc">Preview how AY-MA detects intent, matches products, calculates wilaya delivery, and sends voice notes without touching live customers.</p>
+              </div>
+              <div class="sim-controls">
+                <label class="inline-field">
+                  <span data-i18n="sim.channel">Channel</span>
+                  <select id="simChannel" class="input input-sm">
+                    <option value="instagram">Instagram DM</option>
+                    <option value="facebook">Facebook Messenger</option>
+                  </select>
+                </label>
+                <label class="inline-field">
+                  <span data-i18n="sim.gender">Gender</span>
+                  <select id="simGender" class="input input-sm">
+                    <option value="auto" data-i18n="sim.genderAuto">Auto</option>
+                    <option value="male" data-i18n="sim.genderMale">Male</option>
+                    <option value="female" data-i18n="sim.genderFemale">Female</option>
+                  </select>
+                </label>
+                <button id="simResetBtn" class="btn btn-secondary btn-sm" type="button" data-i18n="sim.reset">Reset Conversation</button>
+              </div>
+            </div>
+
+            <div class="quick-chips-bar">
+              <span class="chips-label" data-i18n="sim.quickTest">Quick tests:</span>
+              <div id="simQuickChips" class="chips-wrap">
+                <button type="button" class="chip-btn" data-msg="How much?">How much?</button>
+                <button type="button" class="chip-btn" data-msg="كم السعر؟" dir="rtl">كم السعر؟</button>
+                <button type="button" class="chip-btn" data-msg="C'est combien ?">C'est combien ?</button>
+                <button type="button" class="chip-btn" data-msg="سعر التوصيل" dir="rtl">سعر التوصيل</button>
+                <button type="button" class="chip-btn" data-msg="وهران" dir="rtl">وهران</button>
+                <button type="button" class="chip-btn" data-msg="0550123456">0550123456</button>
+              </div>
+            </div>
+
+            <div id="simChatThread" class="chat-thread" aria-live="polite"></div>
+
+            <form id="simForm" class="chat-composer">
+              <input id="simInput" type="text" class="input" data-i18n-placeholder="sim.inputPlaceholder" placeholder="Type a customer message (Arabic, Darija, French, or English)..." autocomplete="off" />
+              <button type="submit" class="btn btn-primary" data-i18n="sim.send">Send</button>
+            </form>
+          </div>
+        </section>
+
+        <!-- 3. PRODUCTS & PRICING TAB -->
+        <section id="tab-products" class="tab-panel">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" data-i18n="products.pricingTitle">Currency &amp; Display Settings</h2>
+                <p class="card-desc" data-i18n="products.pricingDesc">Configure your store currency labels and optional Algerian "Alf" price formatting.</p>
+              </div>
+              <button id="savePricingBtn" class="btn btn-primary" type="button" data-i18n="common.saveChanges">Save Changes</button>
+            </div>
+            <div class="form-grid cols-3">
+              <label class="field">
+                <span class="field-label" data-i18n="products.currencyLabel">Currency Label (Latin)</span>
+                <input id="pricingCurrencyLabel" type="text" class="input" placeholder="DA" />
+              </label>
+              <label class="field">
+                <span class="field-label" data-i18n="products.currencyArabic">Currency Label (Arabic)</span>
+                <input id="pricingCurrencyArabic" type="text" class="input" dir="rtl" placeholder="دج" />
+              </label>
+              <label class="field switch-field">
+                <div>
+                  <span class="field-label" data-i18n="products.enableAlf">Enable "Alf" Display</span>
+                  <span class="field-hint" data-i18n="products.enableAlfHint">Shows e.g. (250 ألف) alongside 2500 DA</span>
+                </div>
+                <input id="pricingEnableAlfDisplay" type="checkbox" class="switch" />
+              </label>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" data-i18n="products.catalogTitle">Product Catalog</h2>
+                <p class="card-desc" data-i18n="products.catalogDesc">Add one or multiple products with custom keywords, reply text, and per-product voice messages.</p>
+              </div>
+              <button id="addProductBtn" class="btn btn-primary" type="button">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                <span data-i18n="products.addProduct">Add Product</span>
+              </button>
+            </div>
+            <div id="productsGrid" class="products-grid"></div>
+          </div>
+        </section>
+
+        <!-- 4. VOICE & MESSAGES TAB -->
+        <section id="tab-messaging" class="tab-panel">
+          <div class="section-actions-bar">
+            <div>
+              <h2 class="section-heading" data-i18n="messaging.heading">Voice Library &amp; Automated Replies</h2>
+              <p class="card-desc" data-i18n="messaging.subheading">Manage your voice notes, channels, comment automation, and smart AI behavior.</p>
+            </div>
+            <button id="saveMessagingBtn" class="btn btn-primary" type="button" data-i18n="messaging.saveAll">Save Messaging Settings</button>
+          </div>
+
+          <div class="two-col-grid">
+            <!-- Voice Library -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title" data-i18n="messaging.voiceLibrary">Voice Library</h3>
+                  <p class="card-desc" data-i18n="messaging.voiceLibraryDesc">Upload MP3, OGG, M4A, AAC, WAV, or OPUS audio files (max 25MB).</p>
+                </div>
+                <span id="voiceModeIndicator" class="pill-badge">Missing</span>
+              </div>
+
+              <div id="voiceDropzone" class="dropzone" tabindex="0">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="28" height="28"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                <p data-i18n="messaging.dropHint">Drag &amp; drop an audio file here, or</p>
+                <button id="voiceBrowseBtn" class="btn btn-secondary btn-sm" type="button" data-i18n="messaging.chooseFile">Choose Audio File</button>
+                <input id="voiceFileInput" type="file" accept=".mp3,.ogg,.m4a,.aac,.wav,.opus,audio/*" class="hidden" />
+              </div>
+
+              <div id="voiceFilesList" class="voice-files-list"></div>
+
+              <label class="field mt-16">
+                <span class="field-label" data-i18n="messaging.externalVoiceUrl">External Voice URL (optional override)</span>
+                <input id="msgVoiceUrl" type="url" class="input" placeholder="https://cdn.example.com/voice-reply.mp3" />
+                <span class="field-hint" data-i18n="messaging.externalVoiceHint">If set, Meta fetches this HTTPS URL directly instead of uploaded local files.</span>
+              </label>
+            </div>
+
+            <!-- Reply Flow & Channels -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title" data-i18n="messaging.flowTitle">Reply Flow &amp; Channels</h3>
+                  <p class="card-desc" data-i18n="messaging.flowDesc">Choose active channels, reply sequence, and cooldown behavior.</p>
+                </div>
+              </div>
+
+              <div class="form-grid">
+                <div class="switches-pair">
+                  <label class="field switch-field">
+                    <span class="field-label">Facebook Messenger</span>
+                    <input id="chanFacebook" type="checkbox" class="switch" />
+                  </label>
+                  <label class="field switch-field">
+                    <span class="field-label">Instagram DM</span>
+                    <input id="chanInstagram" type="checkbox" class="switch" />
+                  </label>
+                </div>
+
+                <label class="field">
+                  <span class="field-label" data-i18n="messaging.sendOrder">Send Order</span>
+                  <select id="msgSendOrder" class="input">
+                    <option value="text_then_voice" data-i18n="messaging.sendOrderTextVoice">Text then Voice Note</option>
+                    <option value="voice_then_text" data-i18n="messaging.sendOrderVoiceText">Voice Note then Text</option>
+                    <option value="text_only" data-i18n="messaging.sendOrderTextOnly">Text Only</option>
+                    <option value="voice_only" data-i18n="messaging.sendOrderVoiceOnly">Voice Note Only</option>
+                  </select>
+                </label>
+
+                <div class="field">
+                  <span class="field-label" data-i18n="messaging.priceReplyText">Default Price Reply Text</span>
+                  <div class="var-chips" data-target="msgPriceReplyText">
+                    <button type="button" class="var-chip" data-var="{productName}">{productName}</button>
+                    <button type="button" class="var-chip" data-var="{price}">{price}</button>
+                    <button type="button" class="var-chip" data-var="{priceAlf}">{priceAlf}</button>
+                    <button type="button" class="var-chip" data-var="{currency}">{currency}</button>
+                    <button type="button" class="var-chip" data-var="{variants}">{variants}</button>
+                    <button type="button" class="var-chip" data-var="{storeName}">{storeName}</button>
+                  </div>
+                  <textarea id="msgPriceReplyText" class="input textarea" rows="4" dir="auto"></textarea>
+                </div>
+
+                <div class="form-grid cols-2">
+                  <label class="field">
+                    <span class="field-label" data-i18n="messaging.cooldown">Reply Cooldown (minutes)</span>
+                    <input id="msgCooldownMinutes" type="number" min="0" class="input" />
+                  </label>
+                  <label class="field">
+                    <span class="field-label" data-i18n="messaging.takeover">Human Takeover Pause (minutes)</span>
+                    <input id="msgTakeoverMinutes" type="number" min="0" class="input" />
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Comments Automation -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title" data-i18n="messaging.commentsTitle">Comments Automation</h3>
+                <p class="card-desc" data-i18n="messaging.commentsDesc">Automatically reply to post comments and send a private DM with your offer.</p>
+              </div>
+            </div>
+            <div class="form-grid cols-2">
+              <label class="field switch-field">
+                <div>
+                  <span class="field-label" data-i18n="messaging.replyToComments">Auto-Reply to Post Comments</span>
+                  <span class="field-hint" data-i18n="messaging.replyToCommentsHint">Replies publicly + triggers private DM</span>
+                </div>
+                <input id="msgReplyToComments" type="checkbox" class="switch" />
+              </label>
+              <label class="field switch-field">
+                <div>
+                  <span class="field-label" data-i18n="messaging.commentPolling">Background Comment Polling</span>
+                  <span class="field-hint" data-i18n="messaging.commentPollingHint">Fallback scanner if webhook misses comments</span>
+                </div>
+                <input id="msgCommentPollingEnabled" type="checkbox" class="switch" />
+              </label>
+              <label class="field">
+                <span class="field-label" data-i18n="messaging.commentReplyText">Public Comment Reply Text</span>
+                <input id="msgCommentReplyText" type="text" class="input" dir="auto" />
+              </label>
+              <label class="field">
+                <span class="field-label" data-i18n="messaging.pollInterval">Poll Interval (seconds, min 10)</span>
+                <input id="msgCommentPollIntervalSeconds" type="number" min="10" class="input" />
+              </label>
+            </div>
+            <div class="btn-row wrap mt-16">
+              <button id="btnSubComments" class="btn btn-secondary" type="button" data-i18n="messaging.activateFbWebhook">Activate FB Comment Webhook</button>
+              <button id="btnScanComments" class="btn btn-secondary" type="button" data-i18n="messaging.scanCommentsNow">Scan Recent Comments Now</button>
+              <button id="btnDiagComments" class="btn btn-ghost" type="button" data-i18n="messaging.diagnostics">Diagnostics</button>
+            </div>
+            <div id="commentsDiagBox" class="diag-box hidden"></div>
+          </div>
+
+          <!-- Smart AI & Keywords -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title" data-i18n="messaging.smartAiTitle">Smart AI &amp; Custom Keywords</h3>
+                <p class="card-desc" data-i18n="messaging.smartAiDesc">Teach the AI about your store, configure FAQ behavior, and customize keyword rules.</p>
+              </div>
+            </div>
+            <div class="form-grid cols-2">
+              <label class="field switch-field">
+                <div>
+                  <span class="field-label" data-i18n="messaging.smartFaq">Smart FAQ &amp; Total Price Replies</span>
+                  <span class="field-hint" data-i18n="messaging.smartFaqHint">Answers total price (product + wilaya) &amp; store FAQs</span>
+                </div>
+                <input id="msgSmartFaqReplies" type="checkbox" class="switch" />
+              </label>
+              <label class="field switch-field">
+                <div>
+                  <span class="field-label" data-i18n="messaging.orderAutoSilence">Auto-Silence on Order Details</span>
+                  <span class="field-hint" data-i18n="messaging.orderAutoSilenceHint">Pauses bot when phone/address is received</span>
+                </div>
+                <input id="msgOrderAutoSilence" type="checkbox" class="switch" />
+              </label>
+              <label class="field">
+                <span class="field-label" data-i18n="messaging.storeKnowledge">Store Knowledge Base</span>
+                <textarea id="msgStoreKnowledge" class="input textarea" rows="4" dir="auto"></textarea>
+              </label>
+              <label class="field">
+                <span class="field-label" data-i18n="messaging.aiSystemPrompt">Custom AI System Prompt (optional)</span>
+                <textarea id="msgAiSystemPrompt" class="input textarea" rows="4" dir="auto" placeholder="Optional extra tone/rules for Gemini or OpenAI..."></textarea>
+              </label>
+              <label class="field switch-field">
+                <div>
+                  <span class="field-label" data-i18n="messaging.replyGeneral">Reply to General Greetings</span>
+                  <span class="field-hint" data-i18n="messaging.replyGeneralHint">Sends a greeting when message isn't price/delivery</span>
+                </div>
+                <input id="msgReplyToGeneral" type="checkbox" class="switch" />
+              </label>
+              <label class="field">
+                <span class="field-label" data-i18n="messaging.generalReplyText">General Greeting Text</span>
+                <textarea id="msgGeneralReplyText" class="input textarea" rows="2" dir="auto"></textarea>
+              </label>
+            </div>
+            <div class="form-grid cols-3 mt-16">
+              <label class="field">
+                <span class="field-label" data-i18n="messaging.customPriceKw">Custom Price Keywords (comma-separated)</span>
+                <input id="msgCustomPriceKeywords" type="text" class="input" dir="auto" placeholder="chhal, prix, السعر" />
+              </label>
+              <label class="field">
+                <span class="field-label" data-i18n="messaging.customOrderKw">Custom Order Keywords</span>
+                <input id="msgCustomOrderKeywords" type="text" class="input" dir="auto" placeholder="أطلب, commander, نحب نشري" />
+              </label>
+              <label class="field">
+                <span class="field-label" data-i18n="messaging.ignoreKw">Ignore Keywords</span>
+                <input id="msgIgnoreKeywords" type="text" class="input" dir="auto" placeholder="spam, test" />
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5. DELIVERY & TARIFFS TAB -->
+        <section id="tab-delivery" class="tab-panel">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" data-i18n="delivery.settingsTitle">Delivery Settings &amp; Templates</h2>
+                <p class="card-desc" data-i18n="delivery.settingsDesc">Customize your courier name, reply template, and gender-aware "which wilaya?" prompts.</p>
+              </div>
+              <button id="saveDeliveryBtn" class="btn btn-primary" type="button" data-i18n="delivery.saveSettings">Save Delivery Settings</button>
+            </div>
+
+            <div class="form-grid cols-3">
+              <label class="field switch-field">
+                <div>
+                  <span class="field-label" data-i18n="delivery.enabled">Enable Delivery Replies</span>
+                  <span class="field-hint" data-i18n="delivery.enabledHint">Automatically reply with wilaya shipping tariffs</span>
+                </div>
+                <input id="delivEnabled" type="checkbox" class="switch" />
+              </label>
+              <label class="field">
+                <span class="field-label" data-i18n="delivery.courierName">Courier Name</span>
+                <input id="delivCourierName" type="text" class="input" placeholder="DHD Livraison" />
+              </label>
+              <label class="field">
+                <span class="field-label" data-i18n="delivery.deskUnavailableLabel">Stop-Desk Unavailable Label</span>
+                <input id="delivDeskUnavailableLabel" type="text" class="input" dir="auto" placeholder="غير متوفر" />
+              </label>
+            </div>
+
+            <div class="form-grid cols-2 mt-16">
+              <div class="field">
+                <span class="field-label" data-i18n="delivery.replyTemplate">Delivery Reply Template</span>
+                <div class="var-chips" data-target="delivReplyTemplate">
+                  <button type="button" class="var-chip" data-var="{toZone}">{toZone}</button>
+                  <button type="button" class="var-chip" data-var="{homePrice}">{homePrice}</button>
+                  <button type="button" class="var-chip" data-var="{deskPrice}">{deskPrice}</button>
+                  <button type="button" class="var-chip" data-var="{currency}">{currency}</button>
+                  <button type="button" class="var-chip" data-var="{courier}">{courier}</button>
+                </div>
+                <textarea id="delivReplyTemplate" class="input textarea" rows="4" dir="auto"></textarea>
+              </div>
+              <div class="form-grid">
+                <label class="field">
+                  <span class="field-label" data-i18n="delivery.unavailableMessage">Zone Unavailable Message</span>
+                  <textarea id="delivUnavailableMessage" class="input textarea" rows="2" dir="auto"></textarea>
+                </label>
+                <div class="form-grid cols-3">
+                  <label class="field">
+                    <span class="field-label" data-i18n="delivery.askMale">Ask Prompt (Male)</span>
+                    <input id="delivAskMale" type="text" class="input" dir="auto" />
+                  </label>
+                  <label class="field">
+                    <span class="field-label" data-i18n="delivery.askFemale">Ask Prompt (Female)</span>
+                    <input id="delivAskFemale" type="text" class="input" dir="auto" />
+                  </label>
+                  <label class="field">
+                    <span class="field-label" data-i18n="delivery.askNeutral">Ask Prompt (Neutral)</span>
+                    <input id="delivAskNeutral" type="text" class="input" dir="auto" />
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="two-col-grid">
+            <!-- Bulk Adjustment Tools -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title" data-i18n="delivery.bulkTitle">Bulk Tariff Adjustments</h3>
+                  <p class="card-desc" data-i18n="delivery.bulkDesc">Increase/decrease all zones at once or set a flat shipping rate.</p>
+                </div>
+              </div>
+              <div class="bulk-section">
+                <div class="bulk-row">
+                  <label class="field">
+                    <span class="field-label" data-i18n="delivery.deltaHome">Home Delta (+/-)</span>
+                    <input id="bulkDeltaHome" type="number" class="input" placeholder="+100 or -50" />
+                  </label>
+                  <label class="field">
+                    <span class="field-label" data-i18n="delivery.deltaDesk">Desk Delta (+/-)</span>
+                    <input id="bulkDeltaDesk" type="number" class="input" placeholder="+100 or -50" />
+                  </label>
+                  <button id="btnBulkDelta" class="btn btn-secondary align-end" type="button" data-i18n="delivery.applyDelta">Apply Delta</button>
+                </div>
+                <div class="bulk-row">
+                  <label class="field">
+                    <span class="field-label" data-i18n="delivery.flatHome">Flat Home Price</span>
+                    <input id="bulkFlatHome" type="number" min="0" class="input" placeholder="600" />
+                  </label>
+                  <label class="field">
+                    <span class="field-label" data-i18n="delivery.flatDesk">Flat Desk Price</span>
+                    <input id="bulkFlatDesk" type="number" min="0" class="input" placeholder="400" />
+                  </label>
+                  <button id="btnBulkFlat" class="btn btn-secondary align-end" type="button" data-i18n="delivery.applyFlat">Set Flat Rate</button>
+                </div>
+                <div class="pt-8">
+                  <button id="btnBulkResetAll" class="btn btn-danger-outline btn-sm" type="button" data-i18n="delivery.resetAll">Reset All Zones to Defaults</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Add Custom Zone -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title" data-i18n="delivery.addZoneTitle">Add Custom Delivery Zone</h3>
+                  <p class="card-desc" data-i18n="delivery.addZoneDesc">Add a new commune, country, or custom shipping zone beyond the 58 wilayas.</p>
+                </div>
+              </div>
+              <form id="addZoneForm" class="form-grid cols-2">
+                <label class="field">
+                  <span class="field-label" data-i18n="delivery.zoneCode">Zone Code (e.g. 59)</span>
+                  <input id="zoneCode" type="number" min="1" class="input" placeholder="Auto" />
+                </label>
+                <label class="field">
+                  <span class="field-label" data-i18n="delivery.zoneAliases">Aliases (comma-separated)</span>
+                  <input id="zoneAliases" type="text" class="input" dir="auto" placeholder="cheraga, شراقة" />
+                </label>
+                <label class="field">
+                  <span class="field-label" data-i18n="delivery.zoneNameAr">Arabic Name</span>
+                  <input id="zoneNameAr" type="text" class="input" dir="rtl" required placeholder="الشراقة" />
+                </label>
+                <label class="field">
+                  <span class="field-label" data-i18n="delivery.zoneNameFr">Latin / French Name</span>
+                  <input id="zoneNameFr" type="text" class="input" required placeholder="Cheraga" />
+                </label>
+                <label class="field">
+                  <span class="field-label" data-i18n="delivery.homePrice">Home Price</span>
+                  <input id="zoneHomePrice" type="number" min="0" class="input" required value="500" />
+                </label>
+                <label class="field">
+                  <span class="field-label" data-i18n="delivery.deskPrice">Desk Price (blank = N/A)</span>
+                  <input id="zoneDeskPrice" type="number" min="0" class="input" placeholder="Unavailable" />
+                </label>
+                <div class="col-span-2">
+                  <button type="submit" class="btn btn-primary" data-i18n="delivery.addZoneBtn">+ Add Custom Zone</button>
+                </div>
+              </form>
+            </div>
+          </div>
+
+          <!-- Zones Table -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title" data-i18n="delivery.zonesTableTitle">Wilayas &amp; Delivery Zones</h3>
+                <p class="card-desc" data-i18n="delivery.zonesTableDesc">Edit prices inline and click Save on any row, or inspect the live Arabic customer reply preview.</p>
+              </div>
+              <div class="table-filters">
+                <input id="tariffsSearch" type="search" class="input input-sm" data-i18n-placeholder="delivery.searchPlaceholder" placeholder="Search wilaya, code, alias..." />
+                <select id="tariffsFilter" class="input input-sm">
+                  <option value="all" data-i18n="delivery.filterAll">All Zones</option>
+                  <option value="overridden" data-i18n="delivery.filterModified">Modified</option>
+                  <option value="custom" data-i18n="delivery.filterCustom">Custom</option>
+                  <option value="unavailable" data-i18n="delivery.filterUnavailable">Unavailable</option>
+                </select>
+                <button id="refreshTariffsBtn" class="btn btn-secondary btn-sm" type="button" data-i18n="common.refresh">Refresh</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th data-i18n="delivery.colCode">Code</th>
+                    <th data-i18n="delivery.colZone">Zone</th>
+                    <th data-i18n="delivery.colHome">Home Price</th>
+                    <th data-i18n="delivery.colDesk">Desk Price</th>
+                    <th data-i18n="delivery.colAvail">Available</th>
+                    <th data-i18n="delivery.colPreview">Live Reply Preview</th>
+                    <th data-i18n="delivery.colActions">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="tariffsTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 6. APIS & INTEGRATIONS TAB -->
+        <section id="tab-integrations" class="tab-panel">
+          <div class="section-actions-bar">
+            <div>
+              <h2 class="section-heading" data-i18n="integ.heading">APIs &amp; Integrations</h2>
+              <p class="card-desc" data-i18n="integ.subheading">Connect Meta Messenger/Instagram webhooks and configure Gemini or OpenAI engines.</p>
+            </div>
+            <button id="saveIntegrationsBtn" class="btn btn-primary" type="button" data-i18n="integ.saveAll">Save API Settings</button>
+          </div>
+
+          <!-- Webhook Setup Card -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3 class="card-title" data-i18n="integ.webhookTitle">Webhook &amp; Security Setup</h3>
+                <p class="card-desc" data-i18n="integ.webhookDesc">Paste this Callback URL and Verify Token into Meta App Dashboard &rarr; Webhooks.</p>
+              </div>
+            </div>
+            <div class="form-grid cols-2">
+              <div class="field">
+                <span class="field-label" data-i18n="integ.callbackUrl">Callback URL (auto-detected)</span>
+                <div class="input-with-btn">
+                  <input id="webhookCallbackUrl" type="text" class="input mono" readonly />
+                  <button id="copyWebhookBtn" class="btn btn-secondary btn-sm" type="button" data-i18n="common.copy">Copy</button>
+                </div>
+              </div>
+              <div class="field">
+                <span class="field-label" data-i18n="integ.verifyToken">Meta Verify Token</span>
+                <div class="input-with-btn">
+                  <input id="integVerifyToken" type="text" class="input mono" />
+                  <button id="copyVerifyTokenBtn" class="btn btn-secondary btn-sm" type="button" data-i18n="common.copy">Copy</button>
+                </div>
+              </div>
+              <div class="field">
+                <span class="field-label" data-i18n="integ.publicBaseUrl">Public HTTPS Base URL</span>
+                <div class="input-with-btn">
+                  <input id="integPublicBaseUrl" type="url" class="input mono" placeholder="https://your-app.onrender.com" />
+                  <button id="useCurrentHostBtn" class="btn btn-secondary btn-sm" type="button" data-i18n="integ.useCurrentHost">Use Current Host</button>
+                </div>
+                <span class="field-hint" data-i18n="integ.publicUrlHint">Required so Instagram &amp; Messenger can download hosted audio files.</span>
+              </div>
+              <div class="field">
+                <span class="field-label" data-i18n="integ.adminSecret">Dashboard Admin Secret</span>
+                <div class="input-with-eye">
+                  <input id="integAdminSecret" type="password" class="input mono" placeholder="Leave blank for open local access" autocomplete="new-password" />
+                  <button type="button" class="eye-btn" data-toggle-eye="integAdminSecret" aria-label="Toggle visibility"></button>
+                </div>
+                <span class="field-hint" data-i18n="integ.adminSecretHint">Protects all /api/* routes with a passphrase lock screen.</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="two-col-grid">
+            <!-- Meta Business Suite Card -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title" data-i18n="integ.metaTitle">Meta Business Suite (FB &amp; IG)</h3>
+                  <p class="card-desc" data-i18n="integ.metaDesc">Provide Page &amp; Instagram tokens and test live API connectivity.</p>
+                </div>
+              </div>
+              <div class="form-grid">
+                <div class="field">
+                  <span class="field-label">Meta App Secret</span>
+                  <div class="input-with-eye">
+                    <input id="integAppSecret" type="password" class="input mono" autocomplete="off" />
+                    <button type="button" class="eye-btn" data-toggle-eye="integAppSecret" aria-label="Toggle visibility"></button>
+                  </div>
+                </div>
+                <div class="form-grid cols-2">
+                  <label class="field">
+                    <span class="field-label">Facebook Page ID</span>
+                    <input id="integPageId" type="text" class="input mono" />
+                  </label>
+                  <label class="field">
+                    <span class="field-label">Graph API Version</span>
+                    <input id="integGraphVersion" type="text" class="input mono" placeholder="v21.0" />
+                  </label>
+                </div>
+                <div class="field">
+                  <span class="field-label">Facebook Page Access Token</span>
+                  <div class="input-with-eye">
+                    <input id="integPageToken" type="password" class="input mono" autocomplete="off" />
+                    <button type="button" class="eye-btn" data-toggle-eye="integPageToken" aria-label="Toggle visibility"></button>
+                  </div>
+                </div>
+                <div class="form-grid cols-2">
+                  <label class="field">
+                    <span class="field-label">Instagram Account ID</span>
+                    <input id="integIgAccountId" type="text" class="input mono" />
+                  </label>
+                  <label class="field switch-field">
+                    <div>
+                      <span class="field-label" data-i18n="integ.igGraph">Use Instagram Graph</span>
+                      <span class="field-hint">graph.instagram.com</span>
+                    </div>
+                    <input id="integIgUseGraph" type="checkbox" class="switch" />
+                  </label>
+                </div>
+                <div class="field">
+                  <span class="field-label">Instagram Access Token (optional if using Page token)</span>
+                  <div class="input-with-eye">
+                    <input id="integIgToken" type="password" class="input mono" autocomplete="off" />
+                    <button type="button" class="eye-btn" data-toggle-eye="integIgToken" aria-label="Toggle visibility"></button>
+                  </div>
+                </div>
+
+                <div class="test-actions-stack">
+                  <div class="test-row">
+                    <button id="testFbBtn" class="btn btn-secondary btn-sm" type="button" data-i18n="integ.testFb">Test Facebook</button>
+                    <span id="testFbResult" class="test-result"></span>
+                  </div>
+                  <div class="test-row">
+                    <button id="testIgBtn" class="btn btn-secondary btn-sm" type="button" data-i18n="integ.testIg">Test Instagram</button>
+                    <span id="testIgResult" class="test-result"></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- AI Engines Card -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3 class="card-title" data-i18n="integ.aiTitle">AI Engines</h3>
+                  <p class="card-desc" data-i18n="integ.aiDesc">Select how customer intent, dialect, and product matching are powered.</p>
+                </div>
+              </div>
+              <div class="form-grid">
+                <label class="field">
+                  <span class="field-label" data-i18n="integ.aiProvider">Preferred AI Provider</span>
+                  <select id="integAiProvider" class="input">
+                    <option value="auto" data-i18n="integ.aiAuto">Auto (Gemini &rarr; OpenAI &rarr; Keywords)</option>
+                    <option value="gemini">Google Gemini</option>
+                    <option value="openai">OpenAI</option>
+                    <option value="keyword" data-i18n="integ.aiKeyword">Keyword-only (No AI API)</option>
+                  </select>
+                </label>
+
+                <div class="field">
+                  <span class="field-label">Gemini API Key</span>
+                  <div class="input-with-eye">
+                    <input id="integGeminiKey" type="password" class="input mono" autocomplete="off" />
+                    <button type="button" class="eye-btn" data-toggle-eye="integGeminiKey" aria-label="Toggle visibility"></button>
+                  </div>
+                </div>
+                <label class="field">
+                  <span class="field-label">Gemini Model</span>
+                  <input id="integGeminiModel" type="text" class="input mono" list="geminiModelsList" placeholder="gemini-2.5-flash" />
+                  <datalist id="geminiModelsList">
+                    <option value="gemini-2.5-flash"></option>
+                    <option value="gemini-2.5-flash-lite"></option>
+                    <option value="gemini-3.5-flash-lite"></option>
+                    <option value="gemini-2.0-flash"></option>
+                  </datalist>
+                </label>
+
+                <div class="field">
+                  <span class="field-label">OpenAI API Key</span>
+                  <div class="input-with-eye">
+                    <input id="integOpenaiKey" type="password" class="input mono" autocomplete="off" />
+                    <button type="button" class="eye-btn" data-toggle-eye="integOpenaiKey" aria-label="Toggle visibility"></button>
+                  </div>
+                </div>
+                <label class="field">
+                  <span class="field-label">OpenAI Model</span>
+                  <input id="integOpenaiModel" type="text" class="input mono" list="openaiModelsList" placeholder="gpt-4o-mini" />
+                  <datalist id="openaiModelsList">
+                    <option value="gpt-4o-mini"></option>
+                    <option value="gpt-4o"></option>
+                    <option value="gpt-4.1-mini"></option>
+                  </datalist>
+                </label>
+
+                <div class="test-actions-stack">
+                  <div class="test-row">
+                    <button id="testGeminiBtn" class="btn btn-secondary btn-sm" type="button" data-i18n="integ.testGemini">Test Gemini</button>
+                    <span id="testGeminiResult" class="test-result"></span>
+                  </div>
+                  <div class="test-row">
+                    <button id="testOpenaiBtn" class="btn btn-secondary btn-sm" type="button" data-i18n="integ.testOpenai">Test OpenAI</button>
+                    <span id="testOpenaiResult" class="test-result"></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 7. ORDERS & LOGS TAB -->
+        <section id="tab-orders" class="tab-panel">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" data-i18n="orders.title">Customer Orders</h2>
+                <p class="card-desc" data-i18n="orders.desc">Automatically captured when customers send their phone number, name, or delivery address.</p>
+              </div>
+              <div class="table-filters">
+                <input id="ordersSearch" type="search" class="input input-sm" data-i18n-placeholder="orders.searchPlaceholder" placeholder="Search name, phone, wilaya..." />
+                <select id="ordersStatusFilter" class="input input-sm">
+                  <option value="all" data-i18n="orders.allStatuses">All Statuses</option>
+                  <option value="new" data-i18n="orders.statusNew">New</option>
+                  <option value="confirmed" data-i18n="orders.statusConfirmed">Confirmed</option>
+                  <option value="shipped" data-i18n="orders.statusShipped">Shipped</option>
+                  <option value="cancelled" data-i18n="orders.statusCancelled">Cancelled</option>
+                </select>
+                <button id="refreshOrdersBtn" class="btn btn-secondary btn-sm" type="button" data-i18n="common.refresh">Refresh</button>
+                <button id="exportOrdersCsvBtn" class="btn btn-primary btn-sm" type="button" data-i18n="orders.exportCsv">Export CSV</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th data-i18n="orders.colTime">Time</th>
+                    <th data-i18n="orders.colChannel">Channel</th>
+                    <th data-i18n="orders.colCustomer">Customer</th>
+                    <th data-i18n="orders.colPhone">Phone</th>
+                    <th data-i18n="orders.colWilaya">Wilaya / Location</th>
+                    <th data-i18n="orders.colProduct">Product</th>
+                    <th data-i18n="orders.colMessage">Message</th>
+                    <th data-i18n="orders.colStatus">Status</th>
+                    <th data-i18n="orders.colActions">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="ordersTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" data-i18n="logs.title">Activity Logs</h2>
+                <p class="card-desc" data-i18n="logs.desc">Real-time record of incoming webhooks, AI routing decisions, voice replies, and errors.</p>
+              </div>
+              <div class="btn-row">
+                <button id="refreshLogsBtn" class="btn btn-secondary btn-sm" type="button" data-i18n="common.refresh">Refresh</button>
+                <button id="clearLogsBtn" class="btn btn-danger-outline btn-sm" type="button" data-i18n="logs.clear">Clear Logs</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th data-i18n="logs.colTime">Time</th>
+                    <th data-i18n="logs.colChannel">Channel</th>
+                    <th data-i18n="logs.colAction">Action</th>
+                    <th data-i18n="logs.colDetails">Details</th>
+                  </tr>
+                </thead>
+                <tbody id="logsTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 8. BRAND & WHITE-LABEL TAB -->
+        <section id="tab-brand" class="tab-panel">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title" data-i18n="brand.title">Brand &amp; White-Label Identity</h2>
+                <p class="card-desc" data-i18n="brand.desc">Customize your assistant name, store identity, accent color, and Meta App Review legal pages.</p>
+              </div>
+              <div class="btn-row">
+                <a href="/privacy" target="_blank" rel="noopener" class="btn btn-ghost btn-sm" data-i18n="brand.previewPrivacy">Preview Privacy</a>
+                <a href="/data-deletion" target="_blank" rel="noopener" class="btn btn-ghost btn-sm" data-i18n="brand.previewDeletion">Preview Data Deletion</a>
+                <button id="saveBrandBtn" class="btn btn-primary" type="button" data-i18n="brand.save">Save Brand Settings</button>
+              </div>
+            </div>
+
+            <div class="form-grid cols-2">
+              <label class="field">
+                <span class="field-label" data-i18n="brand.agentName">Assistant / Agent Name</span>
+                <input id="brandAgentName" type="text" class="input" placeholder="AY-MA" />
+              </label>
+              <label class="field">
+                <span class="field-label" data-i18n="brand.storeName">Store Name</span>
+                <input id="brandStoreName" type="text" class="input" placeholder="My Store" />
+              </label>
+              <label class="field">
+                <span class="field-label" data-i18n="brand.storeTagline">Store Tagline</span>
+                <input id="brandStoreTagline" type="text" class="input" placeholder="Smart Automated Sales Assistant" />
+              </label>
+              <label class="field">
+                <span class="field-label" data-i18n="brand.contactEmail">Support Contact Email</span>
+                <input id="brandContactEmail" type="email" class="input" placeholder="support@example.com" />
+              </label>
+              <div class="field">
+                <span class="field-label" data-i18n="brand.primaryColor">Brand Accent Color</span>
+                <div class="color-picker-row">
+                  <input id="brandPrimaryColor" type="color" class="color-swatch" value="#0284c7" />
+                  <input id="brandPrimaryColorHex" type="text" class="input mono" value="#0284c7" maxlength="9" />
+                </div>
+              </div>
+              <label class="field">
+                <span class="field-label" data-i18n="brand.uiLanguage">Default Dashboard Language</span>
+                <select id="brandUiLanguage" class="input">
+                  <option value="en">English (EN)</option>
+                  <option value="fr">Fran&ccedil;ais (FR)</option>
+                  <option value="ar">العربية (AR)</option>
+                </select>
+              </label>
+              <label class="field">
+                <span class="field-label" data-i18n="brand.privacyText">Custom Privacy Policy Text (optional)</span>
+                <textarea id="brandPrivacyText" class="input textarea" rows="5" placeholder="Leave blank to use auto-generated Meta-compliant Privacy Policy..."></textarea>
+              </label>
+              <label class="field">
+                <span class="field-label" data-i18n="brand.deletionText">Custom Data Deletion Text (optional)</span>
+                <textarea id="brandDataDeletionText" class="input textarea" rows="5" placeholder="Leave blank to use auto-generated Data Deletion instructions..."></textarea>
+              </label>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Product Editor Modal -->
+  <div id="productModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="productModalTitle">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3 id="productModalTitle" class="modal-title">Add Product</h3>
+        <button id="closeProductModal" class="icon-btn" type="button" aria-label="Close modal">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form id="productForm" class="modal-body form-grid">
+        <input id="prodEditId" type="hidden" />
+        <div class="form-grid cols-2">
+          <label class="field">
+            <span class="field-label" data-i18n="products.name">Product Name</span>
+            <input id="prodName" type="text" class="input" required placeholder="Smart Watch Pro" />
+          </label>
+          <label class="field">
+            <span class="field-label" data-i18n="products.price">Price</span>
+            <input id="prodPrice" type="number" min="0" class="input" required value="2500" />
+          </label>
+          <label class="field">
+            <span class="field-label" data-i18n="products.variants">Variants / Colors / Sizes</span>
+            <input id="prodVariants" type="text" class="input" dir="auto" placeholder="Black, Silver / M, L" />
+          </label>
+          <label class="field">
+            <span class="field-label" data-i18n="products.keywords">Matching Keywords (comma-separated)</span>
+            <input id="prodKeywords" type="text" class="input" dir="auto" placeholder="watch, ساعة, montre" />
+          </label>
+        </div>
+
+        <label class="field">
+          <span class="field-label" data-i18n="products.description">Short Description</span>
+          <textarea id="prodDescription" class="input textarea" rows="2" dir="auto"></textarea>
+        </label>
+
+        <div class="field">
+          <span class="field-label" data-i18n="products.customReply">Custom Price Reply Text (optional — overrides global template)</span>
+          <div class="var-chips" data-target="prodPriceReplyText">
+            <button type="button" class="var-chip" data-var="{productName}">{productName}</button>
+            <button type="button" class="var-chip" data-var="{price}">{price}</button>
+            <button type="button" class="var-chip" data-var="{priceAlf}">{priceAlf}</button>
+            <button type="button" class="var-chip" data-var="{currency}">{currency}</button>
+            <button type="button" class="var-chip" data-var="{variants}">{variants}</button>
+            <button type="button" class="var-chip" data-var="{storeName}">{storeName}</button>
+          </div>
+          <textarea id="prodPriceReplyText" class="input textarea" rows="3" dir="auto" placeholder="Leave blank to use default Price Reply Text..."></textarea>
+        </div>
+
+        <div class="form-grid cols-2">
+          <label class="field">
+            <span class="field-label" data-i18n="products.voiceFile">Product Voice File (optional)</span>
+            <select id="prodVoiceFile" class="input">
+              <option value="">(Use global default)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="field-label" data-i18n="products.voiceUrl">Product Voice URL (optional)</span>
+            <input id="prodVoiceUrl" type="url" class="input" placeholder="https://..." />
+          </label>
+        </div>
+
+        <div class="switches-pair">
+          <label class="field switch-field">
+            <span class="field-label" data-i18n="products.active">Active in Catalog</span>
+            <input id="prodActive" type="checkbox" class="switch" checked />
+          </label>
+          <label class="field switch-field">
+            <span class="field-label" data-i18n="products.isDefault">Default Product</span>
+            <input id="prodIsDefault" type="checkbox" class="switch" />
+          </label>
+        </div>
+
+        <div class="modal-footer">
+          <button id="cancelProductModal" class="btn btn-secondary" type="button" data-i18n="common.cancel">Cancel</button>
+          <button class="btn btn-primary" type="submit" data-i18n="products.saveProduct">Save Product</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Admin Secret Unlock Modal -->
+  <div id="unlockModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="unlockModalTitle">
+    <div class="modal-card modal-sm">
+      <div class="unlock-hero">
+        <img src="/logo.svg" alt="AY-MA" class="unlock-logo" />
+        <h2 id="unlockModalTitle" class="modal-title" data-i18n="unlock.title">Console Protected</h2>
+        <p class="card-desc" data-i18n="unlock.desc">Enter your ADMIN_SECRET passphrase to unlock the AY-MA dashboard.</p>
+      </div>
+      <form id="unlockForm" class="modal-body form-grid">
+        <div class="field">
+          <span class="field-label" data-i18n="unlock.label">Admin Secret</span>
+          <div class="input-with-eye">
+            <input id="unlockSecretInput" type="password" class="input mono" required autocomplete="current-password" />
+            <button type="button" class="eye-btn" data-toggle-eye="unlockSecretInput" aria-label="Toggle visibility"></button>
+          </div>
+          <span id="unlockError" class="field-error hidden"></span>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block" data-i18n="unlock.submit">Unlock Dashboard</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Confirm Modal -->
+  <div id="confirmModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h3 id="confirmTitle" class="modal-title">Confirm Action</h3>
+        <button id="confirmCloseBtn" class="icon-btn" type="button" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p id="confirmMessage" class="card-desc"></p>
+      </div>
+      <div class="modal-footer">
+        <button id="confirmCancelBtn" class="btn btn-secondary" type="button" data-i18n="common.cancel">Cancel</button>
+        <button id="confirmOkBtn" class="btn btn-danger" type="button" data-i18n="common.confirm">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Stack -->
+  <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

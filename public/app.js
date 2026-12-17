@@ -1,0 +1,2362 @@
+(() => {
+  "use strict";
+
+  const STORAGE_SECRET = "ayma_admin_secret";
+  const STORAGE_LANG = "ayma_ui_lang";
+  const STORAGE_THEME = "ayma_theme";
+
+  const EYE_OPEN_SVG =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const EYE_CLOSED_SVG =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+
+  const I18N = {
+    en: {
+      "nav.overview": "Overview",
+      "nav.simulator": "Chat Simulator",
+      "nav.products": "Products & Pricing",
+      "nav.messaging": "Voice & Messages",
+      "nav.delivery": "Delivery & Tariffs",
+      "nav.integrations": "APIs & Integrations",
+      "nav.orders": "Orders & Logs",
+      "nav.brand": "Brand & White-Label",
+      "badge.voice": "Voice",
+      "status.running": "Running",
+      "status.stopped": "Paused",
+      "action.pauseAgent": "Pause",
+      "action.startAgent": "Start",
+      "action.pauseAgentFull": "Pause Agent",
+      "action.startAgentFull": "Start Agent",
+      "common.privacyPolicy": "Privacy Policy",
+      "common.dataDeletion": "Data Deletion",
+      "common.lockSession": "Lock Console",
+      "common.saveChanges": "Save Changes",
+      "common.cancel": "Cancel",
+      "common.confirm": "Confirm",
+      "common.copy": "Copy",
+      "common.refresh": "Refresh",
+      "common.delete": "Delete",
+      "common.edit": "Edit",
+      "common.save": "Save",
+      "common.reset": "Reset",
+      "common.configure": "Configure",
+      "common.ready": "Ready",
+      "common.needed": "Action needed",
+      "overview.heroDesc": "Automated Facebook Messenger, Instagram DM & Comment sales assistant.",
+      "overview.testInSimulator": "Test in Simulator",
+      "overview.checklistTitle": "Setup Readiness Checklist",
+      "overview.checklistDesc": "Complete these steps so your assistant can reply automatically across Facebook & Instagram.",
+      "overview.backupTitle": "Backup & Portability",
+      "overview.backupDesc": "Export your store configuration to JSON, restore from a backup, or reset to factory defaults.",
+      "overview.includeSecrets": "Include API keys & secret tokens in export",
+      "overview.exportJson": "Export Config JSON",
+      "overview.importJson": "Import Config JSON",
+      "overview.resetDefaults": "Reset to Defaults",
+      "kpi.totalOrders": "Total Orders",
+      "kpi.newOrders": "New Orders",
+      "kpi.priceReplies": "Price Replies Sent",
+      "kpi.deliveryReplies": "Delivery Replies Sent",
+      "kpi.commentReplies": "Comment Replies Sent",
+      "check.publicUrl": "Public HTTPS URL",
+      "check.publicUrlSub": "Needed for Meta webhook & hosted voice audio",
+      "check.voice": "Voice Message Ready",
+      "check.voiceSub": "Upload an audio note or set an external voice URL",
+      "check.meta": "Meta FB / IG Token",
+      "check.metaSub": "Connect Facebook Page or Instagram account token",
+      "check.ai": "AI Engine Key (Gemini / OpenAI)",
+      "check.aiSub": "Optional for smarter dialect & FAQ understanding",
+      "check.products": "Product Catalog Configured",
+      "check.productsSub": "At least one active product with a price",
+      "sim.title": "Live Chat Simulator",
+      "sim.desc": "Preview how AY-MA detects intent, matches products, calculates wilaya delivery, and sends voice notes without touching live customers.",
+      "sim.channel": "Channel",
+      "sim.gender": "Gender",
+      "sim.genderAuto": "Auto",
+      "sim.genderMale": "Male",
+      "sim.genderFemale": "Female",
+      "sim.reset": "Reset Conversation",
+      "sim.quickTest": "Quick tests:",
+      "sim.inputPlaceholder": "Type a customer message (Arabic, Darija, French, or English)...",
+      "sim.send": "Send",
+      "sim.empty": "Send a test message or click a quick chip above to simulate a customer conversation.",
+      "products.pricingTitle": "Currency & Display Settings",
+      "products.pricingDesc": "Configure your store currency labels and optional Algerian \"Alf\" price formatting.",
+      "products.currencyLabel": "Currency Label (Latin)",
+      "products.currencyArabic": "Currency Label (Arabic)",
+      "products.enableAlf": "Enable \"Alf\" Display",
+      "products.enableAlfHint": "Shows e.g. (250 ألف) alongside 2500 DA",
+      "products.catalogTitle": "Product Catalog",
+      "products.catalogDesc": "Add one or multiple products with custom keywords, reply text, and per-product voice messages.",
+      "products.addProduct": "Add Product",
+      "products.name": "Product Name",
+      "products.price": "Price",
+      "products.variants": "Variants / Colors / Sizes",
+      "products.keywords": "Matching Keywords (comma-separated)",
+      "products.description": "Short Description",
+      "products.customReply": "Custom Price Reply Text (optional — overrides global template)",
+      "products.voiceFile": "Product Voice File (optional)",
+      "products.voiceUrl": "Product Voice URL (optional)",
+      "products.active": "Active in Catalog",
+      "products.isDefault": "Default Product",
+      "products.saveProduct": "Save Product",
+      "messaging.heading": "Voice Library & Automated Replies",
+      "messaging.subheading": "Manage your voice notes, channels, comment automation, and smart AI behavior.",
+      "messaging.saveAll": "Save Messaging Settings",
+      "messaging.voiceLibrary": "Voice Library",
+      "messaging.voiceLibraryDesc": "Upload MP3, OGG, M4A, AAC, WAV, or OPUS audio files (max 25MB).",
+      "messaging.dropHint": "Drag & drop an audio file here, or",
+      "messaging.chooseFile": "Choose Audio File",
+      "messaging.externalVoiceUrl": "External Voice URL (optional override)",
+      "messaging.externalVoiceHint": "If set, Meta fetches this HTTPS URL directly instead of uploaded local files.",
+      "messaging.flowTitle": "Reply Flow & Channels",
+      "messaging.flowDesc": "Choose active channels, reply sequence, and cooldown behavior.",
+      "messaging.sendOrder": "Send Order",
+      "messaging.sendOrderTextVoice": "Text then Voice Note",
+      "messaging.sendOrderVoiceText": "Voice Note then Text",
+      "messaging.sendOrderTextOnly": "Text Only",
+      "messaging.sendOrderVoiceOnly": "Voice Note Only",
+      "messaging.priceReplyText": "Default Price Reply Text",
+      "messaging.cooldown": "Reply Cooldown (minutes)",
+      "messaging.takeover": "Human Takeover Pause (minutes)",
+      "messaging.commentsTitle": "Comments Automation",
+      "messaging.commentsDesc": "Automatically reply to post comments and send a private DM with your offer.",
+      "messaging.replyToComments": "Auto-Reply to Post Comments",
+      "messaging.replyToCommentsHint": "Replies publicly + triggers private DM",
+      "messaging.commentPolling": "Background Comment Polling",
+      "messaging.commentPollingHint": "Fallback scanner if webhook misses comments",
+      "messaging.commentReplyText": "Public Comment Reply Text",
+      "messaging.pollInterval": "Poll Interval (seconds, min 10)",
+      "messaging.activateFbWebhook": "Activate FB Comment Webhook",
+      "messaging.scanCommentsNow": "Scan Recent Comments Now",
+      "messaging.diagnostics": "Diagnostics",
+      "messaging.smartAiTitle": "Smart AI & Custom Keywords",
+      "messaging.smartAiDesc": "Teach the AI about your store, configure FAQ behavior, and customize keyword rules.",
+      "messaging.smartFaq": "Smart FAQ & Total Price Replies",
+      "messaging.smartFaqHint": "Answers total price (product + wilaya) & store FAQs",
+      "messaging.orderAutoSilence": "Auto-Silence on Order Details",
+      "messaging.orderAutoSilenceHint": "Pauses bot when phone/address is received",
+      "messaging.storeKnowledge": "Store Knowledge Base",
+      "messaging.aiSystemPrompt": "Custom AI System Prompt (optional)",
+      "messaging.replyGeneral": "Reply to General Greetings",
+      "messaging.replyGeneralHint": "Sends a greeting when message isn't price/delivery",
+      "messaging.generalReplyText": "General Greeting Text",
+      "messaging.customPriceKw": "Custom Price Keywords (comma-separated)",
+      "messaging.customOrderKw": "Custom Order Keywords",
+      "messaging.ignoreKw": "Ignore Keywords",
+      "delivery.settingsTitle": "Delivery Settings & Templates",
+      "delivery.settingsDesc": "Customize your courier name, reply template, and gender-aware \"which wilaya?\" prompts.",
+      "delivery.saveSettings": "Save Delivery Settings",
+      "delivery.enabled": "Enable Delivery Replies",
+      "delivery.enabledHint": "Automatically reply with wilaya shipping tariffs",
+      "delivery.courierName": "Courier Name",
+      "delivery.deskUnavailableLabel": "Stop-Desk Unavailable Label",
+      "delivery.replyTemplate": "Delivery Reply Template",
+      "delivery.unavailableMessage": "Zone Unavailable Message",
+      "delivery.askMale": "Ask Prompt (Male)",
+      "delivery.askFemale": "Ask Prompt (Female)",
+      "delivery.askNeutral": "Ask Prompt (Neutral)",
+      "delivery.bulkTitle": "Bulk Tariff Adjustments",
+      "delivery.bulkDesc": "Increase/decrease all zones at once or set a flat shipping rate.",
+      "delivery.deltaHome": "Home Delta (+/-)",
+      "delivery.deltaDesk": "Desk Delta (+/-)",
+      "delivery.applyDelta": "Apply Delta",
+      "delivery.flatHome": "Flat Home Price",
+      "delivery.flatDesk": "Flat Desk Price",
+      "delivery.applyFlat": "Set Flat Rate",
+      "delivery.resetAll": "Reset All Zones to Defaults",
+      "delivery.addZoneTitle": "Add Custom Delivery Zone",
+      "delivery.addZoneDesc": "Add a new commune, country, or custom shipping zone beyond the 58 wilayas.",
+      "delivery.zoneCode": "Zone Code (e.g. 59)",
+      "delivery.zoneAliases": "Aliases (comma-separated)",
+      "delivery.zoneNameAr": "Arabic Name",
+      "delivery.zoneNameFr": "Latin / French Name",
+      "delivery.homePrice": "Home Price",
+      "delivery.deskPrice": "Desk Price (blank = N/A)",
+      "delivery.addZoneBtn": "+ Add Custom Zone",
+      "delivery.zonesTableTitle": "Wilayas & Delivery Zones",
+      "delivery.zonesTableDesc": "Edit prices inline and click Save on any row, or inspect the live Arabic customer reply preview.",
+      "delivery.searchPlaceholder": "Search wilaya, code, alias...",
+      "delivery.filterAll": "All Zones",
+      "delivery.filterModified": "Modified",
+      "delivery.filterCustom": "Custom",
+      "delivery.filterUnavailable": "Unavailable",
+      "delivery.colCode": "Code",
+      "delivery.colZone": "Zone",
+      "delivery.colHome": "Home Price",
+      "delivery.colDesk": "Desk Price",
+      "delivery.colAvail": "Available",
+      "delivery.colPreview": "Live Reply Preview",
+      "delivery.colActions": "Actions",
+      "integ.heading": "APIs & Integrations",
+      "integ.subheading": "Connect Meta Messenger/Instagram webhooks and configure Gemini or OpenAI engines.",
+      "integ.saveAll": "Save API Settings",
+      "integ.webhookTitle": "Webhook & Security Setup",
+      "integ.webhookDesc": "Paste this Callback URL and Verify Token into Meta App Dashboard → Webhooks.",
+      "integ.callbackUrl": "Callback URL (auto-detected)",
+      "integ.verifyToken": "Meta Verify Token",
+      "integ.publicBaseUrl": "Public HTTPS Base URL",
+      "integ.useCurrentHost": "Use Current Host",
+      "integ.publicUrlHint": "Required so Instagram & Messenger can download hosted audio files.",
+      "integ.adminSecret": "Dashboard Admin Secret",
+      "integ.adminSecretHint": "Protects all /api/* routes with a passphrase lock screen.",
+      "integ.metaTitle": "Meta Business Suite (FB & IG)",
+      "integ.metaDesc": "Provide Page & Instagram tokens and test live API connectivity.",
+      "integ.igGraph": "Use Instagram Graph",
+      "integ.testFb": "Test Facebook",
+      "integ.testIg": "Test Instagram",
+      "integ.aiTitle": "AI Engines",
+      "integ.aiDesc": "Select how customer intent, dialect, and product matching are powered.",
+      "integ.aiProvider": "Preferred AI Provider",
+      "integ.aiAuto": "Auto (Gemini → OpenAI → Keywords)",
+      "integ.aiKeyword": "Keyword-only (No AI API)",
+      "integ.testGemini": "Test Gemini",
+      "integ.testOpenai": "Test OpenAI",
+      "orders.title": "Customer Orders",
+      "orders.desc": "Automatically captured when customers send their phone number, name, or delivery address.",
+      "orders.searchPlaceholder": "Search name, phone, wilaya...",
+      "orders.allStatuses": "All Statuses",
+      "orders.statusNew": "New",
+      "orders.statusConfirmed": "Confirmed",
+      "orders.statusShipped": "Shipped",
+      "orders.statusCancelled": "Cancelled",
+      "orders.exportCsv": "Export CSV",
+      "orders.colTime": "Time",
+      "orders.colChannel": "Channel",
+      "orders.colCustomer": "Customer",
+      "orders.colPhone": "Phone",
+      "orders.colWilaya": "Wilaya / Location",
+      "orders.colProduct": "Product",
+      "orders.colMessage": "Message",
+      "orders.colStatus": "Status",
+      "orders.colActions": "Actions",
+      "logs.title": "Activity Logs",
+      "logs.desc": "Real-time record of incoming webhooks, AI routing decisions, voice replies, and errors.",
+      "logs.clear": "Clear Logs",
+      "logs.colTime": "Time",
+      "logs.colChannel": "Channel",
+      "logs.colAction": "Action",
+      "logs.colDetails": "Details",
+      "brand.title": "Brand & White-Label Identity",
+      "brand.desc": "Customize your assistant name, store identity, accent color, and Meta App Review legal pages.",
+      "brand.previewPrivacy": "Preview Privacy",
+      "brand.previewDeletion": "Preview Data Deletion",
+      "brand.save": "Save Brand Settings",
+      "brand.agentName": "Assistant / Agent Name",
+      "brand.storeName": "Store Name",
+      "brand.storeTagline": "Store Tagline",
+      "brand.contactEmail": "Support Contact Email",
+      "brand.primaryColor": "Brand Accent Color",
+      "brand.uiLanguage": "Default Dashboard Language",
+      "brand.privacyText": "Custom Privacy Policy Text (optional)",
+      "brand.deletionText": "Custom Data Deletion Text (optional)",
+      "unlock.title": "Console Protected",
+      "unlock.desc": "Enter your ADMIN_SECRET passphrase to unlock the AY-MA dashboard.",
+      "unlock.label": "Admin Secret",
+      "unlock.submit": "Unlock Dashboard",
+    },
+    fr: {
+      "nav.overview": "Vue d'ensemble",
+      "nav.simulator": "Simulateur Chat",
+      "nav.products": "Produits & Prix",
+      "nav.messaging": "Voix & Messages",
+      "nav.delivery": "Livraison & Tarifs",
+      "nav.integrations": "APIs & Intégrations",
+      "nav.orders": "Commandes & Logs",
+      "nav.brand": "Marque & White-Label",
+      "badge.voice": "Voix",
+      "status.running": "Actif",
+      "status.stopped": "En pause",
+      "action.pauseAgent": "Pause",
+      "action.startAgent": "Démarrer",
+      "action.pauseAgentFull": "Mettre en pause",
+      "action.startAgentFull": "Démarrer l'agent",
+      "common.privacyPolicy": "Confidentialité",
+      "common.dataDeletion": "Suppression données",
+      "common.lockSession": "Verrouiller",
+      "common.saveChanges": "Enregistrer",
+      "common.cancel": "Annuler",
+      "common.confirm": "Confirmer",
+      "common.copy": "Copier",
+      "common.refresh": "Actualiser",
+      "common.delete": "Supprimer",
+      "common.edit": "Modifier",
+      "common.save": "Enregistrer",
+      "common.reset": "Réinitialiser",
+      "common.configure": "Configurer",
+      "common.ready": "Prêt",
+      "common.needed": "À configurer",
+      "overview.heroDesc": "Assistant commercial automatisé pour Facebook Messenger, Instagram DM et Commentaires.",
+      "overview.testInSimulator": "Tester dans le simulateur",
+      "overview.checklistTitle": "Liste de préparation",
+      "overview.checklistDesc": "Complétez ces étapes pour activer les réponses automatiques sur Facebook et Instagram.",
+      "overview.backupTitle": "Sauvegarde & Portabilité",
+      "overview.backupDesc": "Exportez votre configuration en JSON, restaurez une sauvegarde ou réinitialisez par défaut.",
+      "overview.includeSecrets": "Inclure les clés API et jetons secrets dans l'export",
+      "overview.exportJson": "Exporter Config JSON",
+      "overview.importJson": "Importer Config JSON",
+      "overview.resetDefaults": "Réinitialiser par défaut",
+      "kpi.totalOrders": "Total Commandes",
+      "kpi.newOrders": "Nouvelles",
+      "kpi.priceReplies": "Réponses Prix",
+      "kpi.deliveryReplies": "Réponses Livraison",
+      "kpi.commentReplies": "Réponses Commentaires",
+      "check.publicUrl": "URL HTTPS Publique",
+      "check.publicUrlSub": "Requise pour le webhook Meta et les notes vocales hébergées",
+      "check.voice": "Message Vocal Prêt",
+      "check.voiceSub": "Importez un fichier audio ou définissez une URL vocale externe",
+      "check.meta": "Jeton Meta FB / IG",
+      "check.metaSub": "Connectez votre Page Facebook ou compte Instagram",
+      "check.ai": "Clé Moteur IA (Gemini / OpenAI)",
+      "check.aiSub": "Optionnel pour une meilleure compréhension des dialectes et FAQ",
+      "check.products": "Catalogue Produits Configuré",
+      "check.productsSub": "Au moins un produit actif avec un prix",
+      "sim.title": "Simulateur de Chat en Direct",
+      "sim.desc": "Testez la détection d'intention, la correspondance produit, la livraison par wilaya et l'audio sans contacter de vrais clients.",
+      "sim.channel": "Canal",
+      "sim.gender": "Genre",
+      "sim.genderAuto": "Auto",
+      "sim.genderMale": "Homme",
+      "sim.genderFemale": "Femme",
+      "sim.reset": "Réinitialiser",
+      "sim.quickTest": "Tests rapides :",
+      "sim.inputPlaceholder": "Écrivez un message client (Arabe, Darija, Français ou Anglais)...",
+      "sim.send": "Envoyer",
+      "sim.empty": "Envoyez un message ou cliquez sur un bouton rapide ci-dessus pour simuler une conversation.",
+      "products.pricingTitle": "Devise & Affichage",
+      "products.pricingDesc": "Configurez la devise du magasin et l'affichage optionnel en « Alf ».",
+      "products.currencyLabel": "Devise (Latin)",
+      "products.currencyArabic": "Devise (Arabe)",
+      "products.enableAlf": "Afficher en « Alf »",
+      "products.enableAlfHint": "Affiche ex. (250 ألف) à côté de 2500 DA",
+      "products.catalogTitle": "Catalogue Produits",
+      "products.catalogDesc": "Ajoutez un ou plusieurs produits avec mots-clés, texte de réponse et note vocale dédiée.",
+      "products.addProduct": "Ajouter Produit",
+      "products.name": "Nom du produit",
+      "products.price": "Prix",
+      "products.variants": "Variantes / Couleurs / Tailles",
+      "products.keywords": "Mots-clés (séparés par virgule)",
+      "products.description": "Description courte",
+      "products.customReply": "Texte de réponse personnalisé (optionnel)",
+      "products.voiceFile": "Fichier vocal du produit (optionnel)",
+      "products.voiceUrl": "URL vocale du produit (optionnel)",
+      "products.active": "Actif au catalogue",
+      "products.isDefault": "Produit par défaut",
+      "products.saveProduct": "Enregistrer le produit",
+      "messaging.heading": "Bibliothèque Vocale & Réponses Automatiques",
+      "messaging.subheading": "Gérez vos notes vocales, canaux, commentaires automatiques et IA intelligente.",
+      "messaging.saveAll": "Enregistrer Messagerie",
+      "messaging.voiceLibrary": "Bibliothèque Vocale",
+      "messaging.voiceLibraryDesc": "Importez des fichiers MP3, OGG, M4A, AAC, WAV ou OPUS (max 25 Mo).",
+      "messaging.dropHint": "Glissez-déposez un fichier audio ici, ou",
+      "messaging.chooseFile": "Choisir un fichier audio",
+      "messaging.externalVoiceUrl": "URL Vocale Externe (optionnel)",
+      "messaging.externalVoiceHint": "Si défini, Meta télécharge cette URL HTTPS au lieu des fichiers locaux.",
+      "messaging.flowTitle": "Flux de Réponse & Canaux",
+      "messaging.flowDesc": "Activez les canaux, l'ordre d'envoi et les délais de pause.",
+      "messaging.sendOrder": "Ordre d'envoi",
+      "messaging.sendOrderTextVoice": "Texte puis Note Vocale",
+      "messaging.sendOrderVoiceText": "Note Vocale puis Texte",
+      "messaging.sendOrderTextOnly": "Texte Uniquement",
+      "messaging.sendOrderVoiceOnly": "Note Vocale Uniquement",
+      "messaging.priceReplyText": "Texte de réponse prix par défaut",
+      "messaging.cooldown": "Délai entre réponses (minutes)",
+      "messaging.takeover": "Pause prise en main humaine (minutes)",
+      "messaging.commentsTitle": "Automatisation des Commentaires",
+      "messaging.commentsDesc": "Répondez automatiquement aux commentaires et envoyez un message privé.",
+      "messaging.replyToComments": "Répondre aux commentaires",
+      "messaging.replyToCommentsHint": "Réponse publique + message privé",
+      "messaging.commentPolling": "Vérification périodique des commentaires",
+      "messaging.commentPollingHint": "Secours si le webhook manque un commentaire",
+      "messaging.commentReplyText": "Texte de réponse au commentaire",
+      "messaging.pollInterval": "Intervalle (secondes, min 10)",
+      "messaging.activateFbWebhook": "Activer Webhook Commentaires FB",
+      "messaging.scanCommentsNow": "Scanner les commentaires maintenant",
+      "messaging.diagnostics": "Diagnostics",
+      "messaging.smartAiTitle": "IA Intelligente & Mots-clés",
+      "messaging.smartAiDesc": "Informez l'IA sur votre boutique et personnalisez les mots-clés.",
+      "messaging.smartFaq": "FAQ Intelligente & Prix Total",
+      "messaging.smartFaqHint": "Calcule le total (produit + livraison) et répond aux FAQ",
+      "messaging.orderAutoSilence": "Silence auto sur commande",
+      "messaging.orderAutoSilenceHint": "Met l'assistant en pause dès réception d'un numéro/adresse",
+      "messaging.storeKnowledge": "Base de connaissances boutique",
+      "messaging.aiSystemPrompt": "Prompt système IA personnalisé (optionnel)",
+      "messaging.replyGeneral": "Répondre aux salutations générales",
+      "messaging.replyGeneralHint": "Envoie un accueil hors questions prix/livraison",
+      "messaging.generalReplyText": "Message d'accueil général",
+      "messaging.customPriceKw": "Mots-clés Prix personnalisés",
+      "messaging.customOrderKw": "Mots-clés Commande personnalisés",
+      "messaging.ignoreKw": "Mots-clés à ignorer",
+      "delivery.settingsTitle": "Paramètres & Modèles de Livraison",
+      "delivery.settingsDesc": "Personnalisez le transporteur, le modèle de réponse et la question sur la wilaya.",
+      "delivery.saveSettings": "Enregistrer Livraison",
+      "delivery.enabled": "Activer réponses livraison",
+      "delivery.enabledHint": "Répond automatiquement avec les tarifs par wilaya",
+      "delivery.courierName": "Société de livraison",
+      "delivery.deskUnavailableLabel": "Libellé Stop-Desk indisponible",
+      "delivery.replyTemplate": "Modèle de réponse livraison",
+      "delivery.unavailableMessage": "Message zone indisponible",
+      "delivery.askMale": "Question (Homme)",
+      "delivery.askFemale": "Question (Femme)",
+      "delivery.askNeutral": "Question (Neutre)",
+      "delivery.bulkTitle": "Ajustements en masse",
+      "delivery.bulkDesc": "Augmentez/diminuez toutes les zones ou appliquez un tarif fixe.",
+      "delivery.deltaHome": "Variation Domicile (+/-)",
+      "delivery.deltaDesk": "Variation Bureau (+/-)",
+      "delivery.applyDelta": "Appliquer variation",
+      "delivery.flatHome": "Tarif fixe Domicile",
+      "delivery.flatDesk": "Tarif fixe Bureau",
+      "delivery.applyFlat": "Appliquer tarif fixe",
+      "delivery.resetAll": "Tout réinitialiser par défaut",
+      "delivery.addZoneTitle": "Ajouter une Zone Personnalisée",
+      "delivery.addZoneDesc": "Ajoutez une commune ou zone spécifique au-delà des 58 wilayas.",
+      "delivery.zoneCode": "Code Zone (ex. 59)",
+      "delivery.zoneAliases": "Alias (séparés par virgule)",
+      "delivery.zoneNameAr": "Nom en Arabe",
+      "delivery.zoneNameFr": "Nom en Français / Latin",
+      "delivery.homePrice": "Prix Domicile",
+      "delivery.deskPrice": "Prix Bureau (vide = N/A)",
+      "delivery.addZoneBtn": "+ Ajouter la zone",
+      "delivery.zonesTableTitle": "Wilayas & Zones de Livraison",
+      "delivery.zonesTableDesc": "Modifiez les tarifs en ligne et cliquez sur Enregistrer par ligne.",
+      "delivery.searchPlaceholder": "Rechercher wilaya, code, alias...",
+      "delivery.filterAll": "Toutes les zones",
+      "delivery.filterModified": "Modifiées",
+      "delivery.filterCustom": "Personnalisées",
+      "delivery.filterUnavailable": "Indisponibles",
+      "delivery.colCode": "Code",
+      "delivery.colZone": "Zone",
+      "delivery.colHome": "Domicile",
+      "delivery.colDesk": "Stop-Desk",
+      "delivery.colAvail": "Disponible",
+      "delivery.colPreview": "Aperçu Réponse",
+      "delivery.colActions": "Actions",
+      "integ.heading": "APIs & Intégrations",
+      "integ.subheading": "Connectez les webhooks Meta Messenger/Instagram et les moteurs Gemini ou OpenAI.",
+      "integ.saveAll": "Enregistrer les APIs",
+      "integ.webhookTitle": "Configuration Webhook & Sécurité",
+      "integ.webhookDesc": "Copiez cette URL de rappel et le jeton de vérification dans Meta App Dashboard → Webhooks.",
+      "integ.callbackUrl": "URL de rappel (auto-détectée)",
+      "integ.verifyToken": "Meta Verify Token",
+      "integ.publicBaseUrl": "URL de base HTTPS publique",
+      "integ.useCurrentHost": "Utiliser l'hôte actuel",
+      "integ.publicUrlHint": "Requise pour qu'Instagram et Messenger puissent lire vos fichiers audio.",
+      "integ.adminSecret": "Secret Admin du Tableau de Bord",
+      "integ.adminSecretHint": "Protège toutes les routes /api/* par un écran de verrouillage.",
+      "integ.metaTitle": "Meta Business Suite (FB & IG)",
+      "integ.metaDesc": "Saisissez vos jetons Page & Instagram et testez la connexion en direct.",
+      "integ.igGraph": "Utiliser Instagram Graph",
+      "integ.testFb": "Tester Facebook",
+      "integ.testIg": "Tester Instagram",
+      "integ.aiTitle": "Moteurs IA",
+      "integ.aiDesc": "Choisissez comment l'intention client et la correspondance produit sont analysées.",
+      "integ.aiProvider": "Fournisseur IA préféré",
+      "integ.aiAuto": "Auto (Gemini → OpenAI → Mots-clés)",
+      "integ.aiKeyword": "Mots-clés uniquement (Sans API IA)",
+      "integ.testGemini": "Tester Gemini",
+      "integ.testOpenai": "Tester OpenAI",
+      "orders.title": "Commandes Clients",
+      "orders.desc": "Capturées automatiquement lorsqu'un client envoie son numéro, nom ou adresse.",
+      "orders.searchPlaceholder": "Rechercher nom, tél, wilaya...",
+      "orders.allStatuses": "Tous les statuts",
+      "orders.statusNew": "Nouvelle",
+      "orders.statusConfirmed": "Confirmée",
+      "orders.statusShipped": "Expédiée",
+      "orders.statusCancelled": "Annulée",
+      "orders.exportCsv": "Exporter CSV",
+      "orders.colTime": "Date",
+      "orders.colChannel": "Canal",
+      "orders.colCustomer": "Client",
+      "orders.colPhone": "Téléphone",
+      "orders.colWilaya": "Wilaya / Lieu",
+      "orders.colProduct": "Produit",
+      "orders.colMessage": "Message",
+      "orders.colStatus": "Statut",
+      "orders.colActions": "Actions",
+      "logs.title": "Journaux d'activité",
+      "logs.desc": "Historique en temps réel des webhooks, décisions IA, réponses vocales et erreurs.",
+      "logs.clear": "Vider les logs",
+      "logs.colTime": "Date",
+      "logs.colChannel": "Canal",
+      "logs.colAction": "Action",
+      "logs.colDetails": "Détails",
+      "brand.title": "Marque & Identité White-Label",
+      "brand.desc": "Personnalisez le nom de l'assistant, la boutique, la couleur principale et les pages légales Meta.",
+      "brand.previewPrivacy": "Aperçu Confidentialité",
+      "brand.previewDeletion": "Aperçu Suppression",
+      "brand.save": "Enregistrer la marque",
+      "brand.agentName": "Nom de l'assistant",
+      "brand.storeName": "Nom de la boutique",
+      "brand.storeTagline": "Slogan de la boutique",
+      "brand.contactEmail": "E-mail de contact",
+      "brand.primaryColor": "Couleur d'accent",
+      "brand.uiLanguage": "Langue par défaut du tableau",
+      "brand.privacyText": "Politique de confidentialité personnalisée (optionnel)",
+      "brand.deletionText": "Texte de suppression des données personnalisé (optionnel)",
+      "unlock.title": "Console Protégée",
+      "unlock.desc": "Entrez votre mot de passe ADMIN_SECRET pour déverrouiller le tableau AY-MA.",
+      "unlock.label": "Admin Secret",
+      "unlock.submit": "Déverrouiller",
+    },
+    ar: {
+      "nav.overview": "نظرة عامة",
+      "nav.simulator": "محاكي المحادثة",
+      "nav.products": "المنتجات والأسعار",
+      "nav.messaging": "الصوت والرسائل",
+      "nav.delivery": "التوصيل والأسعار",
+      "nav.integrations": "الربط والـ API",
+      "nav.orders": "الطلبات والسجلات",
+      "nav.brand": "العلامة التجارية",
+      "badge.voice": "الصوت",
+      "status.running": "يعمل",
+      "status.stopped": "متوقف مؤقتاً",
+      "action.pauseAgent": "إيقاف",
+      "action.startAgent": "تشغيل",
+      "action.pauseAgentFull": "إيقاف المساعد",
+      "action.startAgentFull": "تشغيل المساعد",
+      "common.privacyPolicy": "سياسة الخصوصية",
+      "common.dataDeletion": "حذف البيانات",
+      "common.lockSession": "قفل الجلسة",
+      "common.saveChanges": "حفظ التغييرات",
+      "common.cancel": "إلغاء",
+      "common.confirm": "تأكيد",
+      "common.copy": "نسخ",
+      "common.refresh": "تحديث",
+      "common.delete": "حذف",
+      "common.edit": "تعديل",
+      "common.save": "حفظ",
+      "common.reset": "استعادة",
+      "common.configure": "إعداد",
+      "common.ready": "جاهز",
+      "common.needed": "يحتاج إعداد",
+      "overview.heroDesc": "مساعد مبيعات ذكي وآلي لرسائل فيسبوك ماسنجر، إنستغرام والتعليقات.",
+      "overview.testInSimulator": "تجربة في المحاكي",
+      "overview.checklistTitle": "قائمة الجاهزية والتشغيل",
+      "overview.checklistDesc": "أكمل هذه الخطوات لكي يبدأ المساعد بالرد التلقائي على فيسبوك وإنستغرام.",
+      "overview.backupTitle": "النسخ الاحتياطي والنقل",
+      "overview.backupDesc": "قم بتصدير إعدادات متجرك بصيغة JSON أو استيراد نسخة احتياطية أو إعادة الضبط.",
+      "overview.includeSecrets": "تضمين مفاتيح الـ API والتوكنات السرية في التصدير",
+      "overview.exportJson": "تصدير الإعدادات JSON",
+      "overview.importJson": "استيراد الإعدادات JSON",
+      "overview.resetDefaults": "إعادة الضبط الافتراضي",
+      "kpi.totalOrders": "إجمالي الطلبات",
+      "kpi.newOrders": "طلبات جديدة",
+      "kpi.priceReplies": "ردود الأسعار",
+      "kpi.deliveryReplies": "ردود التوصيل",
+      "kpi.commentReplies": "ردود التعليقات",
+      "check.publicUrl": "رابط HTTPS عام",
+      "check.publicUrlSub": "مطلوب لـ Webhook ميتا وإرسال الملفات الصوتية",
+      "check.voice": "الرسالة الصوتية جاهزة",
+      "check.voiceSub": "ارفع ملفاً صوتياً أو أضف رابطاً خارجياً للصوت",
+      "check.meta": "توكن ميتا (فيسبوك / إنستغرام)",
+      "check.metaSub": "اربط صفحة فيسبوك أو حساب إنستغرام",
+      "check.ai": "مفتاح الذكاء الاصطناعي (Gemini / OpenAI)",
+      "check.aiSub": "اختياري لفهم اللهجة الجزائرية والأسئلة الشائعة بذكاء",
+      "check.products": "كتالوج المنتجات",
+      "check.productsSub": "منتج واحد نشط على الأقل مع سعر محدد",
+      "sim.title": "محاكي المحادثة المباشر",
+      "sim.desc": "اختبر كيف يفهم AY-MA الرسائل، يطابق المنتجات، يحسب التوصيل ويرسل الصوتيات بدون مراسلة العملاء الفعليين.",
+      "sim.channel": "القناة",
+      "sim.gender": "الجنس",
+      "sim.genderAuto": "تلقائي",
+      "sim.genderMale": "ذكر",
+      "sim.genderFemale": "أنثى",
+      "sim.reset": "تصفير المحادثة",
+      "sim.quickTest": "اختبارات سريعة:",
+      "sim.inputPlaceholder": "اكتب رسالة عميل (عربية، دارجة، فرنسية أو إنجليزية)...",
+      "sim.send": "إرسال",
+      "sim.empty": "أرسل رسالة تجريبية أو اضغط على أحد الأزرار السريعة أعلاه لبدء المحاكاة.",
+      "products.pricingTitle": "إعدادات العملة والعرض",
+      "products.pricingDesc": "اضبط تسمية العملة وخيار عرض السعر بالألف الجزائري.",
+      "products.currencyLabel": "اسم العملة (لاتيني)",
+      "products.currencyArabic": "اسم العملة (عربي)",
+      "products.enableAlf": "تفعيل العرض بـ «ألف»",
+      "products.enableAlfHint": "يعرض مثلاً (250 ألف) بجانب 2500 دج",
+      "products.catalogTitle": "كتالوج المنتجات",
+      "products.catalogDesc": "أضف منتجاً أو عدة منتجات مع كلمات مفتاحية ونص رد وملف صوتي خاص بكل منتج.",
+      "products.addProduct": "إضافة منتج",
+      "products.name": "اسم المنتج",
+      "products.price": "السعر",
+      "products.variants": "الأنواع / الألوان / المقاسات",
+      "products.keywords": "كلمات البحث (مفصولة بفاصلة)",
+      "products.description": "وصف مختصر",
+      "products.customReply": "نص رد السعر المخصص (اختياري — يتجاوز القالب العام)",
+      "products.voiceFile": "الملف الصوتي للمنتج (اختياري)",
+      "products.voiceUrl": "رابط الصوت للمنتج (اختياري)",
+      "products.active": "نشط في الكتالوج",
+      "products.isDefault": "المنتج الافتراضي",
+      "products.saveProduct": "حفظ المنتج",
+      "messaging.heading": "مكتبة الصوتيات والردود التلقائية",
+      "messaging.subheading": "أدر الملفات الصوتية، القنوات، الرد على التعليقات وإعدادات الذكاء الاصطناعي.",
+      "messaging.saveAll": "حفظ إعدادات المراسلة",
+      "messaging.voiceLibrary": "مكتبة الصوتيات",
+      "messaging.voiceLibraryDesc": "ارفع ملفات MP3 أو OGG أو M4A أو AAC أو WAV أو OPUS (بحد أقصى 25MB).",
+      "messaging.dropHint": "اسحب وأفلت الملف الصوتي هنا، أو",
+      "messaging.chooseFile": "اختر ملفاً صوتياً",
+      "messaging.externalVoiceUrl": "رابط صوت خارجي (اختياري)",
+      "messaging.externalVoiceHint": "عند التحديد، يرسل ميتا هذا الرابط مباشرة بدلاً من الملفات المحلية.",
+      "messaging.flowTitle": "مسار الرد والقنوات",
+      "messaging.flowDesc": "فعّل القنوات، ترتيب الإرسال وفترة التهدئة.",
+      "messaging.sendOrder": "ترتيب الإرسال",
+      "messaging.sendOrderTextVoice": "النص ثم الصوت",
+      "messaging.sendOrderVoiceText": "الصوت ثم النص",
+      "messaging.sendOrderTextOnly": "نص فقط",
+      "messaging.sendOrderVoiceOnly": "صوت فقط",
+      "messaging.priceReplyText": "نص رد السعر الافتراضي",
+      "messaging.cooldown": "مهلة عدم التكرار (بالدقائق)",
+      "messaging.takeover": "إيقاف البوت عند تدخل بشري (بالدقائق)",
+      "messaging.commentsTitle": "أتمتة التعليقات",
+      "messaging.commentsDesc": "الرد التلقائي على تعليقات المنشورات وإرسال رسالة خاصة بالعرض.",
+      "messaging.replyToComments": "الرد التلقائي على التعليقات",
+      "messaging.replyToCommentsHint": "رد عام على التعليق + رسالة خاصة",
+      "messaging.commentPolling": "فحص التعليقات الدوري في الخلفية",
+      "messaging.commentPollingHint": "نظام احتياطي في حال تأخر Webhook التعليقات",
+      "messaging.commentReplyText": "نص الرد العام على التعليق",
+      "messaging.pollInterval": "فترة الفحص (ثانية، 10 كحد أدنى)",
+      "messaging.activateFbWebhook": "تفعيل Webhook تعليقات فيسبوك",
+      "messaging.scanCommentsNow": "فحص التعليقات الحديثة الآن",
+      "messaging.diagnostics": "التشخيص",
+      "messaging.smartAiTitle": "الذكاء الاصطناعي والكلمات المفتاحية",
+      "messaging.smartAiDesc": "علّم المساعد معلومات متجرك واضبط الرد على الأسئلة الشائعة والكلمات.",
+      "messaging.smartFaq": "الأسئلة الشائعة وحساب الإجمالي",
+      "messaging.smartFaqHint": "يحسب السعر الإجمالي (المنتج + التوصيل) ويجيب على استفسارات المتجر",
+      "messaging.orderAutoSilence": "صمت تلقائي عند استلام الطلب",
+      "messaging.orderAutoSilenceHint": "يوقف البوت فور إرسال العميل رقم الهاتف أو العنوان",
+      "messaging.storeKnowledge": "قاعدة معرفة المتجر",
+      "messaging.aiSystemPrompt": "تعليمات إضافية للذكاء الاصطناعي (اختياري)",
+      "messaging.replyGeneral": "الرد على التحيات العامة",
+      "messaging.replyGeneralHint": "يرسل رسالة ترحيب للرسائل غير المتعلقة بالسعر أو التوصيل",
+      "messaging.generalReplyText": "نص الترحيب العام",
+      "messaging.customPriceKw": "كلمات السعر المخصصة (مفصولة بفاصلة)",
+      "messaging.customOrderKw": "كلمات الطلب المخصصة",
+      "messaging.ignoreKw": "كلمات يتم تجاهلها",
+      "delivery.settingsTitle": "إعدادات التوصيل والقوالب",
+      "delivery.settingsDesc": "خصص اسم شركة التوصيل، قالب الرد، وصيغة السؤال عن الولاية.",
+      "delivery.saveSettings": "حفظ إعدادات التوصيل",
+      "delivery.enabled": "تفعيل ردود التوصيل",
+      "delivery.enabledHint": "الرد تلقائياً بتسعيرة التوصيل لكل ولاية",
+      "delivery.courierName": "شركة التوصيل",
+      "delivery.deskUnavailableLabel": "عبارة عدم توفر المكتب",
+      "delivery.replyTemplate": "قالب رد التوصيل",
+      "delivery.unavailableMessage": "رسالة عدم توفر التوصيل للولاية",
+      "delivery.askMale": "سؤال الولاية (مذكر)",
+      "delivery.askFemale": "سؤال الولاية (مؤنث)",
+      "delivery.askNeutral": "سؤال الولاية (محايد)",
+      "delivery.bulkTitle": "تعديل جماعي للأسعار",
+      "delivery.bulkDesc": "زيادة/تخفيض جميع الولايات دفعة واحدة أو تحديد سعر موحد.",
+      "delivery.deltaHome": "تعديل للمنزل (+/-)",
+      "delivery.deltaDesk": "تعديل للمكتب (+/-)",
+      "delivery.applyDelta": "تطبيق التعديل",
+      "delivery.flatHome": "سعر موحد للمنزل",
+      "delivery.flatDesk": "سعر موحد للمكتب",
+      "delivery.applyFlat": "تطبيق السعر الموحد",
+      "delivery.resetAll": "إعادة ضبط جميع الولايات للافتراضي",
+      "delivery.addZoneTitle": "إضافة منطقة توصيل مخصصة",
+      "delivery.addZoneDesc": "أضف بلدية أو منطقة جديدة بالإضافة إلى 58 ولاية.",
+      "delivery.zoneCode": "رمز المنطقة (مثلاً 59)",
+      "delivery.zoneAliases": "الأسماء البديلة (مفصولة بفاصلة)",
+      "delivery.zoneNameAr": "الاسم بالعربية",
+      "delivery.zoneNameFr": "الاسم بالفرنسية / اللاتينية",
+      "delivery.homePrice": "سعر المنزل",
+      "delivery.deskPrice": "سعر المكتب (فارغ = غير متوفر)",
+      "delivery.addZoneBtn": "+ إضافة المنطقة",
+      "delivery.zonesTableTitle": "الولايات ومناطق التوصيل",
+      "delivery.zonesTableDesc": "عدّل الأسعار مباشرة واضغط حفظ في أي صف، وشاهد معاينة الرد العربي.",
+      "delivery.searchPlaceholder": "ابحث بالولاية أو الرمز...",
+      "delivery.filterAll": "كل المناطق",
+      "delivery.filterModified": "المعدّلة",
+      "delivery.filterCustom": "المخصصة",
+      "delivery.filterUnavailable": "غير المتوفرة",
+      "delivery.colCode": "الرمز",
+      "delivery.colZone": "المنطقة",
+      "delivery.colHome": "للمنزل",
+      "delivery.colDesk": "للمكتب",
+      "delivery.colAvail": "متوفر",
+      "delivery.colPreview": "معاينة الرد",
+      "delivery.colActions": "إجراءات",
+      "integ.heading": "الربط ومفاتيح الـ API",
+      "integ.subheading": "اربط فيسبوك ماسنجر وإنستغرام وفعّل محركات Gemini أو OpenAI.",
+      "integ.saveAll": "حفظ إعدادات الـ API",
+      "integ.webhookTitle": "إعداد الـ Webhook والأمان",
+      "integ.webhookDesc": "انسخ رابط الـ Callback ورمز التحقق إلى لوحة مطوري ميتا ← Webhooks.",
+      "integ.callbackUrl": "رابط الـ Callback (مكتشف تلقائياً)",
+      "integ.verifyToken": "رمز التحقق (Verify Token)",
+      "integ.publicBaseUrl": "رابط HTTPS العام",
+      "integ.useCurrentHost": "استخدام الرابط الحالي",
+      "integ.publicUrlHint": "مطلوب لكي يتمكن إنستغرام وماسنجر من تحميل الملفات الصوتية.",
+      "integ.adminSecret": "كلمة مرور لوحة التحكم",
+      "integ.adminSecretHint": "يحمي جميع مسارات /api/* بشاشة قفل آمنة.",
+      "integ.metaTitle": "Meta Business Suite (FB & IG)",
+      "integ.metaDesc": "أدخل توكنات الصفحة وإنستغرام واختبر الاتصال مباشرة.",
+      "integ.igGraph": "استخدام Instagram Graph",
+      "integ.testFb": "اختبار فيسبوك",
+      "integ.testIg": "اختبار إنستغرام",
+      "integ.aiTitle": "محركات الذكاء الاصطناعي",
+      "integ.aiDesc": "اختر كيفية تحليل نية العميل واللهجة ومطابقة المنتجات.",
+      "integ.aiProvider": "مزود الذكاء الاصطناعي المفضل",
+      "integ.aiAuto": "تلقائي (Gemini ← OpenAI ← كلمات مفتاحية)",
+      "integ.aiKeyword": "كلمات مفتاحية فقط (بدون API)",
+      "integ.testGemini": "اختبار Gemini",
+      "integ.testOpenai": "اختبار OpenAI",
+      "orders.title": "طلبات العملاء",
+      "orders.desc": "تُسجّل تلقائياً عندما يرسل العميل رقم هاتفه أو اسمه أو عنوانه.",
+      "orders.searchPlaceholder": "ابحث بالاسم، الهاتف، الولاية...",
+      "orders.allStatuses": "كل الحالات",
+      "orders.statusNew": "جديد",
+      "orders.statusConfirmed": "مؤكد",
+      "orders.statusShipped": "تم الشحن",
+      "orders.statusCancelled": "ملغى",
+      "orders.exportCsv": "تصدير CSV",
+      "orders.colTime": "الوقت",
+      "orders.colChannel": "القناة",
+      "orders.colCustomer": "العميل",
+      "orders.colPhone": "الهاتف",
+      "orders.colWilaya": "الولاية / الموقع",
+      "orders.colProduct": "المنتج",
+      "orders.colMessage": "الرسالة",
+      "orders.colStatus": "الحالة",
+      "orders.colActions": "إجراءات",
+      "logs.title": "سجل النشاط",
+      "logs.desc": "سجل مباشر للرسائل الواردة وقرارات الذكاء الاصطناعي والردود الصوتية والأخطاء.",
+      "logs.clear": "مسح السجلات",
+      "logs.colTime": "الوقت",
+      "logs.colChannel": "القناة",
+      "logs.colAction": "الإجراء",
+      "logs.colDetails": "التفاصيل",
+      "brand.title": "العلامة التجارية والهوية",
+      "brand.desc": "خصص اسم المساعد، اسم المتجر، اللون الرئيسي وصفحات الخصوصية وحذف البيانات.",
+      "brand.previewPrivacy": "معاينة الخصوصية",
+      "brand.previewDeletion": "معاينة حذف البيانات",
+      "brand.save": "حفظ الهوية",
+      "brand.agentName": "اسم المساعد",
+      "brand.storeName": "اسم المتجر",
+      "brand.storeTagline": "وصف المتجر",
+      "brand.contactEmail": "بريد الدعم والتواصل",
+      "brand.primaryColor": "لون العلامة الرئيسي",
+      "brand.uiLanguage": "لغة لوحة التحكم الافتراضية",
+      "brand.privacyText": "نص سياسة الخصوصية المخصص (اختياري)",
+      "brand.deletionText": "نص تعليمات حذف البيانات المخصص (اختياري)",
+      "unlock.title": "لوحة التحكم محمية",
+      "unlock.desc": "أدخل رمز ADMIN_SECRET لفتح لوحة تحكم AY-MA.",
+      "unlock.label": "رمز الإدارة (Admin Secret)",
+      "unlock.submit": "فتح لوحة التحكم",
+    },
+  };
+
+  const state = {
+    status: null,
+    config: null,
+    tariffs: [],
+    orders: [],
+    logs: [],
+    activeTab: "tab-overview",
+    lang: localStorage.getItem(STORAGE_LANG) || "en",
+    theme: localStorage.getItem(STORAGE_THEME) || "light",
+    simMessages: [],
+    confirmCallback: null,
+  };
+
+  const $ = (id) => document.getElementById(id);
+
+  function t(key) {
+    return (I18N[state.lang] && I18N[state.lang][key]) || I18N.en[key] || key;
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? "").replace(/[&<>"']/g, (m) => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;",
+    })[m]);
+  }
+
+  function hasArabic(text) {
+    return /[\u0600-\u06FF]/.test(String(text || ""));
+  }
+
+  function getAdminSecret() {
+    return localStorage.getItem(STORAGE_SECRET) || "";
+  }
+
+  function showToast(message, type = "info") {
+    const container = $("toastContainer");
+    const el = document.createElement("div");
+    el.className = `toast ${type === "success" ? "is-success" : type === "error" ? "is-error" : ""}`;
+    el.textContent = message;
+    container.appendChild(el);
+    setTimeout(() => {
+      el.remove();
+    }, 3800);
+  }
+
+  function openUnlockModal(errorMsg = "") {
+    $("unlockModal").classList.remove("hidden");
+    const errEl = $("unlockError");
+    if (errorMsg) {
+      errEl.textContent = errorMsg;
+      errEl.classList.remove("hidden");
+    } else {
+      errEl.classList.add("hidden");
+    }
+    setTimeout(() => $("unlockSecretInput").focus(), 50);
+  }
+
+  function closeUnlockModal() {
+    $("unlockModal").classList.add("hidden");
+    $("unlockError").classList.add("hidden");
+    $("unlockSecretInput").value = "";
+  }
+
+  function openConfirm({ title, message, onConfirm }) {
+    $("confirmTitle").textContent = title || t("common.confirm");
+    $("confirmMessage").textContent = message || "";
+    state.confirmCallback = onConfirm;
+    $("confirmModal").classList.remove("hidden");
+  }
+
+  function closeConfirm() {
+    $("confirmModal").classList.add("hidden");
+    state.confirmCallback = null;
+  }
+
+  async function apiFetch(url, options = {}) {
+    const headers = new Headers(options.headers || {});
+    const secret = getAdminSecret();
+    if (secret) {
+      headers.set("x-admin-secret", secret);
+    }
+    const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
+    if (!isFormData && options.body && !headers.has("Content-Type")) {
+      headers.set("Content-Type", "application/json");
+    }
+    const res = await fetch(url, { ...options, headers });
+    if (res.status === 401) {
+      openUnlockModal(secret ? "Invalid ADMIN_SECRET. Please try again." : "");
+      throw new Error("Unauthorized (401)");
+    }
+    return res;
+  }
+
+  async function apiJson(url, options = {}) {
+    const res = await apiFetch(url, options);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || `HTTP ${res.status}`);
+    }
+    return data;
+  }
+
+  function applyTheme(theme) {
+    const next = theme === "dark" ? "dark" : "light";
+    state.theme = next;
+    localStorage.setItem(STORAGE_THEME, next);
+    document.documentElement.setAttribute("data-theme", next);
+    $("themeIconSun").classList.toggle("hidden", next !== "dark");
+    $("themeIconMoon").classList.toggle("hidden", next === "dark");
+  }
+
+  function applyLanguage(lang) {
+    const next = ["en", "fr", "ar"].includes(lang) ? lang : "en";
+    state.lang = next;
+    localStorage.setItem(STORAGE_LANG, next);
+    document.documentElement.lang = next;
+    document.documentElement.dir = next === "ar" ? "rtl" : "ltr";
+
+    document.querySelectorAll("#langSwitcher button").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.lang === next);
+    });
+
+    document.querySelectorAll("[data-i18n]").forEach((el) => {
+      const key = el.getAttribute("data-i18n");
+      if (key) el.textContent = t(key);
+    });
+
+    document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
+      const key = el.getAttribute("data-i18n-placeholder");
+      if (key) el.setAttribute("placeholder", t(key));
+    });
+
+    const activeNav = document.querySelector(`.nav-item[data-tab="${state.activeTab}"]`);
+    if (activeNav) {
+      const span = activeNav.querySelector("[data-i18n]");
+      if (span) $("topbarTitle").textContent = span.textContent;
+    }
+
+    renderStatus();
+    renderChecklist();
+    renderProducts();
+    renderVoiceList();
+    renderTariffsTable();
+    renderOrdersTable();
+    renderLogsTable();
+    renderSimThread();
+  }
+
+  function applyBrandColor(hex) {
+    if (!/^#[0-9a-fA-F]{6}$/.test(String(hex || ""))) return;
+    document.documentElement.style.setProperty("--brand-accent", hex);
+    const r = parseInt(hex.slice(1, 3), 16);
+    const g = parseInt(hex.slice(3, 5), 16);
+    const b = parseInt(hex.slice(5, 7), 16);
+    document.documentElement.style.setProperty("--brand-accent-soft", `rgba(${r}, ${g}, ${b}, 0.12)`);
+  }
+
+  function switchTab(tabId) {
+    state.activeTab = tabId;
+    document.querySelectorAll(".tab-panel").forEach((p) => {
+      p.classList.toggle("active", p.id === tabId);
+    });
+    document.querySelectorAll(".nav-item").forEach((btn) => {
+      const isMatch = btn.dataset.tab === tabId;
+      btn.classList.toggle("active", isMatch);
+      if (isMatch) {
+        const span = btn.querySelector("[data-i18n]");
+        if (span) $("topbarTitle").textContent = span.textContent;
+      }
+    });
+    closeMobileSidebar();
+    if (tabId === "tab-delivery" && state.tariffs.length === 0) {
+      loadTariffs().catch(() => {});
+    }
+    if (tabId === "tab-orders") {
+      loadOrdersAndLogs().catch(() => {});
+    }
+  }
+
+  function closeMobileSidebar() {
+    $("sidebar").classList.remove("open");
+    $("sidebarBackdrop").classList.remove("open");
+  }
+
+  function setupEyeToggles() {
+    document.querySelectorAll("[data-toggle-eye]").forEach((btn) => {
+      btn.innerHTML = EYE_OPEN_SVG;
+      btn.addEventListener("click", () => {
+        const input = $(btn.dataset.toggleEye);
+        if (!input) return;
+        const showing = input.type === "text";
+        input.type = showing ? "password" : "text";
+        btn.innerHTML = showing ? EYE_OPEN_SVG : EYE_CLOSED_SVG;
+      });
+    });
+  }
+
+  function setupVariableChips() {
+    document.querySelectorAll(".var-chips").forEach((group) => {
+      const targetId = group.dataset.target;
+      group.querySelectorAll(".var-chip").forEach((chip) => {
+        chip.addEventListener("click", () => {
+          const input = $(targetId);
+          if (!input) return;
+          const token = chip.dataset.var || "";
+          const start = input.selectionStart ?? input.value.length;
+          const end = input.selectionEnd ?? input.value.length;
+          input.value = input.value.slice(0, start) + token + input.value.slice(end);
+          input.focus();
+          const pos = start + token.length;
+          input.setSelectionRange(pos, pos);
+        });
+      });
+    });
+  }
+
+  // Renderers
+  function renderStatus() {
+    const s = state.status;
+    if (!s) return;
+
+    const running = s.enabled !== false;
+    const statusLabel = running ? t("status.running") : t("status.stopped");
+    const toggleLabel = running ? t("action.pauseAgent") : t("action.startAgent");
+    const toggleFull = running ? t("action.pauseAgentFull") : t("action.startAgentFull");
+
+    $("agentStatusPill").className = `status-pill ${running ? "is-running" : "is-stopped"}`;
+    $("agentStatusText").textContent = statusLabel;
+    $("agentToggleLabel").textContent = toggleLabel;
+    $("agentToggleIcon").innerHTML = running
+      ? '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>'
+      : '<polygon points="5 3 19 12 5 21 5 3"/>';
+
+    $("heroStatusBadge").className = `status-pill ${running ? "is-running" : "is-stopped"}`;
+    $("heroStatusLabel").textContent = statusLabel;
+    $("heroToggleLabel").textContent = toggleFull;
+
+    const agentName = s.agentName || "AY-MA";
+    const storeName = s.storeName || "My Store";
+    $("sidebarAgentName").textContent = agentName;
+    $("sidebarStoreName").textContent = storeName;
+    $("heroAgentName").textContent = agentName;
+    $("heroStoreName").textContent = storeName;
+
+    if (state.config?.brand?.storeTagline) {
+      $("heroTagline").textContent = state.config.brand.storeTagline;
+    } else {
+      $("heroTagline").textContent = t("overview.heroDesc");
+    }
+
+    // Mini readiness badges
+    $("badgeVoice").className = `mini-badge ${s.voice?.ready ? "is-ok" : "is-warn"}`;
+    $("badgeFacebook").className = `mini-badge ${s.integrations?.facebookTokenConfigured ? "is-ok" : "is-warn"}`;
+    $("badgeInstagram").className = `mini-badge ${s.integrations?.instagramTokenConfigured ? "is-ok" : "is-warn"}`;
+    const hasAi = s.integrations?.geminiConfigured || s.integrations?.openaiConfigured;
+    $("badgeAi").className = `mini-badge ${hasAi ? "is-ok" : ""}`;
+    $("badgeAiText").textContent = (s.integrations?.aiProvider || "AI").split(" ")[0].toUpperCase();
+
+    // Lock button visibility
+    $("lockSecretBtn").classList.toggle("hidden", !s.integrations?.adminSecretConfigured);
+
+    // KPIs
+    const stats = s.stats || {};
+    $("kpiTotalOrders").textContent = stats.totalOrders ?? 0;
+    $("kpiNewOrders").textContent = stats.newOrders ?? 0;
+    $("kpiPriceReplies").textContent = stats.priceReplies ?? 0;
+    $("kpiDeliveryReplies").textContent = stats.deliveryReplies ?? 0;
+    $("kpiCommentReplies").textContent = stats.commentReplies ?? 0;
+
+    // Voice readiness pill in messaging tab
+    const voicePill = $("voiceModeIndicator");
+    if (voicePill) {
+      const ready = Boolean(s.voice?.ready);
+      voicePill.className = `pill-badge ${ready ? "is-ok" : "is-warn"}`;
+      voicePill.textContent = ready ? `${t("common.ready")} (${s.voice.mode})` : t("common.needed");
+    }
+  }
+
+  function renderChecklist() {
+    const container = $("readinessChecklist");
+    if (!container || !state.status) return;
+    const s = state.status;
+    const integ = s.integrations || {};
+    const products = state.config?.products || [];
+    const hasProduct = products.some((p) => p.active !== false && Number(p.price) > 0);
+
+    const items = [
+      {
+        ok: Boolean(integ.publicBaseUrlConfigured),
+        title: t("check.publicUrl"),
+        sub: t("check.publicUrlSub"),
+        tab: "tab-integrations",
+      },
+      {
+        ok: Boolean(s.voice?.ready),
+        title: t("check.voice"),
+        sub: t("check.voiceSub"),
+        tab: "tab-messaging",
+      },
+      {
+        ok: Boolean(integ.facebookTokenConfigured || integ.instagramTokenConfigured),
+        title: t("check.meta"),
+        sub: t("check.metaSub"),
+        tab: "tab-integrations",
+      },
+      {
+        ok: Boolean(integ.geminiConfigured || integ.openaiConfigured),
+        title: t("check.ai"),
+        sub: t("check.aiSub"),
+        tab: "tab-integrations",
+      },
+      {
+        ok: hasProduct,
+        title: t("check.products"),
+        sub: t("check.productsSub"),
+        tab: "tab-products",
+      },
+    ];
+
+    const readyCount = items.filter((i) => i.ok).length;
+    const scoreEl = $("readinessScore");
+    scoreEl.textContent = `${readyCount}/${items.length}`;
+    scoreEl.className = `pill-badge ${readyCount === items.length ? "is-ok" : "is-warn"}`;
+
+    container.innerHTML = items
+      .map(
+        (item) => `
+      <div class="checklist-item">
+        <div class="checklist-left">
+          <span class="check-icon ${item.ok ? "ready" : "pending"}">${item.ok ? "✓" : "!"}</span>
+          <div class="checklist-text">
+            <span class="checklist-title">${escapeHtml(item.title)}</span>
+            <span class="checklist-sub">${escapeHtml(item.sub)}</span>
+          </div>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" data-jump="${item.tab}">
+          ${escapeHtml(item.ok ? t("common.ready") : t("common.configure"))}
+        </button>
+      </div>`
+      )
+      .join("");
+
+    container.querySelectorAll("[data-jump]").forEach((btn) => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.jump));
+    });
+  }
+
+  function populateConfigForms() {
+    const cfg = state.config;
+    if (!cfg) return;
+
+    // Pricing
+    $("pricingCurrencyLabel").value = cfg.pricing?.currencyLabel || "DA";
+    $("pricingCurrencyArabic").value = cfg.pricing?.currencyArabic || "دج";
+    $("pricingEnableAlfDisplay").checked = cfg.pricing?.enableAlfDisplay !== false;
+
+    // Messaging & Channels
+    $("chanFacebook").checked = cfg.channels?.facebook !== false;
+    $("chanInstagram").checked = cfg.channels?.instagram !== false;
+    $("msgVoiceUrl").value = cfg.messaging?.voiceUrl || "";
+    $("msgSendOrder").value = cfg.messaging?.sendOrder || "text_then_voice";
+    $("msgPriceReplyText").value = cfg.messaging?.priceReplyText || "";
+    $("msgCooldownMinutes").value = cfg.messaging?.replyCooldownMinutes ?? 1440;
+    $("msgTakeoverMinutes").value = cfg.messaging?.humanTakeoverMinutes ?? 30;
+    $("msgReplyToComments").checked = cfg.messaging?.replyToComments !== false;
+    $("msgCommentReplyText").value = cfg.messaging?.commentReplyText || "";
+    $("msgCommentPollingEnabled").checked = cfg.messaging?.commentPollingEnabled !== false;
+    $("msgCommentPollIntervalSeconds").value = cfg.messaging?.commentPollIntervalSeconds ?? 45;
+    $("msgSmartFaqReplies").checked = cfg.messaging?.smartFaqReplies !== false;
+    $("msgOrderAutoSilence").checked = cfg.messaging?.orderAutoSilence !== false;
+    $("msgStoreKnowledge").value = cfg.messaging?.storeKnowledge || "";
+    $("msgAiSystemPrompt").value = cfg.messaging?.aiSystemPrompt || "";
+    $("msgReplyToGeneral").checked = cfg.messaging?.replyToGeneralMessages === true;
+    $("msgGeneralReplyText").value = cfg.messaging?.generalReplyText || "";
+    $("msgCustomPriceKeywords").value = (cfg.messaging?.customPriceKeywords || []).join(", ");
+    $("msgCustomOrderKeywords").value = (cfg.messaging?.customOrderKeywords || []).join(", ");
+    $("msgIgnoreKeywords").value = (cfg.messaging?.ignoreKeywords || []).join(", ");
+
+    // Delivery
+    $("delivEnabled").checked = cfg.delivery?.enabled !== false;
+    $("delivCourierName").value = cfg.delivery?.courierName || "";
+    $("delivDeskUnavailableLabel").value = cfg.delivery?.deskUnavailableLabel || "";
+    $("delivUnavailableMessage").value = cfg.delivery?.unavailableMessage || "";
+    $("delivReplyTemplate").value = cfg.delivery?.replyTemplate || "";
+    $("delivAskMale").value = cfg.delivery?.askPrompts?.male || "";
+    $("delivAskFemale").value = cfg.delivery?.askPrompts?.female || "";
+    $("delivAskNeutral").value = cfg.delivery?.askPrompts?.neutral || "";
+
+    // Integrations
+    const integ = cfg.integrations || {};
+    const baseUrl = integ.publicBaseUrl || state.status?.detectedBaseUrl || window.location.origin;
+    $("webhookCallbackUrl").value = `${baseUrl.replace(/\/+$/, "")}/webhook`;
+    $("integVerifyToken").value = integ.metaVerifyToken || "";
+    $("integPublicBaseUrl").value = integ.publicBaseUrl || "";
+    $("integAdminSecret").value = integ.adminSecret || "";
+    $("integAppSecret").value = integ.metaAppSecret || "";
+    $("integPageId").value = integ.metaPageId || "";
+    $("integGraphVersion").value = integ.metaGraphApiVersion || "v21.0";
+    $("integPageToken").value = integ.metaPageAccessToken || "";
+    $("integIgAccountId").value = integ.metaIgAccountId || "";
+    $("integIgUseGraph").checked = integ.metaIgUseInstagramGraph === true;
+    $("integIgToken").value = integ.metaIgAccessToken || "";
+    $("integAiProvider").value = integ.aiProvider || "auto";
+    $("integGeminiKey").value = integ.geminiApiKey || "";
+    $("integGeminiModel").value = integ.geminiModel || "gemini-2.5-flash";
+    $("integOpenaiKey").value = integ.openaiApiKey || "";
+    $("integOpenaiModel").value = integ.openaiModel || "gpt-4o-mini";
+
+    // Brand
+    const brand = cfg.brand || {};
+    $("brandAgentName").value = brand.agentName || "AY-MA";
+    $("brandStoreName").value = brand.storeName || "";
+    $("brandStoreTagline").value = brand.storeTagline || "";
+    $("brandContactEmail").value = brand.contactEmail || "";
+    const color = /^#[0-9a-fA-F]{6}$/.test(brand.primaryColor || "") ? brand.primaryColor : "#0284c7";
+    $("brandPrimaryColor").value = color;
+    $("brandPrimaryColorHex").value = color;
+    applyBrandColor(color);
+    $("brandUiLanguage").value = brand.uiLanguage || "en";
+    $("brandPrivacyText").value = brand.privacyPolicyText || "";
+    $("brandDataDeletionText").value = brand.dataDeletionText || "";
+  }
+
+  function renderProducts() {
+    const grid = $("productsGrid");
+    if (!grid || !state.config) return;
+    const products = state.config.products || [];
+    const currency = state.config.pricing?.currencyLabel || "DA";
+    const enableAlf = state.config.pricing?.enableAlfDisplay !== false;
+
+    if (products.length === 0) {
+      grid.innerHTML = `<p class="card-desc">No products configured.</p>`;
+      return;
+    }
+
+    grid.innerHTML = products
+      .map((p) => {
+        const alf = enableAlf ? ` <span class="field-hint">(${Math.round(p.price / 10)} ألف)</span>` : "";
+        const keywords = (p.keywords || [])
+          .map((k) => `<span class="kw-pill">${escapeHtml(k)}</span>`)
+          .join("");
+        const voiceBadge = p.voiceUrl
+          ? "External URL"
+          : p.voiceFile
+          ? p.voiceFile
+          : "Global voice";
+        return `
+        <article class="product-card">
+          <div class="product-card-top">
+            <div>
+              <h3 class="product-name">${escapeHtml(p.name)}</h3>
+              ${p.variants ? `<div class="field-hint">${escapeHtml(p.variants)}</div>` : ""}
+            </div>
+            <div class="product-price">${escapeHtml(p.price)} ${escapeHtml(currency)}${alf}</div>
+          </div>
+          <div class="product-badges">
+            ${p.isDefault ? '<span class="pill-badge is-ok">Default</span>' : ""}
+            <span class="pill-badge ${p.active !== false ? "" : "is-warn"}">${p.active !== false ? "Active" : "Inactive"}</span>
+            <span class="pill-badge">${escapeHtml(voiceBadge)}</span>
+          </div>
+          ${p.description ? `<p class="card-desc" dir="auto">${escapeHtml(p.description)}</p>` : ""}
+          ${keywords ? `<div class="kw-list">${keywords}</div>` : ""}
+          <div class="product-actions">
+            <button type="button" class="btn btn-secondary btn-sm" data-edit-prod="${escapeHtml(p.id)}">${escapeHtml(t("common.edit"))}</button>
+            <button type="button" class="btn btn-danger-outline btn-sm" data-del-prod="${escapeHtml(p.id)}">${escapeHtml(t("common.delete"))}</button>
+          </div>
+        </article>`;
+      })
+      .join("");
+
+    grid.querySelectorAll("[data-edit-prod]").forEach((btn) => {
+      btn.addEventListener("click", () => openProductModal(btn.dataset.editProd));
+    });
+    grid.querySelectorAll("[data-del-prod]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const prod = products.find((p) => p.id === btn.dataset.delProd);
+        openConfirm({
+          title: t("common.delete"),
+          message: `Delete "${prod?.name || "Product"}"?`,
+          onConfirm: async () => {
+            try {
+              const res = await apiJson(`/api/products/${encodeURIComponent(btn.dataset.delProd)}`, {
+                method: "DELETE",
+              });
+              state.config.products = res.products;
+              renderProducts();
+              renderChecklist();
+              showToast("Product deleted", "success");
+            } catch (err) {
+              showToast(err.message, "error");
+            }
+          },
+        });
+      });
+    });
+  }
+
+  function populateProductVoiceOptions(selected = "") {
+    const sel = $("prodVoiceFile");
+    const files = state.status?.availableAudioFiles || [];
+    const options = ['<option value="">(Use global default)</option>'];
+    for (const f of files) {
+      options.push(`<option value="${escapeHtml(f)}">${escapeHtml(f)}</option>`);
+    }
+    if (selected && !files.includes(selected)) {
+      options.push(`<option value="${escapeHtml(selected)}">${escapeHtml(selected)} (missing)</option>`);
+    }
+    sel.innerHTML = options.join("");
+    sel.value = selected || "";
+  }
+
+  function openProductModal(productId = null) {
+    const form = $("productForm");
+    form.reset();
+    const prod = productId
+      ? (state.config?.products || []).find((p) => p.id === productId)
+      : null;
+
+    $("productModalTitle").textContent = prod ? `${t("common.edit")}: ${prod.name}` : t("products.addProduct");
+    $("prodEditId").value = prod ? prod.id : "";
+    $("prodName").value = prod ? prod.name : "";
+    $("prodPrice").value = prod ? prod.price : state.config?.pricing?.defaultPrice ?? 2500;
+    $("prodVariants").value = prod ? prod.variants || "" : "";
+    $("prodKeywords").value = prod ? (prod.keywords || []).join(", ") : "";
+    $("prodDescription").value = prod ? prod.description || "" : "";
+    $("prodPriceReplyText").value = prod ? prod.priceReplyText || "" : "";
+    populateProductVoiceOptions(prod ? prod.voiceFile || "" : "");
+    $("prodVoiceUrl").value = prod ? prod.voiceUrl || "" : "";
+    $("prodActive").checked = prod ? prod.active !== false : true;
+    $("prodIsDefault").checked = prod ? Boolean(prod.isDefault) : false;
+
+    $("productModal").classList.remove("hidden");
+  }
+
+  function closeProductModal() {
+    $("productModal").classList.add("hidden");
+  }
+
+  function renderVoiceList() {
+    const list = $("voiceFilesList");
+    if (!list || !state.status) return;
+    const files = state.status.availableAudioFiles || [];
+    const activeFile = state.config?.messaging?.voiceFile || "";
+
+    if (files.length === 0) {
+      list.innerHTML = `<p class="card-desc">No audio files uploaded yet.</p>`;
+      return;
+    }
+
+    list.innerHTML = files
+      .map((file) => {
+        const isActive = file === activeFile;
+        return `
+        <div class="voice-file-item">
+          <div class="voice-file-head">
+            <span class="mono">${escapeHtml(file)}</span>
+            <div class="btn-row">
+              ${isActive ? '<span class="pill-badge is-ok">Active</span>' : `<button type="button" class="btn btn-secondary btn-sm" data-activate-voice="${escapeHtml(file)}">Set Active</button>`}
+              <button type="button" class="btn btn-danger-outline btn-sm" data-delete-voice="${escapeHtml(file)}">${escapeHtml(t("common.delete"))}</button>
+            </div>
+          </div>
+          <audio controls preload="none" src="/media/${encodeURIComponent(file)}"></audio>
+        </div>`;
+      })
+      .join("");
+
+    list.querySelectorAll("[data-activate-voice]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        try {
+          const updated = await apiJson("/api/config", {
+            method: "PUT",
+            body: JSON.stringify({
+              messaging: { voiceFile: btn.dataset.activateVoice, voiceUrl: "" },
+            }),
+          });
+          state.config = updated;
+          await refreshStatusOnly();
+          populateConfigForms();
+          renderVoiceList();
+          renderChecklist();
+          showToast(`Active voice set to ${btn.dataset.activateVoice}`, "success");
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      });
+    });
+
+    list.querySelectorAll("[data-delete-voice]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const fname = btn.dataset.deleteVoice;
+        openConfirm({
+          title: t("common.delete"),
+          message: `Delete audio file "${fname}"?`,
+          onConfirm: async () => {
+            try {
+              await apiJson(`/api/voice/${encodeURIComponent(fname)}`, { method: "DELETE" });
+              await loadAll();
+              showToast(`Deleted ${fname}`, "success");
+            } catch (err) {
+              showToast(err.message, "error");
+            }
+          },
+        });
+      });
+    });
+  }
+
+  async function uploadVoiceFile(file) {
+    if (!file) return;
+    const form = new FormData();
+    form.append("voice", file);
+    try {
+      showToast(`Uploading ${file.name}...`);
+      const res = await apiJson("/api/voice?setActive=true", {
+        method: "POST",
+        body: form,
+      });
+      state.config = res.config;
+      await refreshStatusOnly();
+      populateConfigForms();
+      renderVoiceList();
+      renderChecklist();
+      showToast(`Uploaded & activated ${res.filename}`, "success");
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  }
+
+  function renderTariffsTable() {
+    const tbody = $("tariffsTableBody");
+    if (!tbody) return;
+    const search = ($("tariffsSearch").value || "").trim().toLowerCase();
+    const filter = $("tariffsFilter").value || "all";
+
+    const filtered = state.tariffs.filter((z) => {
+      if (filter === "overridden" && !z.isOverridden) return false;
+      if (filter === "custom" && !z.isCustom) return false;
+      if (filter === "unavailable" && z.available !== false) return false;
+      if (!search) return true;
+      const hay = [
+        String(z.code),
+        z.nameAr || "",
+        z.nameFr || "",
+        ...(z.aliases || []),
+      ]
+        .join(" ")
+        .toLowerCase();
+      return hay.includes(search);
+    });
+
+    if (filtered.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="7" class="card-desc">No matching delivery zones found.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = filtered
+      .map((z) => {
+        const deskVal = z.deskPrice === null || z.deskPrice === undefined ? "" : z.deskPrice;
+        return `
+        <tr data-zone-code="${z.code}">
+          <td>
+            <span class="mono">${z.code}</span>
+            ${z.isCustom ? '<div class="pill-badge">Custom</div>' : ""}
+            ${z.isOverridden ? '<div class="pill-badge is-warn">Modified</div>' : ""}
+          </td>
+          <td>
+            <div dir="rtl"><strong>${escapeHtml(z.nameAr)}</strong></div>
+            <div class="field-hint">${escapeHtml(z.nameFr)}</div>
+          </td>
+          <td>
+            <input type="number" min="0" class="input input-sm tariff-price-input js-home" value="${z.homePrice}" />
+          </td>
+          <td>
+            <input type="number" min="0" class="input input-sm tariff-price-input js-desk" value="${deskVal}" placeholder="N/A" />
+          </td>
+          <td>
+            <input type="checkbox" class="switch js-avail" ${z.available !== false ? "checked" : ""} />
+          </td>
+          <td>
+            <div class="preview-snippet" dir="rtl">${escapeHtml(z.replyText)}</div>
+          </td>
+          <td>
+            <div class="btn-row wrap">
+              <button type="button" class="btn btn-primary btn-sm js-save-zone">${escapeHtml(t("common.save"))}</button>
+              ${z.isOverridden ? `<button type="button" class="btn btn-secondary btn-sm js-reset-zone">${escapeHtml(t("common.reset"))}</button>` : ""}
+              ${z.isCustom ? `<button type="button" class="btn btn-danger-outline btn-sm js-del-zone">${escapeHtml(t("common.delete"))}</button>` : ""}
+            </div>
+          </td>
+        </tr>`;
+      })
+      .join("");
+
+    tbody.querySelectorAll("tr[data-zone-code]").forEach((row) => {
+      const code = Number(row.dataset.zoneCode);
+      row.querySelector(".js-save-zone")?.addEventListener("click", async () => {
+        const homePrice = Number(row.querySelector(".js-home").value);
+        const deskRaw = row.querySelector(".js-desk").value.trim();
+        const available = row.querySelector(".js-avail").checked;
+        try {
+          await apiJson("/api/tariffs", {
+            method: "PUT",
+            body: JSON.stringify({
+              code,
+              homePrice,
+              deskPrice: deskRaw === "" ? null : Number(deskRaw),
+              available,
+            }),
+          });
+          await loadTariffs();
+          showToast(`Saved zone ${code}`, "success");
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      });
+
+      row.querySelector(".js-reset-zone")?.addEventListener("click", async () => {
+        try {
+          await apiJson("/api/tariffs", {
+            method: "PUT",
+            body: JSON.stringify({ code, reset: true }),
+          });
+          await loadTariffs();
+          showToast(`Reset zone ${code} to default`, "success");
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      });
+
+      row.querySelector(".js-del-zone")?.addEventListener("click", () => {
+        openConfirm({
+          title: t("common.delete"),
+          message: `Delete custom zone #${code}?`,
+          onConfirm: async () => {
+            try {
+              await apiJson(`/api/tariffs/zones/${code}`, { method: "DELETE" });
+              await loadTariffs();
+              showToast(`Deleted custom zone ${code}`, "success");
+            } catch (err) {
+              showToast(err.message, "error");
+            }
+          },
+        });
+      });
+    });
+  }
+
+  function renderOrdersTable() {
+    const tbody = $("ordersTableBody");
+    if (!tbody) return;
+    const search = ($("ordersSearch").value || "").trim().toLowerCase();
+    const statusFilter = $("ordersStatusFilter").value || "all";
+
+    const filtered = state.orders.filter((o) => {
+      const st = o.status || "new";
+      if (statusFilter !== "all" && st !== statusFilter) return false;
+      if (!search) return true;
+      const hay = [o.name, o.phone, o.wilaya, o.location, o.productName, o.rawText]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return hay.includes(search);
+    });
+
+    if (filtered.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="9" class="card-desc">No orders recorded yet.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = filtered
+      .map((o) => {
+        const st = o.status || "new";
+        const timeStr = o.timestamp ? new Date(o.timestamp).toLocaleString() : "";
+        const ch = (o.channel || "dm").toUpperCase();
+        const loc = [o.wilaya, o.location].filter(Boolean).join(" — ") || "—";
+        return `
+        <tr data-order-id="${escapeHtml(o.id)}">
+          <td class="mono">${escapeHtml(timeStr)}</td>
+          <td><span class="pill-badge">${escapeHtml(ch)}</span></td>
+          <td>${escapeHtml(o.name || "—")}</td>
+          <td class="mono">${escapeHtml(o.phone || "—")}</td>
+          <td dir="auto">${escapeHtml(loc)}</td>
+          <td>${escapeHtml(o.productName || "—")}</td>
+          <td dir="auto" title="${escapeHtml(o.rawText || "")}">${escapeHtml((o.rawText || "").slice(0, 48))}${(o.rawText || "").length > 48 ? "…" : ""}</td>
+          <td>
+            <select class="input input-sm js-order-status">
+              <option value="new" ${st === "new" ? "selected" : ""}>${escapeHtml(t("orders.statusNew"))}</option>
+              <option value="confirmed" ${st === "confirmed" ? "selected" : ""}>${escapeHtml(t("orders.statusConfirmed"))}</option>
+              <option value="shipped" ${st === "shipped" ? "selected" : ""}>${escapeHtml(t("orders.statusShipped"))}</option>
+              <option value="cancelled" ${st === "cancelled" ? "selected" : ""}>${escapeHtml(t("orders.statusCancelled"))}</option>
+            </select>
+          </td>
+          <td>
+            <button type="button" class="btn btn-danger-outline btn-sm js-del-order">${escapeHtml(t("common.delete"))}</button>
+          </td>
+        </tr>`;
+      })
+      .join("");
+
+    tbody.querySelectorAll("tr[data-order-id]").forEach((row) => {
+      const id = row.dataset.orderId;
+      row.querySelector(".js-order-status")?.addEventListener("change", async (e) => {
+        try {
+          await apiJson(`/api/orders/${encodeURIComponent(id)}`, {
+            method: "PATCH",
+            body: JSON.stringify({ status: e.target.value }),
+          });
+          await refreshStatusOnly();
+          showToast("Order status updated", "success");
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      });
+      row.querySelector(".js-del-order")?.addEventListener("click", () => {
+        openConfirm({
+          title: t("common.delete"),
+          message: "Delete this customer order?",
+          onConfirm: async () => {
+            try {
+              await apiJson(`/api/orders/${encodeURIComponent(id)}`, { method: "DELETE" });
+              await loadOrdersAndLogs();
+              await refreshStatusOnly();
+              showToast("Order deleted", "success");
+            } catch (err) {
+              showToast(err.message, "error");
+            }
+          },
+        });
+      });
+    });
+  }
+
+  function renderLogsTable() {
+    const tbody = $("logsTableBody");
+    if (!tbody) return;
+    if (state.logs.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="4" class="card-desc">No activity logs yet.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = state.logs
+      .map((l) => {
+        const timeStr = l.timestamp ? new Date(l.timestamp).toLocaleString() : "";
+        const ch = (l.channel || "system").toUpperCase();
+        const detailsParts = [];
+        if (l.product) detailsParts.push(`[${l.product}]`);
+        if (l.provider) detailsParts.push(`(${l.provider})`);
+        if (l.incomingText) detailsParts.push(`"${l.incomingText}"`);
+        if (l.reason) detailsParts.push(l.reason);
+        if (l.error) detailsParts.push(`Error: ${l.error}`);
+        if (l.filename) detailsParts.push(`File: ${l.filename}`);
+        const details = detailsParts.join(" · ") || "—";
+        const isErr = String(l.action || "").includes("error") || String(l.action || "").includes("failed") || Boolean(l.error);
+        return `
+        <tr>
+          <td class="mono">${escapeHtml(timeStr)}</td>
+          <td><span class="pill-badge">${escapeHtml(ch)}</span></td>
+          <td><span class="pill-badge ${isErr ? "is-warn" : ""}">${escapeHtml(l.action || "event")}</span></td>
+          <td dir="auto">${escapeHtml(details)}</td>
+        </tr>`;
+      })
+      .join("");
+  }
+
+  function renderSimThread() {
+    const thread = $("simChatThread");
+    if (!thread) return;
+    if (state.simMessages.length === 0) {
+      thread.innerHTML = `<div class="chat-empty"><p>${escapeHtml(t("sim.empty"))}</p></div>`;
+      return;
+    }
+
+    thread.innerHTML = state.simMessages
+      .map((m) => {
+        if (m.role === "user") {
+          const dir = hasArabic(m.text) ? 'dir="rtl"' : 'dir="ltr"';
+          return `
+          <div class="chat-msg is-user">
+            <div class="chat-bubble" ${dir}>${escapeHtml(m.text)}</div>
+          </div>`;
+        }
+        const meta = [];
+        if (m.analysis?.provider) meta.push(`<span class="meta-tag">${escapeHtml(m.analysis.provider)}</span>`);
+        if (m.analysis?.product) meta.push(`<span class="meta-tag">${escapeHtml(m.analysis.product)}</span>`);
+        if (m.analysis?.reason) meta.push(`<span>${escapeHtml(m.analysis.reason)}</span>`);
+
+        const stepsHtml = (m.replySteps || [])
+          .map((step) => {
+            if (step.type === "audio") {
+              if (step.ready && step.previewUrl) {
+                return `
+                <div class="chat-audio-box">
+                  <span class="field-hint">🎙️ ${escapeHtml(step.filename || "Voice Reply")}</span>
+                  <audio controls preload="none" src="${escapeHtml(step.previewUrl)}"></audio>
+                </div>`;
+              }
+              return `<div class="chat-audio-box"><span class="field-hint">⚠️ Voice reply not configured yet (upload audio or set Voice URL).</span></div>`;
+            }
+            const dir = hasArabic(step.text) ? 'dir="rtl"' : 'dir="ltr"';
+            return `<div class="chat-bubble" ${dir}>${escapeHtml(step.text || "")}</div>`;
+          })
+          .join("");
+
+        return `
+        <div class="chat-msg is-bot">
+          ${stepsHtml || '<div class="chat-bubble"><em>(No reply sent — silent)</em></div>'}
+          ${meta.length ? `<div class="chat-meta">${meta.join("")}</div>` : ""}
+        </div>`;
+      })
+      .join("");
+
+    thread.scrollTop = thread.scrollHeight;
+  }
+
+  // Data loaders
+  async function refreshStatusOnly() {
+    state.status = await apiJson("/api/status");
+    renderStatus();
+  }
+
+  async function loadTariffs() {
+    const data = await apiJson("/api/tariffs");
+    state.tariffs = data.tariffs || [];
+    renderTariffsTable();
+  }
+
+  async function loadOrdersAndLogs() {
+    const [ordersRes, logsRes] = await Promise.all([
+      apiJson("/api/orders"),
+      apiJson("/api/logs"),
+    ]);
+    state.orders = ordersRes.orders || [];
+    state.logs = logsRes.logs || [];
+    renderOrdersTable();
+    renderLogsTable();
+  }
+
+  async function loadAll() {
+    const [status, config] = await Promise.all([
+      apiJson("/api/status"),
+      apiJson("/api/config"),
+    ]);
+    state.status = status;
+    state.config = config;
+
+    if (!localStorage.getItem(STORAGE_LANG) && config.brand?.uiLanguage) {
+      state.lang = config.brand.uiLanguage;
+    }
+
+    populateConfigForms();
+    renderStatus();
+    renderChecklist();
+    renderProducts();
+    renderVoiceList();
+    applyLanguage(state.lang);
+
+    await Promise.all([loadTariffs(), loadOrdersAndLogs()]);
+  }
+
+  function readIntegrationsForm() {
+    return {
+      publicBaseUrl: $("integPublicBaseUrl").value.trim(),
+      adminSecret: $("integAdminSecret").value.trim(),
+      metaVerifyToken: $("integVerifyToken").value.trim(),
+      metaAppSecret: $("integAppSecret").value.trim(),
+      metaPageId: $("integPageId").value.trim(),
+      metaPageAccessToken: $("integPageToken").value.trim(),
+      metaIgAccountId: $("integIgAccountId").value.trim(),
+      metaIgAccessToken: $("integIgToken").value.trim(),
+      metaIgUseInstagramGraph: $("integIgUseGraph").checked,
+      metaGraphApiVersion: $("integGraphVersion").value.trim() || "v21.0",
+      aiProvider: $("integAiProvider").value,
+      geminiApiKey: $("integGeminiKey").value.trim(),
+      geminiModel: $("integGeminiModel").value.trim() || "gemini-2.5-flash",
+      openaiApiKey: $("integOpenaiKey").value.trim(),
+      openaiModel: $("integOpenaiModel").value.trim() || "gpt-4o-mini",
+    };
+  }
+
+  async function runIntegrationTest(target, resultEl) {
+    resultEl.className = "test-result";
+    resultEl.textContent = "Testing...";
+    try {
+      const res = await apiJson("/api/integrations/test", {
+        method: "POST",
+        body: JSON.stringify({
+          target,
+          integrations: readIntegrationsForm(),
+        }),
+      });
+      const ms = res.latencyMs ? ` (${res.latencyMs}ms)` : "";
+      if (res.ok) {
+        const detail = res.pageName || res.username || res.message || "Connected";
+        resultEl.className = "test-result is-ok";
+        resultEl.textContent = `✓ ${detail}${ms}`;
+        showToast(`${target.toUpperCase()} connected: ${detail}`, "success");
+      } else {
+        resultEl.className = "test-result is-err";
+        resultEl.textContent = `✗ ${res.error || "Failed"}${ms}`;
+        showToast(`${target.toUpperCase()} failed: ${res.error || "Check credentials"}`, "error");
+      }
+    } catch (err) {
+      resultEl.className = "test-result is-err";
+      resultEl.textContent = `✗ ${err.message}`;
+      showToast(err.message, "error");
+    }
+  }
+
+  async function toggleAgent() {
+    if (!state.status) return;
+    try {
+      const res = await apiJson("/api/toggle", {
+        method: "POST",
+        body: JSON.stringify({ enabled: state.status.enabled === false }),
+      });
+      state.config = res.config;
+      await refreshStatusOnly();
+      showToast(
+        res.enabled ? "Agent started" : "Agent paused",
+        "success"
+      );
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  }
+
+  async function sendSimulationMessage(text) {
+    const clean = String(text || "").trim();
+    if (!clean) return;
+    const channel = $("simChannel").value;
+    const senderGender = $("simGender").value;
+
+    state.simMessages.push({ role: "user", text: clean });
+    renderSimThread();
+
+    try {
+      const payload = { text: clean, channel };
+      if (senderGender === "male" || senderGender === "female") {
+        payload.senderGender = senderGender;
+      }
+      const res = await apiJson("/api/simulate", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      state.simMessages.push({
+        role: "bot",
+        analysis: res.analysis,
+        replySteps: res.replySteps || [],
+      });
+      renderSimThread();
+      refreshStatusOnly().catch(() => {});
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  }
+
+  async function downloadWithAuth(url, fallbackFilename) {
+    try {
+      const res = await apiFetch(url);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `HTTP ${res.status}`);
+      }
+      const blob = await res.blob();
+      const objUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = objUrl;
+      a.download = fallbackFilename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(objUrl);
+      showToast(`Downloaded ${fallbackFilename}`, "success");
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  }
+
+  function bindEvents() {
+    // Navigation & Mobile Drawer
+    document.querySelectorAll(".nav-item[data-tab], .brand-lockup[data-nav]").forEach((el) => {
+      el.addEventListener("click", (e) => {
+        e.preventDefault();
+        switchTab(el.dataset.tab || el.dataset.nav);
+      });
+    });
+
+    $("menuToggleBtn").addEventListener("click", () => {
+      $("sidebar").classList.add("open");
+      $("sidebarBackdrop").classList.add("open");
+    });
+    $("sidebarCloseBtn").addEventListener("click", closeMobileSidebar);
+    $("sidebarBackdrop").addEventListener("click", closeMobileSidebar);
+
+    // Language & Theme
+    document.querySelectorAll("#langSwitcher button").forEach((btn) => {
+      btn.addEventListener("click", () => applyLanguage(btn.dataset.lang));
+    });
+    $("themeToggleBtn").addEventListener("click", () => {
+      applyTheme(state.theme === "dark" ? "light" : "dark");
+    });
+
+    // Unlock & Lock
+    $("unlockForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const secret = $("unlockSecretInput").value.trim();
+      if (!secret) return;
+      localStorage.setItem(STORAGE_SECRET, secret);
+      try {
+        await loadAll();
+        closeUnlockModal();
+        showToast("Dashboard unlocked", "success");
+      } catch {
+        localStorage.removeItem(STORAGE_SECRET);
+        openUnlockModal("Invalid ADMIN_SECRET. Please check and try again.");
+      }
+    });
+
+    $("lockSecretBtn").addEventListener("click", () => {
+      localStorage.removeItem(STORAGE_SECRET);
+      openUnlockModal("");
+    });
+
+    // Confirm modal
+    $("confirmCloseBtn").addEventListener("click", closeConfirm);
+    $("confirmCancelBtn").addEventListener("click", closeConfirm);
+    $("confirmOkBtn").addEventListener("click", async () => {
+      const cb = state.confirmCallback;
+      closeConfirm();
+      if (cb) await cb();
+    });
+
+    // Agent Toggle & Overview
+    $("agentToggleBtn").addEventListener("click", toggleAgent);
+    $("heroToggleBtn").addEventListener("click", toggleAgent);
+    $("quickSimBtn").addEventListener("click", () => switchTab("tab-simulator"));
+
+    $("exportConfigBtn").addEventListener("click", () => {
+      const includeSecrets = $("exportIncludeSecrets").checked ? "true" : "false";
+      downloadWithAuth(`/api/config/export?includeSecrets=${includeSecrets}`, "ay-ma-config.json");
+    });
+
+    $("importConfigBtn").addEventListener("click", () => $("importConfigFile").click());
+    $("importConfigFile").addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      e.target.value = "";
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        await apiJson("/api/config/import", {
+          method: "POST",
+          body: JSON.stringify(parsed),
+        });
+        await loadAll();
+        showToast("Configuration imported successfully", "success");
+      } catch (err) {
+        showToast(`Import failed: ${err.message}`, "error");
+      }
+    });
+
+    $("resetConfigBtn").addEventListener("click", () => {
+      openConfirm({
+        title: t("overview.resetDefaults"),
+        message: "Reset all settings, products, and delivery overrides to clean defaults?",
+        onConfirm: async () => {
+          try {
+            await apiJson("/api/config/reset", { method: "POST" });
+            await loadAll();
+            showToast("Configuration reset to defaults", "success");
+          } catch (err) {
+            showToast(err.message, "error");
+          }
+        },
+      });
+    });
+
+    // Simulator
+    $("simForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const input = $("simInput");
+      const val = input.value;
+      input.value = "";
+      await sendSimulationMessage(val);
+    });
+
+    $("simQuickChips").querySelectorAll(".chip-btn").forEach((btn) => {
+      btn.addEventListener("click", () => sendSimulationMessage(btn.dataset.msg));
+    });
+
+    $("simResetBtn").addEventListener("click", async () => {
+      try {
+        await apiJson("/api/simulate/reset", {
+          method: "POST",
+          body: JSON.stringify({ channel: $("simChannel").value }),
+        });
+        state.simMessages = [];
+        renderSimThread();
+        showToast("Simulator conversation reset", "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+
+    // Products & Pricing
+    $("savePricingBtn").addEventListener("click", async () => {
+      try {
+        state.config = await apiJson("/api/config", {
+          method: "PUT",
+          body: JSON.stringify({
+            pricing: {
+              currencyLabel: $("pricingCurrencyLabel").value.trim() || "DA",
+              currencyArabic: $("pricingCurrencyArabic").value.trim() || "دج",
+              enableAlfDisplay: $("pricingEnableAlfDisplay").checked,
+            },
+          }),
+        });
+        renderProducts();
+        showToast("Currency & pricing saved", "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+
+    $("addProductBtn").addEventListener("click", () => openProductModal(null));
+    $("closeProductModal").addEventListener("click", closeProductModal);
+    $("cancelProductModal").addEventListener("click", closeProductModal);
+
+    $("productForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const editId = $("prodEditId").value;
+      const payload = {
+        name: $("prodName").value.trim(),
+        price: Number($("prodPrice").value || 0),
+        variants: $("prodVariants").value.trim(),
+        keywords: $("prodKeywords").value,
+        description: $("prodDescription").value.trim(),
+        priceReplyText: $("prodPriceReplyText").value,
+        voiceFile: $("prodVoiceFile").value,
+        voiceUrl: $("prodVoiceUrl").value.trim(),
+        active: $("prodActive").checked,
+        isDefault: $("prodIsDefault").checked,
+      };
+      try {
+        const res = editId
+          ? await apiJson(`/api/products/${encodeURIComponent(editId)}`, {
+              method: "PUT",
+              body: JSON.stringify(payload),
+            })
+          : await apiJson("/api/products", {
+              method: "POST",
+              body: JSON.stringify(payload),
+            });
+        state.config.products = res.products;
+        closeProductModal();
+        renderProducts();
+        renderChecklist();
+        showToast("Product saved", "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+
+    // Voice & Messaging
+    const dropzone = $("voiceDropzone");
+    $("voiceBrowseBtn").addEventListener("click", () => $("voiceFileInput").click());
+    $("voiceFileInput").addEventListener("change", (e) => {
+      const f = e.target.files?.[0];
+      e.target.value = "";
+      if (f) uploadVoiceFile(f);
+    });
+    dropzone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropzone.classList.add("is-dragover");
+    });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("is-dragover"));
+    dropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("is-dragover");
+      const f = e.dataTransfer?.files?.[0];
+      if (f) uploadVoiceFile(f);
+    });
+
+    $("saveMessagingBtn").addEventListener("click", async () => {
+      try {
+        state.config = await apiJson("/api/config", {
+          method: "PUT",
+          body: JSON.stringify({
+            channels: {
+              facebook: $("chanFacebook").checked,
+              instagram: $("chanInstagram").checked,
+            },
+            messaging: {
+              voiceUrl: $("msgVoiceUrl").value.trim(),
+              sendOrder: $("msgSendOrder").value,
+              priceReplyText: $("msgPriceReplyText").value,
+              replyCooldownMinutes: Number($("msgCooldownMinutes").value || 0),
+              humanTakeoverMinutes: Number($("msgTakeoverMinutes").value || 0),
+              replyToComments: $("msgReplyToComments").checked,
+              commentReplyText: $("msgCommentReplyText").value.trim(),
+              commentPollingEnabled: $("msgCommentPollingEnabled").checked,
+              commentPollIntervalSeconds: Number($("msgCommentPollIntervalSeconds").value || 45),
+              smartFaqReplies: $("msgSmartFaqReplies").checked,
+              orderAutoSilence: $("msgOrderAutoSilence").checked,
+              storeKnowledge: $("msgStoreKnowledge").value,
+              aiSystemPrompt: $("msgAiSystemPrompt").value,
+              replyToGeneralMessages: $("msgReplyToGeneral").checked,
+              generalReplyText: $("msgGeneralReplyText").value,
+              customPriceKeywords: $("msgCustomPriceKeywords").value,
+              customOrderKeywords: $("msgCustomOrderKeywords").value,
+              ignoreKeywords: $("msgIgnoreKeywords").value,
+            },
+          }),
+        });
+        await refreshStatusOnly();
+        populateConfigForms();
+        renderChecklist();
+        showToast("Voice & messaging settings saved", "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+
+    const showDiag = (data) => {
+      const box = $("commentsDiagBox");
+      box.textContent = JSON.stringify(data, null, 2);
+      box.classList.remove("hidden");
+    };
+
+    $("btnSubComments").addEventListener("click", async () => {
+      try {
+        const res = await apiJson("/api/comments/subscribe", { method: "POST" });
+        showDiag(res);
+        showToast(
+          res.feedSubscribed ? "FB Comment Webhook activated" : res.error || "Check diagnostics",
+          res.feedSubscribed ? "success" : "error"
+        );
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+
+    $("btnScanComments").addEventListener("click", async () => {
+      try {
+        const res = await apiJson("/api/comments/scan", {
+          method: "POST",
+          body: JSON.stringify({ maxAgeMinutes: 60 }),
+        });
+        showDiag(res);
+        showToast(`Scanned ${res.scanned ?? 0} comment(s)`, res.ok ? "success" : "error");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+
+    $("btnDiagComments").addEventListener("click", async () => {
+      try {
+        const res = await apiJson("/api/comments/diagnostics");
+        showDiag(res);
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+
+    // Delivery & Tariffs
+    $("saveDeliveryBtn").addEventListener("click", async () => {
+      try {
+        state.config = await apiJson("/api/config", {
+          method: "PUT",
+          body: JSON.stringify({
+            delivery: {
+              enabled: $("delivEnabled").checked,
+              courierName: $("delivCourierName").value.trim(),
+              deskUnavailableLabel: $("delivDeskUnavailableLabel").value.trim(),
+              unavailableMessage: $("delivUnavailableMessage").value.trim(),
+              replyTemplate: $("delivReplyTemplate").value,
+              askPrompts: {
+                male: $("delivAskMale").value.trim(),
+                female: $("delivAskFemale").value.trim(),
+                neutral: $("delivAskNeutral").value.trim(),
+              },
+            },
+          }),
+        });
+        await loadTariffs();
+        showToast("Delivery settings saved", "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+
+    $("btnBulkDelta").addEventListener("click", async () => {
+      const deltaHome = Number($("bulkDeltaHome").value || 0);
+      const deltaDesk = Number($("bulkDeltaDesk").value || 0);
+      if (!deltaHome && !deltaDesk) {
+        return showToast("Enter a delta value first", "error");
+      }
+      try {
+        await apiJson("/api/tariffs/bulk", {
+          method: "POST",
+          body: JSON.stringify({ deltaHome, deltaDesk }),
+        });
+        await loadTariffs();
+        showToast("Bulk delta applied to all zones", "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+
+    $("btnBulkFlat").addEventListener("click", async () => {
+      const fh = $("bulkFlatHome").value.trim();
+      const fd = $("bulkFlatDesk").value.trim();
+      if (fh === "" && fd === "") {
+        return showToast("Enter a flat Home or Desk price first", "error");
+      }
+      try {
+        await apiJson("/api/tariffs/bulk", {
+          method: "POST",
+          body: JSON.stringify({
+            flatHome: fh === "" ? null : Number(fh),
+            flatDesk: fd === "" ? null : Number(fd),
+          }),
+        });
+        await loadTariffs();
+        showToast("Flat rate applied to all zones", "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+
+    $("btnBulkResetAll").addEventListener("click", () => {
+      openConfirm({
+        title: t("delivery.resetAll"),
+        message: "Reset all delivery zone overrides back to default tariffs?",
+        onConfirm: async () => {
+          try {
+            await apiJson("/api/tariffs/bulk", {
+              method: "POST",
+              body: JSON.stringify({ action: "reset_all" }),
+            });
+            await loadTariffs();
+            showToast("All tariffs reset to defaults", "success");
+          } catch (err) {
+            showToast(err.message, "error");
+          }
+        },
+      });
+    });
+
+    $("addZoneForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const codeRaw = $("zoneCode").value.trim();
+      const deskRaw = $("zoneDeskPrice").value.trim();
+      try {
+        await apiJson("/api/tariffs/zones", {
+          method: "POST",
+          body: JSON.stringify({
+            code: codeRaw ? Number(codeRaw) : undefined,
+            nameAr: $("zoneNameAr").value.trim(),
+            nameFr: $("zoneNameFr").value.trim(),
+            homePrice: Number($("zoneHomePrice").value || 0),
+            deskPrice: deskRaw === "" ? null : Number(deskRaw),
+            aliases: $("zoneAliases").value,
+          }),
+        });
+        $("addZoneForm").reset();
+        $("zoneHomePrice").value = "500";
+        await loadTariffs();
+        showToast("Custom zone added", "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+
+    $("tariffsSearch").addEventListener("input", renderTariffsTable);
+    $("tariffsFilter").addEventListener("change", renderTariffsTable);
+    $("refreshTariffsBtn").addEventListener("click", () => {
+      loadTariffs().then(() => showToast("Tariffs refreshed", "success")).catch((e) => showToast(e.message, "error"));
+    });
+
+    // Integrations
+    $("useCurrentHostBtn").addEventListener("click", () => {
+      const origin = window.location.origin;
+      $("integPublicBaseUrl").value = origin;
+      $("webhookCallbackUrl").value = `${origin}/webhook`;
+      showToast("Set to current host (click Save API Settings to persist)");
+    });
+
+    const copyText = async (val, label) => {
+      try {
+        await navigator.clipboard.writeText(val);
+        showToast(`${label} copied`, "success");
+      } catch {
+        showToast("Copy failed — select and copy manually", "error");
+      }
+    };
+    $("copyWebhookBtn").addEventListener("click", () => copyText($("webhookCallbackUrl").value, "Callback URL"));
+    $("copyVerifyTokenBtn").addEventListener("click", () => copyText($("integVerifyToken").value, "Verify Token"));
+
+    $("testFbBtn").addEventListener("click", () => runIntegrationTest("facebook", $("testFbResult")));
+    $("testIgBtn").addEventListener("click", () => runIntegrationTest("instagram", $("testIgResult")));
+    $("testGeminiBtn").addEventListener("click", () => runIntegrationTest("gemini", $("testGeminiResult")));
+    $("testOpenaiBtn").addEventListener("click", () => runIntegrationTest("openai", $("testOpenaiResult")));
+
+    $("saveIntegrationsBtn").addEventListener("click", async () => {
+      const integ = readIntegrationsForm();
+      try {
+        state.config = await apiJson("/api/config", {
+          method: "PUT",
+          body: JSON.stringify({ integrations: integ }),
+        });
+        // Keep local dashboard secret synchronized so user doesn't lock themselves out on save
+        if (integ.adminSecret) {
+          localStorage.setItem(STORAGE_SECRET, integ.adminSecret);
+        } else {
+          localStorage.removeItem(STORAGE_SECRET);
+        }
+        await refreshStatusOnly();
+        populateConfigForms();
+        renderChecklist();
+        showToast("API & integration settings saved", "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+
+    // Orders & Logs
+    $("ordersSearch").addEventListener("input", renderOrdersTable);
+    $("ordersStatusFilter").addEventListener("change", renderOrdersTable);
+    $("refreshOrdersBtn").addEventListener("click", () => {
+      loadOrdersAndLogs().then(() => showToast("Orders refreshed", "success")).catch((e) => showToast(e.message, "error"));
+    });
+    $("exportOrdersCsvBtn").addEventListener("click", () => {
+      downloadWithAuth("/api/orders/export.csv", "ay-ma-orders.csv");
+    });
+
+    $("refreshLogsBtn").addEventListener("click", () => {
+      loadOrdersAndLogs().then(() => showToast("Logs refreshed", "success")).catch((e) => showToast(e.message, "error"));
+    });
+    $("clearLogsBtn").addEventListener("click", () => {
+      openConfirm({
+        title: t("logs.clear"),
+        message: "Clear all recorded activity logs?",
+        onConfirm: async () => {
+          try {
+            await apiJson("/api/logs", { method: "DELETE" });
+            await loadOrdersAndLogs();
+            await refreshStatusOnly();
+            showToast("Logs cleared", "success");
+          } catch (err) {
+            showToast(err.message, "error");
+          }
+        },
+      });
+    });
+
+    // Brand
+    $("brandPrimaryColor").addEventListener("input", (e) => {
+      $("brandPrimaryColorHex").value = e.target.value;
+      applyBrandColor(e.target.value);
+    });
+    $("brandPrimaryColorHex").addEventListener("input", (e) => {
+      const val = e.target.value.trim();
+      if (/^#[0-9a-fA-F]{6}$/.test(val)) {
+        $("brandPrimaryColor").value = val;
+        applyBrandColor(val);
+      }
+    });
+
+    $("saveBrandBtn").addEventListener("click", async () => {
+      const nextLang = $("brandUiLanguage").value;
+      const color = $("brandPrimaryColorHex").value.trim();
+      try {
+        state.config = await apiJson("/api/config", {
+          method: "PUT",
+          body: JSON.stringify({
+            brand: {
+              agentName: $("brandAgentName").value.trim() || "AY-MA",
+              storeName: $("brandStoreName").value.trim() || "My Store",
+              storeTagline: $("brandStoreTagline").value.trim(),
+              contactEmail: $("brandContactEmail").value.trim(),
+              primaryColor: /^#[0-9a-fA-F]{3,8}$/.test(color) ? color : "#0284c7",
+              uiLanguage: nextLang,
+              privacyPolicyText: $("brandPrivacyText").value,
+              dataDeletionText: $("brandDataDeletionText").value,
+            },
+          }),
+        });
+        await refreshStatusOnly();
+        populateConfigForms();
+        applyLanguage(nextLang);
+        showToast("Brand & white-label settings saved", "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+  }
+
+  async function init() {
+    applyTheme(state.theme);
+    setupEyeToggles();
+    setupVariableChips();
+    bindEvents();
+    applyLanguage(state.lang);
+
+    try {
+      await loadAll();
+    } catch (err) {
+      if (!String(err.message).includes("401")) {
+        showToast(`Failed to load dashboard: ${err.message}`, "error");
+      }
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", init);
+})();

@@ -1,0 +1,1275 @@
+import "dotenv/config";
+import crypto from "node:crypto";
+import express from "express";
+import fs from "node:fs";
+import path from "node:path";
+import multer from "multer";
+import {
+  ALLOWED_AUDIO_EXTENSIONS,
+  AUDIO_DIR,
+  CONFIG_PATH,
+  DATA_DIR,
+  ROOT_DIR,
+  cloneDefaultConfig,
+  deleteAudioFile,
+  ensureDirectories,
+  getDefaultProduct,
+  getEnvSettings,
+  listAudioFiles,
+  loadConfig,
+  resolveVoiceSource,
+  saveConfig,
+} from "./config.js";
+import { analyzeConversationTurn, matchProductInText } from "./detector.js";
+import {
+  findWilayaInText,
+  formatWilayaReply,
+  getBaseWilayaByCode,
+  getEffectiveZones,
+  getWilayaByCode,
+} from "./deliveryTariffs.js";
+import {
+  detectSenderGender,
+  formatAskWilayaPrompt,
+} from "./genderDetector.js";
+import {
+  fetchRecentUnansweredComments,
+  getFacebookPageSubscriptions,
+  resolveFacebookPageContext,
+  subscribeFacebookPageWebhook,
+  testInstagramConnection,
+} from "./metaClient.js";
+import { isOrderMessage } from "./orderDetector.js";
+import { ActivityStore } from "./store.js";
+import {
+  handleSingleCommentEvent,
+  processWebhookPayload,
+  resolvePriceReplyForProduct,
+  verifyMetaSignature,
+} from "./webhookHandler.js";
+
+function escapeHtml(str) {
+  return String(str ?? "").replace(/[&<>"']/g, (m) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  })[m]);
+}
+
+function csvCell(val) {
+  const s = String(val ?? "");
+  if (/[",\n\r]/.test(s)) {
+    return `"${s.replace(/"/g, '""')}"`;
+  }
+  return s;
+}
+
+export function createApp({
+  configPath = CONFIG_PATH,
+  audioDir = AUDIO_DIR,
+  dataDir = DATA_DIR,
+  env = process.env,
+  fetchFn = globalThis.fetch,
+  store = null,
+} = {}) {
+  ensureDirectories(configPath, audioDir, dataDir);
+  const activeStore =
+    store ||
+    new ActivityStore({
+      ordersPath: dataDir ? path.join(dataDir, "orders.json") : null,
+      logsPath: dataDir ? path.join(dataDir, "logs.json") : null,
+    });
+
+  const app = express();
+
+  app.use(
+    express.json({
+      limit: "4mb",
+      verify: (req, _res, buf) => {
+        req.rawBody = buf;
+      },
+    })
+  );
+
+  function getContext() {
+    const config = loadConfig(configPath, audioDir);
+    const envSettings = getEnvSettings(env, config);
+    return { config, envSettings };
+  }
+
+  function requireAdminIfConfigured(req, res, next) {
+    const { envSettings } = getContext();
+    if (!envSettings.adminSecret) return next();
+    const headerSecret =
+      req.headers["x-admin-secret"] ||
+      (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+    if (headerSecret === envSettings.adminSecret) {
+      return next();
+    }
+    return res.status(401).json({ error: "Unauthorized: invalid ADMIN_SECRET" });
+  }
+
+  const storage = multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, audioDir),
+    filename: (_req, file, cb) => {
+      const ext = path.extname(file.originalname || "").toLowerCase();
+      const base = path
+        .basename(file.originalname || "voice", ext)
+        .replace(/[^a-zA-Z0-9_-]/g, "_")
+        .slice(0, 48);
+      cb(null, `${base || "ayma_voice"}_${Date.now()}${ext}`);
+    },
+  });
+
+  const upload = multer({
+    storage,
+    limits: { fileSize: 25 * 1024 * 1024 },
+    fileFilter: (_req, file, cb) => {
+      const ext = path.extname(file.originalname || "").toLowerCase();
+      if (!ALLOWED_AUDIO_EXTENSIONS.has(ext)) {
+        return cb(
+          new Error(
+            `Unsupported audio extension "${ext}". Allowed: ${Array.from(
+              ALLOWED_AUDIO_EXTENSIONS
+            ).join(", ")}`
+          )
+        );
+      }
+      cb(null, true);
+    },
+  });
+
+  // Healthcheck
+  app.get("/health", (_req, res) => {
+    const { config, envSettings } = getContext();
+    const voice = resolveVoiceSource(config, envSettings, audioDir);
+    res.json({
+      ok: true,
+      enabled: config.enabled !== false,
+      agent: config.brand.agentName,
+      store: config.brand.storeName,
+      voiceReady: voice.ready,
+      voiceMode: voice.mode,
+      channels: config.channels,
+    });
+  });
+
+  // Dynamic Privacy Policy & Data Deletion pages for Meta App Review
+  app.get("/privacy", (_req, res) => {
+    const { config } = getContext();
+    const storeName = escapeHtml(config.brand.storeName || "My Store");
+    const agentName = escapeHtml(config.brand.agentName || "AY-MA");
+    const email = escapeHtml(config.brand.contactEmail || "support@example.com");
+    const customBody = config.brand.privacyPolicyText?.trim();
+
+    res.type("html").send(`<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>Privacy Policy — ${storeName} (${agentName})</title>
+<style>body{font-family:system-ui,-apple-system,sans-serif;max-width:760px;margin:40px auto;padding:0 16px;line-height:1.65;color:#1e293b}h1{font-size:1.65rem}h2{font-size:1.15rem;margin-top:24px}</style></head>
+<body>
+<h1>Privacy Policy — ${storeName} (${agentName})</h1>
+${
+  customBody
+    ? `<div style="white-space:pre-wrap;">${escapeHtml(customBody)}</div>`
+    : `<p>This Privacy Policy describes how the <strong>${agentName}</strong> automated messaging assistant for <strong>${storeName}</strong> handles messages received through Facebook Messenger and Instagram Direct Messages.</p>
+<h2>1. Information We Process</h2>
+<p>When you message ${storeName} on Facebook Messenger or Instagram, our app receives your platform sender ID and message text solely in order to respond to product, pricing, and delivery questions.</p>
+<h2>2. Data Storage &amp; Sharing</h2>
+<p>We do not sell, rent, or share customer messages with third-party marketers. Order details voluntarily provided by customers are stored strictly for order fulfillment.</p>
+<h2>3. Data Deletion &amp; Contact</h2>
+<p>To request deletion of any data or ask questions about this policy, email us at <a href="mailto:${email}">${email}</a> or see our <a href="/data-deletion">Data Deletion Instructions</a>.</p>`
+}
+</body></html>`);
+  });
+
+  app.get("/data-deletion", (_req, res) => {
+    const { config } = getContext();
+    const storeName = escapeHtml(config.brand.storeName || "My Store");
+    const agentName = escapeHtml(config.brand.agentName || "AY-MA");
+    const email = escapeHtml(config.brand.contactEmail || "support@example.com");
+    const customBody = config.brand.dataDeletionText?.trim();
+
+    res.type("html").send(`<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>User Data Deletion — ${storeName} (${agentName})</title>
+<style>body{font-family:system-ui,-apple-system,sans-serif;max-width:760px;margin:40px auto;padding:0 16px;line-height:1.65;color:#1e293b}h1{font-size:1.65rem}</style></head>
+<body>
+<h1>User Data Deletion Instructions</h1>
+${
+  customBody
+    ? `<div style="white-space:pre-wrap;">${escapeHtml(customBody)}</div>`
+    : `<p><strong>${storeName} (${agentName})</strong> respects your privacy and lets you request full removal of any conversation logs or order records associated with your Facebook or Instagram account.</p>
+<ol>
+  <li>Send an email to <a href="mailto:${email}">${email}</a> with the subject <strong>Data Deletion Request</strong> and your Facebook/Instagram username.</li>
+  <li>We will confirm and erase your records within 48 hours.</li>
+</ol>`
+}
+</body></html>`);
+  });
+
+  // Meta Webhook Verification
+  app.get("/webhook", (req, res) => {
+    const { envSettings } = getContext();
+    const mode = req.query["hub.mode"];
+    const token = req.query["hub.verify_token"];
+    const challenge = req.query["hub.challenge"];
+
+    if (mode === "subscribe" && token === envSettings.verifyToken) {
+      return res.status(200).send(String(challenge || ""));
+    }
+    return res.status(403).send("Forbidden: webhook verification failed");
+  });
+
+  // Meta Webhook Incoming Events
+  app.post("/webhook", async (req, res) => {
+    const { config, envSettings } = getContext();
+    const signature = req.headers["x-hub-signature-256"];
+
+    if (!verifyMetaSignature(req.rawBody, signature, envSettings.appSecret)) {
+      activeStore.addLog({
+        action: "rejected_invalid_signature",
+        reason: "X-Hub-Signature-256 mismatch",
+      });
+      return res.status(403).json({ error: "Invalid webhook signature" });
+    }
+
+    const voiceSource = resolveVoiceSource(config, envSettings, audioDir);
+
+    if (req.headers["x-ayma-sync"] === "true" || req.headers["x-masoode-sync"] === "true") {
+      const outcomes = await processWebhookPayload({
+        payload: req.body,
+        config,
+        envSettings,
+        voiceSource,
+        audioDir,
+        store: activeStore,
+        fetchFn,
+      });
+      return res.status(200).json({ status: "ok", outcomes });
+    }
+
+    res.status(200).send("EVENT_RECEIVED");
+    processWebhookPayload({
+      payload: req.body,
+      config,
+      envSettings,
+      voiceSource,
+      audioDir,
+      store: activeStore,
+      fetchFn,
+    }).catch((err) => {
+      activeStore.addLog({
+        action: "webhook_processing_error",
+        error: err.message,
+      });
+    });
+  });
+
+  // Public media endpoint
+  app.get("/media/:filename", (req, res) => {
+    const safeName = path.basename(req.params.filename || "");
+    const ext = path.extname(safeName).toLowerCase();
+    if (!ALLOWED_AUDIO_EXTENSIONS.has(ext)) {
+      return res.status(400).json({ error: "Invalid audio file type" });
+    }
+    const fullPath = path.join(audioDir, safeName);
+    if (!fs.existsSync(fullPath)) {
+      return res.status(404).json({ error: "Voice file not found" });
+    }
+    const contentTypes = {
+      ".mp3": "audio/mpeg",
+      ".m4a": "audio/mp4",
+      ".aac": "audio/aac",
+      ".wav": "audio/wav",
+      ".ogg": "audio/ogg",
+      ".opus": "audio/opus",
+    };
+    if (contentTypes[ext]) {
+      res.type(contentTypes[ext]);
+    }
+    return res.sendFile(fullPath);
+  });
+
+  // Admin API: Status & Readiness
+  app.get("/api/status", requireAdminIfConfigured, (req, res) => {
+    const { config, envSettings } = getContext();
+    const voice = resolveVoiceSource(config, envSettings, audioDir);
+    const detectedBaseUrl = `${req.protocol}://${req.get("host")}`;
+
+    let aiLabel = "keyword-fallback (no AI key set)";
+    if (envSettings.aiProvider === "keyword") {
+      aiLabel = "keyword-only (forced)";
+    } else if (
+      envSettings.geminiApiKey &&
+      (envSettings.aiProvider === "auto" || envSettings.aiProvider === "gemini")
+    ) {
+      aiLabel = `gemini (${envSettings.geminiModel})`;
+    } else if (
+      envSettings.openaiApiKey &&
+      (envSettings.aiProvider === "auto" || envSettings.aiProvider === "openai")
+    ) {
+      aiLabel = `openai (${envSettings.openaiModel})`;
+    }
+
+    res.json({
+      enabled: config.enabled !== false,
+      agentName: config.brand.agentName,
+      storeName: config.brand.storeName,
+      voice,
+      availableAudioFiles: listAudioFiles(audioDir),
+      detectedBaseUrl,
+      stats: activeStore.getStats(),
+      integrations: {
+        facebookTokenConfigured: Boolean(envSettings.pageAccessToken),
+        instagramTokenConfigured: Boolean(envSettings.igAccessToken),
+        appSecretConfigured: Boolean(envSettings.appSecret),
+        verifyTokenConfigured: Boolean(envSettings.verifyToken),
+        publicBaseUrlConfigured: Boolean(envSettings.publicBaseUrl),
+        geminiConfigured: Boolean(envSettings.geminiApiKey),
+        openaiConfigured: Boolean(envSettings.openaiApiKey),
+        adminSecretConfigured: Boolean(envSettings.adminSecret),
+        aiProvider: aiLabel,
+      },
+    });
+  });
+
+  // Admin API: Config CRUD + Export / Import / Reset
+  app.get("/api/config", requireAdminIfConfigured, (_req, res) => {
+    res.json(loadConfig(configPath, audioDir));
+  });
+
+  app.put("/api/config", requireAdminIfConfigured, (req, res) => {
+    const updated = saveConfig(req.body || {}, configPath, audioDir);
+    res.json(updated);
+  });
+
+  app.get("/api/config/export", requireAdminIfConfigured, (req, res) => {
+    const cfg = loadConfig(configPath, audioDir);
+    const includeSecrets = req.query.includeSecrets === "true";
+    const exported = JSON.parse(JSON.stringify(cfg));
+    if (!includeSecrets && exported.integrations) {
+      exported.integrations.adminSecret = "";
+      exported.integrations.metaAppSecret = "";
+      exported.integrations.metaPageAccessToken = "";
+      exported.integrations.metaIgAccessToken = "";
+      exported.integrations.geminiApiKey = "";
+      exported.integrations.openaiApiKey = "";
+    }
+    res.setHeader("Content-Disposition", 'attachment; filename="ay-ma-config.json"');
+    res.json(exported);
+  });
+
+  app.post("/api/config/import", requireAdminIfConfigured, (req, res) => {
+    const body = req.body;
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return res.status(400).json({ error: "Invalid configuration JSON" });
+    }
+    const updated = saveConfig(body, configPath, audioDir);
+    activeStore.addLog({
+      action: "config_imported",
+      reason: "Configuration imported from JSON backup",
+    });
+    res.json({ ok: true, config: updated });
+  });
+
+  app.post("/api/config/reset", requireAdminIfConfigured, (_req, res) => {
+    const defaults = cloneDefaultConfig();
+    fs.mkdirSync(path.dirname(configPath), { recursive: true });
+    fs.writeFileSync(configPath, JSON.stringify(defaults, null, 2) + "\n", "utf8");
+    const fresh = loadConfig(configPath, audioDir);
+    activeStore.addLog({
+      action: "config_reset",
+      reason: "Configuration reset to clean defaults",
+    });
+    res.json({ ok: true, config: fresh });
+  });
+
+  // Admin API: Toggle Agent On/Off
+  app.post("/api/toggle", requireAdminIfConfigured, (req, res) => {
+    const current = loadConfig(configPath, audioDir);
+    const nextEnabled =
+      typeof req.body?.enabled === "boolean"
+        ? req.body.enabled
+        : current.enabled === false;
+    const updated = saveConfig({ enabled: nextEnabled }, configPath, audioDir);
+    activeStore.addLog({
+      action: nextEnabled ? "agent_started" : "agent_stopped",
+      reason: nextEnabled
+        ? `${updated.brand.agentName} started from dashboard`
+        : `${updated.brand.agentName} stopped/paused from dashboard`,
+    });
+    res.json({ ok: true, enabled: updated.enabled, config: updated });
+  });
+
+  // Admin API: Test Integrations Live (Facebook, Instagram, Gemini, OpenAI)
+  app.post("/api/integrations/test", requireAdminIfConfigured, async (req, res) => {
+    const target = String(req.body?.target || "").toLowerCase();
+    const { config } = getContext();
+    const overrideInteg =
+      req.body?.integrations && typeof req.body.integrations === "object"
+        ? { ...config.integrations, ...req.body.integrations }
+        : config.integrations;
+    const envSettings = getEnvSettings(env, { ...config, integrations: overrideInteg });
+
+    const startedAt = Date.now();
+    if (target === "facebook") {
+      const result = await resolveFacebookPageContext({ envSettings, fetchFn });
+      return res.json({
+        target: "facebook",
+        latencyMs: Date.now() - startedAt,
+        ...result,
+        pageToken: undefined,
+      });
+    }
+
+    if (target === "instagram") {
+      const result = await testInstagramConnection({ envSettings, fetchFn });
+      return res.json({
+        target: "instagram",
+        latencyMs: Date.now() - startedAt,
+        ...result,
+      });
+    }
+
+    if (target === "gemini") {
+      if (!envSettings.geminiApiKey) {
+        return res.json({ ok: false, target: "gemini", error: "Gemini API key is empty" });
+      }
+      try {
+        const model = envSettings.geminiModel || "gemini-2.5-flash";
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+          model
+        )}:generateContent?key=${encodeURIComponent(envSettings.geminiApiKey)}`;
+        const response = await fetchFn(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ role: "user", parts: [{ text: 'Reply with {"ok":true}' }] }],
+            generationConfig: { temperature: 0, responseMimeType: "application/json" },
+          }),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          return res.json({
+            ok: false,
+            target: "gemini",
+            model,
+            latencyMs: Date.now() - startedAt,
+            error: data?.error?.message || `HTTP ${response.status}`,
+          });
+        }
+        return res.json({
+          ok: true,
+          target: "gemini",
+          model,
+          latencyMs: Date.now() - startedAt,
+          message: `Connected to ${model}`,
+        });
+      } catch (err) {
+        return res.json({
+          ok: false,
+          target: "gemini",
+          latencyMs: Date.now() - startedAt,
+          error: err.message,
+        });
+      }
+    }
+
+    if (target === "openai") {
+      if (!envSettings.openaiApiKey) {
+        return res.json({ ok: false, target: "openai", error: "OpenAI API key is empty" });
+      }
+      try {
+        const model = envSettings.openaiModel || "gpt-4o-mini";
+        const response = await fetchFn("https://api.openai.com/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${envSettings.openaiApiKey}`,
+          },
+          body: JSON.stringify({
+            model,
+            max_tokens: 16,
+            messages: [{ role: "user", content: "Say OK" }],
+          }),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          return res.json({
+            ok: false,
+            target: "openai",
+            model,
+            latencyMs: Date.now() - startedAt,
+            error: data?.error?.message || `HTTP ${response.status}`,
+          });
+        }
+        return res.json({
+          ok: true,
+          target: "openai",
+          model,
+          latencyMs: Date.now() - startedAt,
+          message: `Connected to ${model}`,
+        });
+      } catch (err) {
+        return res.json({
+          ok: false,
+          target: "openai",
+          latencyMs: Date.now() - startedAt,
+          error: err.message,
+        });
+      }
+    }
+
+    return res.status(400).json({ error: "Unknown integration target" });
+  });
+
+  // Admin API: Voice Library (List, Upload, Delete)
+  app.get("/api/voice", requireAdminIfConfigured, (_req, res) => {
+    const { config, envSettings } = getContext();
+    res.json({
+      files: listAudioFiles(audioDir),
+      activeFile: config.messaging.voiceFile,
+      voiceUrl: config.messaging.voiceUrl,
+      voice: resolveVoiceSource(config, envSettings, audioDir),
+    });
+  });
+
+  app.post(
+    "/api/voice",
+    requireAdminIfConfigured,
+    (req, res, next) => {
+      upload.single("voice")(req, res, (err) => {
+        if (err) {
+          return res.status(400).json({ error: err.message });
+        }
+        next();
+      });
+    },
+    (req, res) => {
+      if (!req.file) {
+        return res.status(400).json({ error: "No audio file uploaded (field name: voice)" });
+      }
+      const setActive = req.query.setActive !== "false";
+      const updated = setActive
+        ? saveConfig(
+            { messaging: { voiceFile: req.file.filename, voiceUrl: "" } },
+            configPath,
+            audioDir
+          )
+        : loadConfig(configPath, audioDir);
+      const envSettings = getEnvSettings(env, updated);
+      const voice = resolveVoiceSource(updated, envSettings, audioDir);
+      activeStore.addLog({
+        action: "voice_uploaded",
+        filename: req.file.filename,
+      });
+      return res.json({
+        ok: true,
+        filename: req.file.filename,
+        availableAudioFiles: listAudioFiles(audioDir),
+        voice,
+        config: updated,
+      });
+    }
+  );
+
+  app.delete("/api/voice/:filename", requireAdminIfConfigured, (req, res) => {
+    const safeName = path.basename(req.params.filename || "");
+    const deleted = deleteAudioFile(safeName, audioDir);
+    if (!deleted) {
+      return res.status(404).json({ error: "Audio file not found" });
+    }
+    const current = loadConfig(configPath, audioDir);
+    if (current.messaging.voiceFile === safeName) {
+      saveConfig({ messaging: { voiceFile: "" } }, configPath, audioDir);
+    }
+    res.json({ ok: true, availableAudioFiles: listAudioFiles(audioDir) });
+  });
+
+  // Admin API: Dynamic Products Catalog
+  app.get("/api/products", requireAdminIfConfigured, (_req, res) => {
+    const cfg = loadConfig(configPath, audioDir);
+    res.json({ products: cfg.products, pricing: cfg.pricing });
+  });
+
+  app.post("/api/products", requireAdminIfConfigured, (req, res) => {
+    const cfg = loadConfig(configPath, audioDir);
+    const body = req.body || {};
+    const id = `prod_${Date.now().toString(36)}_${crypto.randomBytes(2).toString("hex")}`;
+    const newProd = {
+      id,
+      name: String(body.name || "New Product").trim(),
+      price: Number(body.price ?? cfg.pricing.defaultPrice ?? 0),
+      variants: String(body.variants || "").trim(),
+      description: String(body.description || "").trim(),
+      keywords: body.keywords || [],
+      priceReplyText: String(body.priceReplyText || ""),
+      voiceFile: String(body.voiceFile || ""),
+      voiceUrl: String(body.voiceUrl || ""),
+      active: body.active !== false,
+      isDefault: Boolean(body.isDefault),
+    };
+    const nextProducts = cfg.products.map((p) =>
+      newProd.isDefault ? { ...p, isDefault: false } : p
+    );
+    nextProducts.push(newProd);
+    const updated = saveConfig({ products: nextProducts }, configPath, audioDir);
+    res.json({ ok: true, product: updated.products.find((p) => p.id === id), products: updated.products });
+  });
+
+  app.put("/api/products/:id", requireAdminIfConfigured, (req, res) => {
+    const cfg = loadConfig(configPath, audioDir);
+    const targetId = req.params.id;
+    const idx = cfg.products.findIndex((p) => p.id === targetId);
+    if (idx === -1) {
+      return res.status(404).json({ error: "Product not found" });
+    }
+    const body = req.body || {};
+    const makeDefault = body.isDefault === true;
+    const nextProducts = cfg.products.map((p, i) => {
+      if (i === idx) {
+        return { ...p, ...body, id: targetId };
+      }
+      return makeDefault ? { ...p, isDefault: false } : p;
+    });
+    const updated = saveConfig({ products: nextProducts }, configPath, audioDir);
+    res.json({
+      ok: true,
+      product: updated.products.find((p) => p.id === targetId),
+      products: updated.products,
+    });
+  });
+
+  app.delete("/api/products/:id", requireAdminIfConfigured, (req, res) => {
+    const cfg = loadConfig(configPath, audioDir);
+    if (cfg.products.length <= 1) {
+      return res.status(400).json({ error: "Cannot delete the last remaining product" });
+    }
+    const nextProducts = cfg.products.filter((p) => p.id !== req.params.id);
+    if (nextProducts.length === cfg.products.length) {
+      return res.status(404).json({ error: "Product not found" });
+    }
+    const updated = saveConfig({ products: nextProducts }, configPath, audioDir);
+    res.json({ ok: true, products: updated.products });
+  });
+
+  // Admin API: Delivery Tariffs & Dynamic Zones
+  app.get("/api/tariffs", requireAdminIfConfigured, (_req, res) => {
+    const config = loadConfig(configPath, audioDir);
+    const zones = getEffectiveZones(config);
+    res.json({
+      delivery: config.delivery,
+      askPrompts: {
+        male: formatAskWilayaPrompt("male", config),
+        female: formatAskWilayaPrompt("female", config),
+        neutral: formatAskWilayaPrompt("unknown", config),
+      },
+      unavailableMessage: config.delivery.unavailableMessage,
+      tariffs: zones.map((w) => {
+        const base = getBaseWilayaByCode(w.code);
+        return {
+          code: w.code,
+          nameFr: w.nameFr,
+          nameAr: w.nameAr,
+          deskPrice: w.deskPrice,
+          homePrice: w.homePrice,
+          available: w.available !== false,
+          aliases: w.aliases || [],
+          isCustom: Boolean(w.isCustom),
+          defaultDeskPrice: base ? base.deskPrice : w.deskPrice,
+          defaultHomePrice: base ? base.homePrice : w.homePrice,
+          isOverridden: Boolean(w.isOverridden),
+          replyText: formatWilayaReply(w, config),
+        };
+      }),
+    });
+  });
+
+  app.put("/api/tariffs", requireAdminIfConfigured, (req, res) => {
+    const body = req.body || {};
+    const codeNum = Number(body.code);
+    const config = loadConfig(configPath, audioDir);
+    const existingZone = getWilayaByCode(codeNum, config);
+    if (!existingZone) {
+      return res.status(400).json({ error: "Unknown delivery zone code." });
+    }
+
+    const nextOverrides = { ...(config.delivery.overrides || {}) };
+    const key = String(existingZone.code);
+
+    if (body.reset === true) {
+      delete nextOverrides[key];
+    } else {
+      const homePrice = Number(body.homePrice);
+      if (!Number.isFinite(homePrice) || homePrice < 0) {
+        return res.status(400).json({ error: "Home delivery price must be non-negative." });
+      }
+      let deskPrice = null;
+      if (
+        body.deskPrice !== null &&
+        body.deskPrice !== undefined &&
+        String(body.deskPrice).trim() !== ""
+      ) {
+        const parsedDesk = Number(body.deskPrice);
+        if (!Number.isFinite(parsedDesk) || parsedDesk < 0) {
+          return res.status(400).json({ error: "Desk delivery price must be non-negative or blank." });
+        }
+        deskPrice = Math.round(parsedDesk);
+      }
+      nextOverrides[key] = {
+        homePrice: Math.round(homePrice),
+        deskPrice,
+        available: body.available !== false,
+      };
+    }
+
+    const updatedConfig = saveConfig(
+      { delivery: { overrides: nextOverrides } },
+      configPath,
+      audioDir
+    );
+    const updatedZone = getWilayaByCode(existingZone.code, updatedConfig);
+    const base = getBaseWilayaByCode(existingZone.code);
+    res.json({
+      ok: true,
+      tariff: {
+        code: updatedZone.code,
+        nameFr: updatedZone.nameFr,
+        nameAr: updatedZone.nameAr,
+        deskPrice: updatedZone.deskPrice,
+        homePrice: updatedZone.homePrice,
+        available: updatedZone.available !== false,
+        isCustom: Boolean(updatedZone.isCustom),
+        defaultDeskPrice: base ? base.deskPrice : updatedZone.deskPrice,
+        defaultHomePrice: base ? base.homePrice : updatedZone.homePrice,
+        isOverridden: Boolean(updatedZone.isOverridden),
+        replyText: formatWilayaReply(updatedZone, updatedConfig),
+      },
+    });
+  });
+
+  app.post("/api/tariffs/bulk", requireAdminIfConfigured, (req, res) => {
+    const body = req.body || {};
+    const config = loadConfig(configPath, audioDir);
+    const zones = getEffectiveZones(config);
+
+    if (body.action === "reset_all") {
+      saveConfig({ delivery: { overrides: {} } }, configPath, audioDir);
+      return res.json({ ok: true, message: "All zone tariffs reset to defaults" });
+    }
+
+    const deltaHome = Number(body.deltaHome || 0);
+    const deltaDesk = Number(body.deltaDesk || 0);
+    const flatHome =
+      body.flatHome !== undefined && body.flatHome !== "" && body.flatHome !== null
+        ? Number(body.flatHome)
+        : null;
+    const flatDesk =
+      body.flatDesk !== undefined && body.flatDesk !== "" && body.flatDesk !== null
+        ? Number(body.flatDesk)
+        : null;
+
+    const nextOverrides = { ...(config.delivery.overrides || {}) };
+    for (const z of zones) {
+      const nextHome =
+        flatHome !== null && Number.isFinite(flatHome)
+          ? Math.max(0, Math.round(flatHome))
+          : Math.max(0, Math.round(z.homePrice + (Number.isFinite(deltaHome) ? deltaHome : 0)));
+      const nextDesk =
+        z.deskPrice === null && flatDesk === null
+          ? null
+          : flatDesk !== null && Number.isFinite(flatDesk)
+          ? Math.max(0, Math.round(flatDesk))
+          : Math.max(
+              0,
+              Math.round((z.deskPrice ?? 0) + (Number.isFinite(deltaDesk) ? deltaDesk : 0))
+            );
+      nextOverrides[String(z.code)] = {
+        homePrice: nextHome,
+        deskPrice: nextDesk,
+        available: z.available !== false,
+      };
+    }
+
+    saveConfig({ delivery: { overrides: nextOverrides } }, configPath, audioDir);
+    res.json({ ok: true, count: zones.length });
+  });
+
+  app.post("/api/tariffs/zones", requireAdminIfConfigured, (req, res) => {
+    const body = req.body || {};
+    const config = loadConfig(configPath, audioDir);
+    const existing = getEffectiveZones(config);
+    const maxCode = existing.reduce((m, z) => Math.max(m, z.code), 58);
+    const code = Number(body.code) || maxCode + 1;
+    const customZones = [...(config.delivery.customZones || [])].filter(
+      (z) => Number(z.code) !== code
+    );
+    customZones.push({
+      code,
+      nameFr: body.nameFr || body.nameAr || `Zone ${code}`,
+      nameAr: body.nameAr || body.nameFr || `منطقة ${code}`,
+      homePrice: Number(body.homePrice ?? 500),
+      deskPrice:
+        body.deskPrice !== null && body.deskPrice !== undefined && body.deskPrice !== ""
+          ? Number(body.deskPrice)
+          : null,
+      available: body.available !== false,
+      aliases: body.aliases || [],
+    });
+    saveConfig({ delivery: { customZones } }, configPath, audioDir);
+    res.json({ ok: true, code });
+  });
+
+  app.delete("/api/tariffs/zones/:code", requireAdminIfConfigured, (req, res) => {
+    const code = Number(req.params.code);
+    const config = loadConfig(configPath, audioDir);
+    const nextCustom = (config.delivery.customZones || []).filter(
+      (z) => Number(z.code) !== code
+    );
+    const nextOverrides = { ...(config.delivery.overrides || {}) };
+    delete nextOverrides[String(code)];
+    saveConfig(
+      { delivery: { customZones: nextCustom, overrides: nextOverrides } },
+      configPath,
+      audioDir
+    );
+    res.json({ ok: true });
+  });
+
+  // Admin API: Activity Logs
+  app.get("/api/logs", requireAdminIfConfigured, (_req, res) => {
+    res.json({ logs: activeStore.getLogs() });
+  });
+
+  app.delete("/api/logs", requireAdminIfConfigured, (_req, res) => {
+    activeStore.clearLogs();
+    res.json({ ok: true });
+  });
+
+  // Admin API: Customer Orders
+  app.get("/api/orders", requireAdminIfConfigured, (_req, res) => {
+    res.json({ orders: activeStore.getOrders() });
+  });
+
+  app.patch("/api/orders/:id", requireAdminIfConfigured, (req, res) => {
+    const updated = activeStore.updateOrderStatus(req.params.id, req.body?.status);
+    if (!updated) {
+      return res.status(400).json({ error: "Invalid order ID or status" });
+    }
+    res.json({ ok: true, order: updated });
+  });
+
+  app.delete("/api/orders/:id", requireAdminIfConfigured, (req, res) => {
+    const ok = activeStore.deleteOrder(req.params.id);
+    if (!ok) return res.status(404).json({ error: "Order not found" });
+    res.json({ ok: true });
+  });
+
+  app.get("/api/orders/export.csv", requireAdminIfConfigured, (_req, res) => {
+    const orders = activeStore.getOrders();
+    const header = ["ID", "Timestamp", "Channel", "Status", "Name", "Phone", "Wilaya", "Location", "Product", "RawText"];
+    const rows = orders.map((o) =>
+      [
+        o.id,
+        o.timestamp,
+        o.channel,
+        o.status || "new",
+        o.name || "",
+        o.phone || "",
+        o.wilaya || "",
+        o.location || "",
+        o.productName || "",
+        o.rawText || "",
+      ]
+        .map(csvCell)
+        .join(",")
+    );
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", 'attachment; filename="ay-ma-orders.csv"');
+    res.send("\uFEFF" + [header.join(","), ...rows].join("\n"));
+  });
+
+  // Comment Scanning
+  let lastScanError = "";
+  const scanRecentComments = async ({ maxAgeMinutes = 15, logErrors = true } = {}) => {
+    const { config, envSettings } = getContext();
+    if (config.enabled === false || config.messaging.replyToComments === false) {
+      return { ok: true, skipped: true, scanned: 0, outcomes: [] };
+    }
+    const voiceSource = resolveVoiceSource(config, envSettings, audioDir);
+
+    const outcomes = [];
+    let scanned = 0;
+    const errors = [];
+
+    if (config.channels?.facebook && envSettings.pageAccessToken) {
+      const fbRes = await fetchRecentUnansweredComments({
+        channel: "facebook",
+        maxAgeMinutes,
+        envSettings,
+        fetchFn,
+      });
+      if (!fbRes.ok) {
+        errors.push(`facebook: ${fbRes.error}`);
+        if (logErrors || fbRes.error !== lastScanError) {
+          lastScanError = fbRes.error || "";
+          activeStore.addLog({
+            channel: "facebook",
+            action: "comment_scan_error",
+            reason: fbRes.error,
+          });
+        }
+      } else {
+        lastScanError = "";
+        scanned += fbRes.comments.length;
+        for (const commentEvent of fbRes.comments) {
+          if (
+            activeStore.isBotSentCommentId(commentEvent.commentId) ||
+            activeStore.hasSeenMessage(`comment:${commentEvent.commentId}`)
+          ) {
+            continue;
+          }
+          const result = await handleSingleCommentEvent({
+            event: commentEvent,
+            config,
+            envSettings,
+            voiceSource,
+            audioDir,
+            store: activeStore,
+            fetchFn,
+          });
+          outcomes.push(result);
+        }
+      }
+    }
+
+    return { ok: errors.length === 0, errors, scanned, outcomes };
+  };
+
+  app.get("/api/comments/diagnostics", requireAdminIfConfigured, async (_req, res) => {
+    const { envSettings } = getContext();
+    const fb = await getFacebookPageSubscriptions({ envSettings, fetchFn });
+    res.json({ facebook: fb });
+  });
+
+  app.post("/api/comments/subscribe", requireAdminIfConfigured, async (_req, res) => {
+    const { envSettings } = getContext();
+    const result = await subscribeFacebookPageWebhook({ envSettings, fetchFn });
+    activeStore.addLog({
+      channel: "facebook",
+      action: result.feedSubscribed
+        ? "subscribed_page_feed"
+        : "subscribe_page_feed_failed",
+      reason: result.feedSubscribed
+        ? `Page ${result.pageName || result.pageId} subscribed to: ${result.subscribedFields.join(", ")}`
+        : result.error || "Could not subscribe feed webhook",
+    });
+    res.json(result);
+  });
+
+  app.post("/api/comments/scan", requireAdminIfConfigured, async (req, res) => {
+    const maxAgeMinutes = Number(req.body?.maxAgeMinutes ?? 60);
+    const result = await scanRecentComments({
+      maxAgeMinutes: Number.isFinite(maxAgeMinutes) ? maxAgeMinutes : 60,
+      logErrors: true,
+    });
+    res.json(result);
+  });
+
+  // Live Chat Simulator
+  app.post("/api/simulate/reset", requireAdminIfConfigured, (req, res) => {
+    const channel = req.body?.channel;
+    if (channel) {
+      activeStore.clearConversation(channel, "simulator");
+    } else {
+      activeStore.clearConversation("instagram", "simulator");
+      activeStore.clearConversation("facebook", "simulator");
+    }
+    res.json({ ok: true });
+  });
+
+  app.post("/api/simulate", requireAdminIfConfigured, async (req, res) => {
+    const { text = "", channel = "instagram" } = req.body || {};
+    if (!text || typeof text !== "string" || !text.trim()) {
+      return res.status(400).json({ error: "Message text is required" });
+    }
+    const { config, envSettings } = getContext();
+    const agentName = config.brand.agentName || "AY-MA";
+
+    if (config.enabled === false) {
+      return res.json({
+        channel,
+        analysis: {
+          isPriceInquiry: false,
+          provider: "agent-control",
+          reason: `${agentName} is currently STOPPED — click Start to resume replies`,
+        },
+        replySteps: [],
+      });
+    }
+
+    activeStore.addConversationTurn(channel, "simulator", "customer", text);
+
+    if (isOrderMessage(text, config)) {
+      activeStore.clearAwaitingWilaya(channel, "simulator");
+      activeStore.markOrderInProgress(channel, "simulator");
+      activeStore.addLog({
+        channel,
+        senderId: "simulator",
+        incomingText: text,
+        action: "simulated_ignored_order",
+        reason: "Customer sent order/contact details",
+      });
+      return res.json({
+        channel,
+        analysis: {
+          isPriceInquiry: false,
+          provider: "order-detector",
+          reason: `Order/contact details detected — ${agentName} stays silent`,
+        },
+        replySteps: [],
+      });
+    }
+
+    const awaitingWilaya = activeStore.isAwaitingWilaya(channel, "simulator");
+    const knownWilaya = activeStore.getKnownWilaya(channel, "simulator");
+    const history = activeStore.getConversationHistory(channel, "simulator");
+
+    const turn = await analyzeConversationTurn({
+      text,
+      history,
+      isFirstMessage: false,
+      alreadySentVoice: false,
+      awaitingWilaya,
+      knownWilaya,
+      config,
+      envSettings,
+      fetchFn,
+    });
+
+    if (turn.intent === "send_delivery_tariff") {
+      const wilaya =
+        getWilayaByCode(turn.wilayaCode, config) ||
+        findWilayaInText(text, { allowBareCode: awaitingWilaya, config });
+      if (wilaya) {
+        activeStore.clearAwaitingWilaya(channel, "simulator");
+        activeStore.setKnownWilaya(channel, "simulator", wilaya);
+        const replyText = formatWilayaReply(wilaya, config);
+        activeStore.addConversationTurn(channel, "simulator", agentName, replyText);
+        activeStore.addLog({
+          channel,
+          senderId: "simulator",
+          incomingText: text,
+          action: "simulated_delivery_tariff",
+          reason: `Zone: ${wilaya.nameAr} (${wilaya.code})`,
+        });
+        return res.json({
+          channel,
+          analysis: {
+            isPriceInquiry: false,
+            provider: turn.provider,
+            reason: `Matched zone: ${wilaya.nameAr} (${wilaya.code})`,
+          },
+          replySteps: [{ type: "text", text: replyText }],
+        });
+      }
+    }
+
+    if (turn.intent === "ask_wilaya") {
+      const simGender =
+        req.body?.senderGender === "male" || req.body?.senderGender === "female"
+          ? req.body.senderGender
+          : await detectSenderGender({
+              text,
+              profile: null,
+              envSettings,
+              fetchFn,
+            });
+      const askText = formatAskWilayaPrompt(simGender, config);
+      activeStore.setAwaitingWilaya(channel, "simulator");
+      activeStore.addConversationTurn(channel, "simulator", agentName, askText);
+      activeStore.addLog({
+        channel,
+        senderId: "simulator",
+        incomingText: text,
+        action: "simulated_ask_wilaya",
+        reason: `Delivery price asked without zone (gender=${simGender})`,
+      });
+      return res.json({
+        channel,
+        analysis: {
+          isPriceInquiry: false,
+          provider: turn.provider,
+          reason: `Delivery price asked without zone (gender=${simGender})`,
+        },
+        replySteps: [{ type: "text", text: askText }],
+      });
+    }
+
+    if (turn.intent === "answer_smart" && turn.smartReply) {
+      activeStore.clearAwaitingWilaya(channel, "simulator");
+      activeStore.addConversationTurn(channel, "simulator", agentName, turn.smartReply);
+      activeStore.addLog({
+        channel,
+        senderId: "simulator",
+        incomingText: text,
+        action: "simulated_smart_faq",
+        reason: turn.reason || "Smart FAQ / total answer",
+      });
+      return res.json({
+        channel,
+        analysis: {
+          isPriceInquiry: false,
+          provider: turn.provider,
+          reason: turn.reason || "Smart FAQ / total answer",
+        },
+        replySteps: [{ type: "text", text: turn.smartReply }],
+      });
+    }
+
+    if (turn.intent === "general_reply" && turn.generalReply) {
+      activeStore.addConversationTurn(channel, "simulator", agentName, turn.generalReply);
+      activeStore.addLog({
+        channel,
+        senderId: "simulator",
+        incomingText: text,
+        action: "simulated_general_reply",
+        reason: turn.reason || "General message reply",
+      });
+      return res.json({
+        channel,
+        analysis: {
+          isPriceInquiry: false,
+          provider: turn.provider,
+          reason: turn.reason || "General message reply",
+        },
+        replySteps: [{ type: "text", text: turn.generalReply }],
+      });
+    }
+
+    const replySteps = [];
+    const isPrice = turn.intent === "send_voice_and_price";
+    const matchedProduct =
+      (config.products || []).find((p) => p.id === turn.matchedProductId) ||
+      matchProductInText(text, config) ||
+      getDefaultProduct(config);
+
+    if (isPrice) {
+      const voice = resolveVoiceSource(config, envSettings, audioDir, matchedProduct);
+      const voiceStep = {
+        type: "audio",
+        ready: voice.ready,
+        filename: voice.filename,
+        previewUrl: voice.filename
+          ? `/media/${encodeURIComponent(voice.filename)}`
+          : voice.url,
+      };
+      const replyText = resolvePriceReplyForProduct(config, matchedProduct);
+      const textStep = {
+        type: "text",
+        text: replyText,
+      };
+      const sendOrder = config.messaging.sendOrder || "text_then_voice";
+      if (sendOrder === "voice_only") {
+        replySteps.push(voiceStep);
+      } else if (sendOrder === "text_only") {
+        replySteps.push(textStep);
+      } else if (sendOrder === "voice_then_text") {
+        replySteps.push(voiceStep, textStep);
+      } else {
+        replySteps.push(textStep, voiceStep);
+      }
+      activeStore.addConversationTurn(
+        channel,
+        "simulator",
+        agentName,
+        `[Sent price reply (${matchedProduct?.name || "default"})]`
+      );
+    }
+
+    activeStore.clearAwaitingWilaya(channel, "simulator");
+    activeStore.addLog({
+      channel,
+      senderId: "simulator",
+      incomingText: text,
+      isPriceInquiry: isPrice,
+      product: matchedProduct?.name || null,
+      provider: turn.provider,
+      reason: turn.reason,
+      action: isPrice ? "simulated_price_reply" : "simulated_ignored",
+    });
+
+    res.json({
+      channel,
+      analysis: {
+        isPriceInquiry: isPrice,
+        product: matchedProduct?.name || null,
+        provider: turn.provider,
+        reason: turn.reason,
+      },
+      replySteps,
+    });
+  });
+
+  // Serve Admin Dashboard UI
+  app.use(express.static(path.join(ROOT_DIR, "public")));
+
+  return { app, store: activeStore, scanRecentComments };
+}
+
+export function startServer() {
+  const initialConfig = loadConfig(CONFIG_PATH, AUDIO_DIR);
+  const envSettings = getEnvSettings(process.env, initialConfig);
+  const { app, store, scanRecentComments } = createApp();
+  const server = app.listen(envSettings.port, () => {
+    console.log(
+      `[${initialConfig.brand.agentName}] Dynamic Meta Business Suite agent listening on port ${envSettings.port}`
+    );
+
+    if (envSettings.pageAccessToken) {
+      subscribeFacebookPageWebhook({ envSettings })
+        .then((res) => {
+          store.addLog({
+            channel: "facebook",
+            action: res.feedSubscribed
+              ? "subscribed_page_feed"
+              : "subscribe_page_feed_failed",
+            reason: res.feedSubscribed
+              ? `Subscribed on boot: ${res.subscribedFields.join(", ")}`
+              : res.error || "Could not subscribe feed webhook on boot",
+          });
+        })
+        .catch(() => {});
+    }
+
+    let lastPollAt = 0;
+    const pollTimer = setInterval(() => {
+      const cfg = loadConfig(CONFIG_PATH, AUDIO_DIR);
+      if (
+        cfg.enabled === false ||
+        cfg.messaging.replyToComments === false ||
+        cfg.messaging.commentPollingEnabled === false
+      ) {
+        return;
+      }
+      const intervalMs =
+        Math.max(10, Number(cfg.messaging.commentPollIntervalSeconds || 45)) * 1000;
+      if (Date.now() - lastPollAt < intervalMs) return;
+      lastPollAt = Date.now();
+      scanRecentComments({ maxAgeMinutes: 15, logErrors: false }).catch(() => {});
+    }, 10 * 1000);
+    pollTimer.unref?.();
+  });
+  return server;
+}
+
+const isDirectRun =
+  process.argv[1] &&
+  path.resolve(process.argv[1]) ===
+    path.resolve(new URL(import.meta.url).pathname);
+
+if (isDirectRun) {
+  startServer();
+}
