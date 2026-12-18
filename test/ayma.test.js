@@ -1320,8 +1320,8 @@ test("Greets with Salam only on first reply and fixes 'زوج آلاف'/'زوج 
     assert.match(textStep.text, /2500/);
     assert.doesNotMatch(audioStep.generatedScript, /^سَ?لام|^مَ?رحبا/);
     assert.doesNotMatch(audioStep.generatedScript, /زُ?وجْ?\s*آل|زُ?وجْ?\s*مْ?ي/);
-    assert.match(audioStep.generatedScript, /ألفين/);
-    assert.match(audioStep.generatedScript, /ميتين/);
+    assert.match(audioStep.generatedScript, /أَ?لْ?فَ?يْ?ن/);
+    assert.match(audioStep.generatedScript, /مِ?يتَ?يْ?ن/);
   } finally {
     ctx.cleanup();
   }

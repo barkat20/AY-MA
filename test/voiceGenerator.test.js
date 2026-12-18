@@ -8,7 +8,9 @@ import { cloneDefaultConfig } from "../src/config.js";
 import { createApp } from "../src/server.js";
 import {
   VOICE_CATALOG,
+  applyDarijaSpeechTashkeel,
   buildVoiceScript,
+  extractSpokenDarijaNumbers,
   fixDarijaNumberPhrases,
   formatPriceInAlgerianDarija,
   generateVoiceAudio,
@@ -442,6 +444,88 @@ test("generateVoiceAudio pre-polish cache skips repeat AI rewrite and TTS calls"
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test("Converts Arabic دج (ألف) totals accurately and rejects AI rewrite number hallucinations (2950 vs 3950)", async () => {
+  const cfg = cloneDefaultConfig();
+  const totalReply =
+    "السعر الإجمالي لولاية وهران (Flagship Product):\n🏠 مع التوصيل للمنزل: 3150 دج (315 ألف)\n🏢 مع التوصيل للمكتب: 2950 دج (295 ألف)";
+
+  const built = buildVoiceScript({ config: cfg, customText: totalReply });
+  assert.doesNotMatch(built, /\d|دج/);
+  assert.match(built, /تلت آلاف ومية وخمسين دينار، يعني تلتمية وخمسطاش ألف/);
+  assert.match(built, /ألفين وتسعمية وخمسين دينار، يعني ميتين وخمسة وتسعين ألف/);
+  assert.deepEqual(extractSpokenDarijaNumbers(built), [3150, 315000, 2950, 295000]);
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ayma-num-guard-"));
+  const mockFetch = async (url) => {
+    if (String(url).includes("-tts")) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    inlineData: {
+                      mimeType: "audio/L16;rate=24000",
+                      data: Buffer.alloc(64, 9).toString("base64"),
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+      };
+    }
+    // Simulate corrupted AI rewrite turning 3150->3250 and 2950->3950
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        candidates: [
+          {
+            content: {
+              parts: [
+                {
+                  text: "تَلاثْ آلَافْ ومِيتَيْنْ وخَمْسِينْ دِينَارْ مَعَ التَّوْصِيلْ لِلْدَارْ، وَتَلاثْ آلَافْ وتِسْعَمْيَة وخَمْسِينْ دِينَارْ كِي يَكُونْ التَّوْصِيلْ لِلْمَكْتَبْ.",
+                },
+              ],
+            },
+          },
+        ],
+      }),
+    };
+  };
+
+  try {
+    cfg.messaging.voiceGenerator.enabled = true;
+    cfg.messaging.voiceGenerator.provider = "gemini";
+    cfg.messaging.voiceGenerator.voiceId = "Puck";
+    cfg.messaging.voiceGenerator.useAiDarijaRewrite = true;
+
+    const audio = await generateVoiceAudio({
+      config: cfg,
+      envSettings: { geminiApiKey: "gem-num-guard", geminiTtsModel: "gemini-3.8-flash-tts" },
+      customText: totalReply,
+      audioDir: tmpDir,
+      fetchFn: mockFetch,
+    });
+
+    assert.equal(audio.ok, true);
+    // Corrupted 3250/3950 rejected; exact 3150 and 2950 preserved with TTS tashkeel!
+    assert.deepEqual(extractSpokenDarijaNumbers(audio.script), [3150, 315000, 2950, 295000]);
+    assert.match(audio.script, /أَلْفَيْنْ/);
+    assert.match(audio.script, /تْلَتْ آلَافْ/);
+    assert.doesNotMatch(audio.script, /تِسْعَمْيَة.*تِسْعَمْيَة|تَلاثْ آلَافْ وتِسْعَمْيَة/);
+    assert.match(applyDarijaSpeechTashkeel("ألفين وتسعمية وخمسين"), /أَلْفَيْنْ وَتَسْعَمْيَة|أَلْفَيْنْ وتسعمية|أَلْفَيْنْ و?تَسْعَمْيَة/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
 
 
 

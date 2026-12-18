@@ -431,11 +431,22 @@ export function buildVoiceScript({
   text = interpolateTemplate(text, config, activeProduct);
 
   if (vg.optimizeDarijaPronunciation !== false) {
-    // Replace remaining standalone "3200 DA" / "3200 دج" / "DA" cues into spoken Algerian Darija
-    text = text.replace(/(\d{2,6})\s*(?:DA|DZD|دج)\b/gi, (_m, n) =>
-      formatPriceInAlgerianDarija(Number(n), config)
+    // Strip decorative emojis so TTS reads only clean speech
+    text = text.replace(/\p{Extended_Pictographic}|\uFE0F/gu, " ");
+    // Replace "3150 دج (315 ألف)" / "3200 DA" using Unicode-safe boundaries (JS \b fails after Arabic letters)
+    text = text.replace(
+      /(\d{2,6})\s*(?:DA|DZD|دج)(?:\s*\(\s*\d{1,5}\s*ألف\s*\))?(?=[\s.,،!؟)\]:]|$)/gi,
+      (_m, n) => formatPriceInAlgerianDarija(Number(n), config)
     );
-    text = text.replace(/\b(?:DA|DZD)\b/gi, "دينار");
+    text = text.replace(
+      /(\d{1,5})\s*ألف(?=[\s.,،!؟)\]:]|$)/gi,
+      (_m, n) => `${numberToAlgerianDarija(Number(n))} ألف`
+    );
+    text = text.replace(
+      /(?<![\p{L}\d])(\d{1,6})(?![\p{L}\d])/gu,
+      (_m, n) => numberToAlgerianDarija(Number(n))
+    );
+    text = text.replace(/(?<![\p{L}\d])(?:DA|DZD|دج)(?![\p{L}\d])/gi, "دينار");
     text = text.replace(/\b(?:le prix|le price|price)\b/gi, "السعر");
     text = text.replace(/\bsalam\b/gi, "سلام");
     text = text.replace(/\bmarhba\b/gi, "مرحبا");
@@ -452,6 +463,251 @@ export function buildVoiceScript({
 
 const GEMINI_REWRITE_NO_THINKING = new Set();
 const PRE_POLISH_MEM_CACHE = new Map();
+
+const DARIJA_UNIT_VALS = {
+  واحد: 1,
+  واحده: 1,
+  زوج: 2,
+  زوز: 2,
+  تنين: 2,
+  اتنين: 2,
+  اثنين: 2,
+  تلاته: 3,
+  ثلاثه: 3,
+  تلات: 3,
+  ثلاث: 3,
+  تلت: 3,
+  ثلت: 3,
+  ربعه: 4,
+  اربعه: 4,
+  ربع: 4,
+  اربع: 4,
+  خمسه: 5,
+  خمس: 5,
+  سته: 6,
+  ست: 6,
+  سبعه: 7,
+  سبع: 7,
+  تمنيه: 8,
+  ثمانيه: 8,
+  تمن: 8,
+  ثمن: 8,
+  تسعه: 9,
+  تسع: 9,
+  عشره: 10,
+  عشر: 10,
+  حداش: 11,
+  احدعش: 11,
+  طناش: 12,
+  اثناش: 12,
+  تلطاش: 13,
+  ثلطاش: 13,
+  ربعطاش: 14,
+  اربعطاش: 14,
+  خمسطاش: 15,
+  سطاش: 16,
+  سبعطاش: 17,
+  تمنطاش: 18,
+  ثمنطاش: 18,
+  تسعطاش: 19,
+};
+
+const DARIJA_TENS_VALS = {
+  عشرين: 20,
+  تلاتين: 30,
+  ثلاثين: 30,
+  ربعين: 40,
+  اربعين: 40,
+  خمسين: 50,
+  ستين: 60,
+  سبعين: 70,
+  تمنين: 80,
+  ثمانين: 80,
+  تسعين: 90,
+};
+
+const DARIJA_HUNDRED_VALS = {
+  ميه: 100,
+  ميت: 100,
+  مائه: 100,
+  ميتين: 200,
+  مائتين: 200,
+  تلتميه: 300,
+  تلتميت: 300,
+  ثلاثميه: 300,
+  ثلثميه: 300,
+  ربعميه: 400,
+  ربعميت: 400,
+  اربعميه: 400,
+  خمسميه: 500,
+  خمسميت: 500,
+  ستميه: 600,
+  ستميت: 600,
+  سبعميه: 700,
+  سبعميت: 700,
+  تمنميه: 800,
+  تمنميت: 800,
+  ثمنميه: 800,
+  ثمانميه: 800,
+  تسعميه: 900,
+  تسعميت: 900,
+};
+
+function normArToken(tok) {
+  return String(tok || "")
+    .replace(/[\u064B-\u065F\u0670]/g, "")
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ة/g, "ه")
+    .replace(/[ىئ]/g, "ي")
+    .trim();
+}
+
+export function extractSpokenDarijaNumbers(text) {
+  if (!text || typeof text !== "string") return [];
+  const rawTokens = text
+    .replace(/([،.,!؟():\[\]\n])/g, " $1 ")
+    .split(/\s+/)
+    .filter(Boolean);
+
+  const nums = [];
+  let inPhrase = false;
+  let total = 0;
+  let cur = 0;
+
+  const flush = () => {
+    if (inPhrase) {
+      nums.push(total + cur);
+      inPhrase = false;
+      total = 0;
+      cur = 0;
+    }
+  };
+
+  for (const rawTok of rawTokens) {
+    if (/^\d+$/.test(rawTok)) {
+      flush();
+      nums.push(Number(rawTok));
+      continue;
+    }
+    let norm = normArToken(rawTok);
+    if (!norm) continue;
+    const isNumToken = (w) =>
+      w === "الف" ||
+      w === "الفين" ||
+      w === "الاف" ||
+      w in DARIJA_UNIT_VALS ||
+      w in DARIJA_TENS_VALS ||
+      w in DARIJA_HUNDRED_VALS;
+
+    if (!isNumToken(norm) && norm.startsWith("و") && isNumToken(norm.slice(1))) {
+      norm = norm.slice(1);
+    }
+
+    if (!isNumToken(norm)) {
+      flush();
+      continue;
+    }
+
+    inPhrase = true;
+    if (norm === "الفين") {
+      total += 2000;
+      cur = 0;
+    } else if (norm === "الف" || norm === "الاف") {
+      total += (cur > 0 ? cur : 1) * 1000;
+      cur = 0;
+    } else if (norm in DARIJA_HUNDRED_VALS) {
+      cur += DARIJA_HUNDRED_VALS[norm];
+    } else if (norm in DARIJA_TENS_VALS) {
+      cur += DARIJA_TENS_VALS[norm];
+    } else if (norm in DARIJA_UNIT_VALS) {
+      cur += DARIJA_UNIT_VALS[norm];
+    }
+  }
+  flush();
+  return nums;
+}
+
+function darijaNumbersMatch(expectedText, actualText) {
+  const expected = extractSpokenDarijaNumbers(expectedText);
+  if (!expected.length) return true;
+  const actual = extractSpokenDarijaNumbers(actualText);
+  if (!actual.length) return false;
+
+  const expectedSet = new Set(expected);
+  // Reject any invented/altered number >= 10 in AI output that wasn't in expected
+  for (const val of actual) {
+    if (val >= 10 && !expectedSet.has(val)) {
+      return false;
+    }
+  }
+  // Ensure every non-centime number (or main price) from expected is preserved
+  const actualSet = new Set(actual);
+  for (const val of expected) {
+    if (val >= 10 && val < 100000 && !actualSet.has(val)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function applyDarijaSpeechTashkeel(text) {
+  if (!text || typeof text !== "string") return text;
+  const replacements = [
+    ["ألفين", "أَلْفَيْنْ"],
+    ["آلاف", "آلَافْ"],
+    ["ألف", "أَلْفْ"],
+    ["تلت", "تْلَتْ"],
+    ["ربع", "رَبْعْ"],
+    ["خمس", "خَمْسْ"],
+    ["ست", "سَتّْ"],
+    ["سبع", "سَبْعْ"],
+    ["تمن", "ثْمَنْ"],
+    ["تسع", "تَسْعْ"],
+    ["عشر", "عَشْرْ"],
+    ["ميتين", "مِيتَيْنْ"],
+    ["تلتمية", "تَلْتَمْيَة"],
+    ["ربعمية", "رَبْعَمْيَة"],
+    ["خمسمية", "خَمْسَمْيَة"],
+    ["ستمية", "سَتَّمْيَة"],
+    ["سبعمية", "سَبْعَمْيَة"],
+    ["تمنمية", "ثْمَنَمْيَة"],
+    ["تسعمية", "تَسْعَمْيَة"],
+    ["مية", "مِيَّة"],
+    ["عشرين", "عِشْرِينْ"],
+    ["تلاتين", "تْلَاتِينْ"],
+    ["ربعين", "رَبْعِينْ"],
+    ["خمسين", "خَمْسِينْ"],
+    ["ستين", "سَتِّينْ"],
+    ["سبعين", "سَبْعِينْ"],
+    ["تمنين", "ثْمَانِينْ"],
+    ["تسعين", "تَسْعِينْ"],
+    ["حداش", "حْدَاشْ"],
+    ["طناش", "طْنَاشْ"],
+    ["تلطاش", "تْلَطَّاشْ"],
+    ["ربعطاش", "رْبَعْطَاشْ"],
+    ["خمسطاش", "خَمْسْطَاشْ"],
+    ["سطاش", "سَطَّاشْ"],
+    ["سبعطاش", "سْبَعْطَاشْ"],
+    ["تمنطاش", "ثْمَنْطَاشْ"],
+    ["تسعطاش", "تْسَعْطَاشْ"],
+    ["دينار", "دِينَارْ"],
+    ["يعني", "يَعْنِي"],
+    ["التوصيل", "التَّوْصِيلْ"],
+    ["للمنزل", "لِلْمَنْزِلْ"],
+    ["للمكتب", "لِلْمَكْتَبْ"],
+    ["للبيت", "لِلْبَيْتْ"],
+    ["الإجمالي", "الإِجْمَالِي"],
+  ];
+
+  let out = text;
+  for (const [plain, vowelized] of replacements) {
+    out = out.replace(
+      new RegExp(`(?<![\\p{L}\\d])${plain}(?![\\p{L}\\d])`, "gu"),
+      vowelized
+    );
+  }
+  return out;
+}
 
 export async function refineScriptForDarijaSpeech({
   script,
@@ -472,8 +728,9 @@ export async function refineScriptForDarijaSpeech({
     `Rewrite the following short voice-note message into natural, authentic spoken Algerian Darija (دارجة جزائرية طبيعية) for a ${toneDesc}.`,
     "CRITICAL RULES:",
     "- Output ONLY Arabic script with light helpful diacritics (تشكيل خفيف) on ambiguous words so a Text-to-Speech engine pronounces the Algerian Darija rhythm and accent naturally.",
-    '- ALGERIAN DARIJA NUMBER PRONUNCIATION (VERY IMPORTANT): ALWAYS say "ألفين" for 2000 (NEVER "زوج آلاف" or "2 آلاف") and ALWAYS say "ميتين" for 200 (NEVER "زوج مية" or "زوج ميت"). Say "ألف" for 1000 (not "واحد ألف") and "مية" for 100. For example: 2500 DA -> "أَلْفَيْنْ وخَمْسَمْيَة دِينَارْ، يَعْنِي مِيتِينْ وخَمْسِينْ أَلْفْ".',
-    "- Spell ALL numbers and prices in spoken Algerian Darija words. NEVER output digits like 3200 or abbreviations like DA.",
+    '- STRICT NUMBER INTEGRITY (ZERO MISTAKES): NEVER alter, round, or recalculate ANY number or price from Input! Keep EVERY exact number word identically (for example, 2950 MUST stay "أَلْفَيْنْ وَتَسْعَمْيَة وَخَمْسِينْ", NEVER "تلات آلاف وتسعمية وخمسين"; 3150 MUST stay "تْلَتْ آلَافْ وَمِيَّة وَخَمْسِينْ", NEVER "تلات آلاف وميتين").',
+    '- ALGERIAN DARIJA NUMBER PRONUNCIATION: ALWAYS say "أَلْفَيْنْ" for 2000 (NEVER "زوج آلاف") and "مِيتَيْنْ" for 200 (NEVER "زوج مية"). Say "أَلْفْ" for 1000 and "مِيَّة" for 100.',
+    "- Keep product/store names clear and faithful; NEVER translate product names into unrelated objects.",
     omitGreeting
       ? '- NO REPEATED GREETING: Do NOT start with or add "سلام", "وعليكم السلام", "السلام عليكم", or "مرحبا" — we ALREADY greeted this customer earlier in the chat. Go straight into the answer.'
       : "- Keep any opening greeting short and natural if present.",
@@ -502,7 +759,7 @@ export async function refineScriptForDarijaSpeech({
             model
           )}:generateContent?key=${encodeURIComponent(envSettings.geminiApiKey)}`;
           const generationConfig = {
-            temperature: 0.2,
+            temperature: 0.05,
             maxOutputTokens: 300,
             ...(useNoThinking ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
           };
@@ -524,7 +781,12 @@ export async function refineScriptForDarijaSpeech({
             if (out) {
               let cleaned = fixDarijaNumberPhrases(out.replace(/^["'«»]|["'«»]$/g, "").trim());
               if (omitGreeting) cleaned = stripLeadingGreeting(cleaned);
-              return cleaned;
+              if (darijaNumbersMatch(script, cleaned)) {
+                return cleaned;
+              }
+              return applyDarijaSpeechTashkeel(
+                omitGreeting ? stripLeadingGreeting(fixDarijaNumberPhrases(script)) : fixDarijaNumberPhrases(script)
+              );
             }
           }
           const errText = await res.text().catch(() => "");
@@ -553,8 +815,8 @@ export async function refineScriptForDarijaSpeech({
         },
         body: JSON.stringify({
           model: envSettings.openaiModel || "gpt-4o-mini",
-          temperature: 0.2,
-          max_tokens: 250,
+          temperature: 0.05,
+          max_tokens: 300,
           messages: [
             { role: "system", content: "You output ONLY spoken Algerian Darija Arabic text ready for TTS." },
             { role: "user", content: instruction },
@@ -571,7 +833,12 @@ export async function refineScriptForDarijaSpeech({
         if (out) {
           let cleaned = fixDarijaNumberPhrases(out.replace(/^["'«»]|["'«»]$/g, "").trim());
           if (omitGreeting) cleaned = stripLeadingGreeting(cleaned);
-          return cleaned;
+          if (darijaNumbersMatch(script, cleaned)) {
+            return cleaned;
+          }
+          return applyDarijaSpeechTashkeel(
+            omitGreeting ? stripLeadingGreeting(fixDarijaNumberPhrases(script)) : fixDarijaNumberPhrases(script)
+          );
         }
       }
     } catch {
@@ -707,10 +974,10 @@ async function synthesizeWithGemini({
 }) {
   const toneGuide =
     tone === "energetic_promo"
-      ? "Warm, energetic, natural Algerian Darija dialect accent like a friendly Algerian shop host sending a voice note."
+      ? "Warm, energetic, natural Algerian Darija dialect accent like a friendly Algerian shop host sending a voice note. Articulate every Algerian Darija number and price clearly and accurately."
       : tone === "calm_luxury"
-      ? "Calm, polite, natural Algerian Darija dialect accent like a warm Algerian boutique advisor sending a voice note."
-      : "Warm, friendly, natural Algerian Darija dialect accent like a real Algerian store owner sending a voice note.";
+      ? "Calm, polite, natural Algerian Darija dialect accent like a warm Algerian boutique advisor sending a voice note. Articulate every Algerian Darija number and price clearly and accurately."
+      : "Warm, friendly, natural Algerian Darija dialect accent like a real Algerian store owner sending a voice note. Articulate every Algerian Darija number and price clearly and accurately.";
   const speedHint =
     speakingRate && speakingRate.startsWith("-")
       ? " Slightly unhurried pace."
@@ -957,6 +1224,7 @@ export async function generateVoiceAudio({
     .createHash("sha1")
     .update(
       JSON.stringify({
+        v: 2,
         requestedProvider,
         provider,
         voiceId,
@@ -1020,10 +1288,10 @@ export async function generateVoiceAudio({
     script = stripLeadingGreeting(script);
   }
 
-  const savePreIndex = (filename, usedProvider, usedVoiceId) => {
+  const savePreIndex = (filename, usedProvider, usedVoiceId, usedScript) => {
     const entry = {
       filename,
-      script,
+      script: usedScript,
       provider: usedProvider,
       voiceId: usedVoiceId,
     };
@@ -1046,16 +1314,19 @@ export async function generateVoiceAudio({
             overrides: { ...overrides, provider: candProvider, voiceId: "" },
           });
     const candVoiceId = candVoice.voiceId;
+    const spokenScript =
+      candProvider === "azure" ? script : applyDarijaSpeechTashkeel(script);
 
     const cacheKey = crypto
       .createHash("sha1")
       .update(
         JSON.stringify({
+          v: 2,
           provider: candProvider,
           voiceId: candVoiceId,
           tone,
           speakingRate,
-          script,
+          script: spokenScript,
         })
       )
       .digest("hex")
@@ -1066,7 +1337,7 @@ export async function generateVoiceAudio({
     const cachedPath = path.join(generatedDir, cachedFilename);
 
     if (!overrides.forceRegenerate && fs.existsSync(cachedPath)) {
-      savePreIndex(cachedFilename, candProvider, candVoiceId);
+      savePreIndex(cachedFilename, candProvider, candVoiceId, spokenScript);
       const publicUrl = envSettings.publicBaseUrl
         ? `${envSettings.publicBaseUrl}/media/generated/${encodeURIComponent(cachedFilename)}`
         : null;
@@ -1076,7 +1347,7 @@ export async function generateVoiceAudio({
         provider: candProvider,
         voiceId: candVoiceId,
         gender,
-        script,
+        script: spokenScript,
         filename: cachedFilename,
         localPath: cachedPath,
         previewUrl: `/media/generated/${encodeURIComponent(cachedFilename)}`,
@@ -1090,7 +1361,7 @@ export async function generateVoiceAudio({
       let synth;
       if (candProvider === "azure") {
         synth = await synthesizeWithAzure({
-          text: script,
+          text: spokenScript,
           voiceId: candVoiceId,
           speakingRate,
           envSettings,
@@ -1098,7 +1369,7 @@ export async function generateVoiceAudio({
         });
       } else if (candProvider === "gemini") {
         synth = await synthesizeWithGemini({
-          text: script,
+          text: spokenScript,
           voiceId: candVoiceId,
           tone,
           speakingRate,
@@ -1107,14 +1378,14 @@ export async function generateVoiceAudio({
         });
       } else if (candProvider === "elevenlabs") {
         synth = await synthesizeWithElevenLabs({
-          text: script,
+          text: spokenScript,
           voiceId: candVoiceId,
           envSettings,
           fetchFn,
         });
       } else if (candProvider === "openai") {
         synth = await synthesizeWithOpenAI({
-          text: script,
+          text: spokenScript,
           voiceId: candVoiceId,
           tone,
           envSettings,
@@ -1127,7 +1398,7 @@ export async function generateVoiceAudio({
       const finalFilename = `gen_${candProvider}_${cacheKey}${synth.ext}`;
       const finalPath = path.join(generatedDir, finalFilename);
       fs.writeFileSync(finalPath, synth.buffer);
-      savePreIndex(finalFilename, candProvider, candVoiceId);
+      savePreIndex(finalFilename, candProvider, candVoiceId, spokenScript);
 
       const publicUrl = envSettings.publicBaseUrl
         ? `${envSettings.publicBaseUrl}/media/generated/${encodeURIComponent(finalFilename)}`
@@ -1139,7 +1410,7 @@ export async function generateVoiceAudio({
         provider: candProvider,
         voiceId: candVoiceId,
         gender,
-        script,
+        script: spokenScript,
         filename: finalFilename,
         localPath: finalPath,
         previewUrl: `/media/generated/${encodeURIComponent(finalFilename)}`,
