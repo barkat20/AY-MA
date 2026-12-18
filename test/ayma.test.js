@@ -1517,6 +1517,120 @@ test("Surfaces clear voice diagnostics when TTS key exists but Voice Generator i
   }
 });
 
+test("Fails over from Azure HTTP 401 to Gemini TTS in auto mode and converts delivery answer_smart without wilaya to ask_wilaya", async () => {
+  const mockFetch = async (url) => {
+    const u = String(url);
+    if (u.includes("tts.speech.microsoft.com")) {
+      return {
+        ok: false,
+        status: 401,
+        text: async () => "Unauthorized",
+      };
+    }
+    if (u.includes("-tts")) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    inlineData: {
+                      mimeType: "audio/L16;rate=24000",
+                      data: Buffer.alloc(64, 7).toString("base64"),
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+      };
+    }
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        candidates: [
+          {
+            content: {
+              parts: [
+                {
+                  text: JSON.stringify({
+                    intent: "answer_smart",
+                    wilayaCode: null,
+                    smartReply: "يرجى إخبارنا بولايتك لمعرفة السعر الدقيق للتوصيل.",
+                    reason: "AI returned answer_smart instead of ask_wilaya",
+                  }),
+                },
+              ],
+            },
+          },
+        ],
+      }),
+    };
+  };
+
+  const ctx = setupTestServer({ fetchFn: mockFetch });
+  try {
+    await fetch(`${ctx.baseUrl}/api/config`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        integrations: {
+          aiProvider: "gemini",
+          geminiApiKey: "gem-failover-ok",
+          azureSpeechKey: "bad-azure-401",
+          azureSpeechRegion: "francecentral",
+        },
+        messaging: {
+          voiceGenerator: {
+            enabled: true,
+            provider: "auto",
+            useAiDarijaRewrite: false,
+          },
+          intentModes: {
+            askWilaya: "both",
+            deliveryTariff: "text_only",
+          },
+        },
+      }),
+    });
+
+    // 1. "سعر التوصيل" -> converts answer_smart to ask_wilaya AND fails over Azure 401 -> Gemini TTS
+    const askRes = await (
+      await fetch(`${ctx.baseUrl}/api/simulate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ channel: "whatsapp", text: "سعر التوصيل" }),
+      })
+    ).json();
+    const askText = askRes.replySteps.find((s) => s.type === "text");
+    const askAudio = askRes.replySteps.find((s) => s.type === "audio");
+    assert.ok(askText);
+    assert.match(askText.text, /لأي ولاية/);
+    assert.ok(askAudio);
+    assert.equal(askAudio.ready, true);
+    assert.equal(askAudio.ttsProvider, "gemini");
+
+    // 2. Follow-up "وهران" hits awaitingWilaya -> sends Oran delivery tariff immediately
+    const oranRes = await (
+      await fetch(`${ctx.baseUrl}/api/simulate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ channel: "whatsapp", text: "وهران" }),
+      })
+    ).json();
+    assert.match(oranRes.analysis.reason, /Matched zone:.*\(31\)/);
+    assert.match(oranRes.replySteps[0].text, /وهران/);
+  } finally {
+    ctx.cleanup();
+  }
+});
+
+
 
 
 

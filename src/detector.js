@@ -272,7 +272,7 @@ async function callGeminiJson(prompt, envSettings, fetchFn) {
           }),
         };
         if (fetchFn === globalThis.fetch && typeof AbortSignal?.timeout === "function") {
-          fetchOpts.signal = AbortSignal.timeout(12000);
+          fetchOpts.signal = AbortSignal.timeout(25000);
         }
         const response = await fetchFn(endpoint, fetchOpts);
         if (!response.ok) {
@@ -291,6 +291,9 @@ async function callGeminiJson(prompt, envSettings, fetchFn) {
         return { raw, provider: `gemini:${model}` };
       } catch (err) {
         lastError = err;
+        if (err?.name === "TimeoutError" || err?.name === "AbortError") {
+          err.retryableModel = true;
+        }
         if (!err.retryableModel) throw err;
         break;
       }
@@ -1062,11 +1065,14 @@ export async function analyzeConversationTurn({
         deliveryEnabled &&
         intent === "answer_smart" &&
         !isTotalPriceOrMathCheck(text) &&
-        isDeliveryPriceInquiry(text, config) &&
-        resolvedWilaya
+        isDeliveryPriceInquiry(text, config)
       ) {
-        intent = "send_delivery_tariff";
-        wilayaCode = resolvedWilaya.code;
+        if (resolvedWilaya) {
+          intent = "send_delivery_tariff";
+          wilayaCode = resolvedWilaya.code;
+        } else {
+          intent = "ask_wilaya";
+        }
       }
       if (effectiveKnownWilaya && intent === "ask_wilaya") intent = "ignore";
       if (

@@ -515,7 +515,7 @@ export async function refineScriptForDarijaSpeech({
             }),
           };
           if (fetchFn === globalThis.fetch && typeof AbortSignal?.timeout === "function") {
-            fetchOpts.signal = AbortSignal.timeout(10000);
+            fetchOpts.signal = AbortSignal.timeout(20000);
           }
           const res = await fetchFn(url, fetchOpts);
           if (res.ok) {
@@ -562,7 +562,7 @@ export async function refineScriptForDarijaSpeech({
         }),
       };
       if (fetchFn === globalThis.fetch && typeof AbortSignal?.timeout === "function") {
-        fetchOpts.signal = AbortSignal.timeout(10000);
+        fetchOpts.signal = AbortSignal.timeout(20000);
       }
       const res = await fetchFn("https://api.openai.com/v1/chat/completions", fetchOpts);
       if (res.ok) {
@@ -670,7 +670,7 @@ async function synthesizeWithAzure({ text, voiceId, speakingRate, envSettings, f
     voiceId || "ar-DZ-AminaNeural"
   )}'><prosody rate='${rate}'>${escapeXml(text)}</prosody></voice></speak>`;
 
-  const res = await fetchFn(endpoint, {
+  const fetchOpts = {
     method: "POST",
     headers: {
       "Ocp-Apim-Subscription-Key": envSettings.azureSpeechKey,
@@ -679,7 +679,11 @@ async function synthesizeWithAzure({ text, voiceId, speakingRate, envSettings, f
       "User-Agent": "AY-MA-VoiceGenerator",
     },
     body: ssml,
-  });
+  };
+  if (fetchFn === globalThis.fetch && typeof AbortSignal?.timeout === "function") {
+    fetchOpts.signal = AbortSignal.timeout(12000);
+  }
+  const res = await fetchFn(endpoint, fetchOpts);
 
   if (!res.ok) {
     const errText = await res.text().catch(() => "");
@@ -907,7 +911,8 @@ export async function generateVoiceAudio({
   fetchFn = globalThis.fetch,
 }) {
   const vg = config?.messaging?.voiceGenerator || {};
-  const { provider, voiceId, gender } = selectTtsProviderAndVoice({
+  const requestedProvider = overrides.provider || vg.provider || "auto";
+  const { provider, voiceId, gender, available } = selectTtsProviderAndVoice({
     config,
     envSettings,
     overrides,
@@ -920,6 +925,11 @@ export async function generateVoiceAudio({
         "No TTS provider API key configured. Add an Azure Speech (ar-DZ), Gemini, ElevenLabs, or OpenAI key in APIs & Integrations.",
     };
   }
+
+  const candidateProviders =
+    requestedProvider === "auto"
+      ? ["azure", "elevenlabs", "gemini", "openai"].filter((p) => available[p])
+      : [provider];
 
   const omitGreeting = Boolean(overrides.omitGreeting);
   let script = buildVoiceScript({ config, product, customText, omitGreeting });
@@ -939,6 +949,7 @@ export async function generateVoiceAudio({
     .createHash("sha1")
     .update(
       JSON.stringify({
+        requestedProvider,
         provider,
         voiceId,
         tone,
@@ -972,8 +983,8 @@ export async function generateVoiceAudio({
         return {
           ok: true,
           cached: true,
-          provider,
-          voiceId,
+          provider: preHit.provider || provider,
+          voiceId: preHit.voiceId || voiceId,
           gender,
           script: preHit.script || script,
           filename: preHit.filename,
@@ -1001,18 +1012,13 @@ export async function generateVoiceAudio({
     script = stripLeadingGreeting(script);
   }
 
-  const cacheKey = crypto
-    .createHash("sha1")
-    .update(JSON.stringify({ provider, voiceId, tone, speakingRate, script }))
-    .digest("hex")
-    .slice(0, 16);
-
-  const expectedExt = provider === "gemini" ? ".wav" : ".mp3";
-  const cachedFilename = `gen_${provider}_${cacheKey}${expectedExt}`;
-  const cachedPath = path.join(generatedDir, cachedFilename);
-
-  const savePreIndex = (filename) => {
-    const entry = { filename, script };
+  const savePreIndex = (filename, usedProvider, usedVoiceId) => {
+    const entry = {
+      filename,
+      script,
+      provider: usedProvider,
+      voiceId: usedVoiceId,
+    };
     PRE_POLISH_MEM_CACHE.set(memPreKey, entry);
     try {
       fs.writeFileSync(diskPrePath, JSON.stringify(entry));
@@ -1021,85 +1027,125 @@ export async function generateVoiceAudio({
     }
   };
 
-  if (!overrides.forceRegenerate && fs.existsSync(cachedPath)) {
-    savePreIndex(cachedFilename);
-    const publicUrl = envSettings.publicBaseUrl
-      ? `${envSettings.publicBaseUrl}/media/generated/${encodeURIComponent(cachedFilename)}`
-      : null;
-    return {
-      ok: true,
-      cached: true,
-      provider,
-      voiceId,
-      gender,
-      script,
-      filename: cachedFilename,
-      localPath: cachedPath,
-      previewUrl: `/media/generated/${encodeURIComponent(cachedFilename)}`,
-      url: publicUrl,
-      ready: true,
-      mode: publicUrl ? "generated_hosted" : "generated_local",
-    };
+  let lastSynthErr = null;
+  for (const candProvider of candidateProviders) {
+    const candVoice =
+      candProvider === provider
+        ? { provider, voiceId }
+        : selectTtsProviderAndVoice({
+            config,
+            envSettings,
+            overrides: { ...overrides, provider: candProvider, voiceId: "" },
+          });
+    const candVoiceId = candVoice.voiceId;
+
+    const cacheKey = crypto
+      .createHash("sha1")
+      .update(
+        JSON.stringify({
+          provider: candProvider,
+          voiceId: candVoiceId,
+          tone,
+          speakingRate,
+          script,
+        })
+      )
+      .digest("hex")
+      .slice(0, 16);
+
+    const expectedExt = candProvider === "gemini" ? ".wav" : ".mp3";
+    const cachedFilename = `gen_${candProvider}_${cacheKey}${expectedExt}`;
+    const cachedPath = path.join(generatedDir, cachedFilename);
+
+    if (!overrides.forceRegenerate && fs.existsSync(cachedPath)) {
+      savePreIndex(cachedFilename, candProvider, candVoiceId);
+      const publicUrl = envSettings.publicBaseUrl
+        ? `${envSettings.publicBaseUrl}/media/generated/${encodeURIComponent(cachedFilename)}`
+        : null;
+      return {
+        ok: true,
+        cached: true,
+        provider: candProvider,
+        voiceId: candVoiceId,
+        gender,
+        script,
+        filename: cachedFilename,
+        localPath: cachedPath,
+        previewUrl: `/media/generated/${encodeURIComponent(cachedFilename)}`,
+        url: publicUrl,
+        ready: true,
+        mode: publicUrl ? "generated_hosted" : "generated_local",
+      };
+    }
+
+    try {
+      let synth;
+      if (candProvider === "azure") {
+        synth = await synthesizeWithAzure({
+          text: script,
+          voiceId: candVoiceId,
+          speakingRate,
+          envSettings,
+          fetchFn,
+        });
+      } else if (candProvider === "gemini") {
+        synth = await synthesizeWithGemini({
+          text: script,
+          voiceId: candVoiceId,
+          tone,
+          speakingRate,
+          envSettings,
+          fetchFn,
+        });
+      } else if (candProvider === "elevenlabs") {
+        synth = await synthesizeWithElevenLabs({
+          text: script,
+          voiceId: candVoiceId,
+          envSettings,
+          fetchFn,
+        });
+      } else if (candProvider === "openai") {
+        synth = await synthesizeWithOpenAI({
+          text: script,
+          voiceId: candVoiceId,
+          tone,
+          envSettings,
+          fetchFn,
+        });
+      } else {
+        continue;
+      }
+
+      const finalFilename = `gen_${candProvider}_${cacheKey}${synth.ext}`;
+      const finalPath = path.join(generatedDir, finalFilename);
+      fs.writeFileSync(finalPath, synth.buffer);
+      savePreIndex(finalFilename, candProvider, candVoiceId);
+
+      const publicUrl = envSettings.publicBaseUrl
+        ? `${envSettings.publicBaseUrl}/media/generated/${encodeURIComponent(finalFilename)}`
+        : null;
+
+      return {
+        ok: true,
+        cached: false,
+        provider: candProvider,
+        voiceId: candVoiceId,
+        gender,
+        script,
+        filename: finalFilename,
+        localPath: finalPath,
+        previewUrl: `/media/generated/${encodeURIComponent(finalFilename)}`,
+        url: publicUrl,
+        ready: true,
+        mode: publicUrl ? "generated_hosted" : "generated_local",
+      };
+    } catch (err) {
+      lastSynthErr = err;
+    }
   }
 
-  let synth;
-  if (provider === "azure") {
-    synth = await synthesizeWithAzure({
-      text: script,
-      voiceId,
-      speakingRate,
-      envSettings,
-      fetchFn,
-    });
-  } else if (provider === "gemini") {
-    synth = await synthesizeWithGemini({
-      text: script,
-      voiceId,
-      tone,
-      speakingRate,
-      envSettings,
-      fetchFn,
-    });
-  } else if (provider === "elevenlabs") {
-    synth = await synthesizeWithElevenLabs({
-      text: script,
-      voiceId,
-      envSettings,
-      fetchFn,
-    });
-  } else if (provider === "openai") {
-    synth = await synthesizeWithOpenAI({
-      text: script,
-      voiceId,
-      tone,
-      envSettings,
-      fetchFn,
-    });
-  } else {
-    return { ok: false, error: `Unsupported TTS provider: ${provider}` };
+  if (lastSynthErr) {
+    throw lastSynthErr;
   }
-
-  const finalFilename = `gen_${provider}_${cacheKey}${synth.ext}`;
-  const finalPath = path.join(generatedDir, finalFilename);
-  fs.writeFileSync(finalPath, synth.buffer);
-  savePreIndex(finalFilename);
-
-  const publicUrl = envSettings.publicBaseUrl
-    ? `${envSettings.publicBaseUrl}/media/generated/${encodeURIComponent(finalFilename)}`
-    : null;
-
-  return {
-    ok: true,
-    cached: false,
-    provider,
-    voiceId,
-    gender,
-    script,
-    filename: finalFilename,
-    localPath: finalPath,
-    previewUrl: `/media/generated/${encodeURIComponent(finalFilename)}`,
-    url: publicUrl,
-    ready: true,
-    mode: publicUrl ? "generated_hosted" : "generated_local",
-  };
+  return { ok: false, error: `Unsupported TTS provider: ${provider}` };
 }
