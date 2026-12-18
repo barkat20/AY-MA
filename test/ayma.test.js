@@ -1425,6 +1425,99 @@ test("Skips thinkingConfig on lite models and retries on HTTP 400 INVALID_ARGUME
   }
 });
 
+test("Surfaces clear voice diagnostics when TTS key exists but Voice Generator is OFF or TTS fails", async () => {
+  const mockFetch = async (url) => {
+    if (String(url).includes("-tts")) {
+      return {
+        ok: false,
+        status: 400,
+        text: async () => "Invalid argument in TTS request",
+      };
+    }
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        candidates: [
+          {
+            content: {
+              parts: [
+                {
+                  text: JSON.stringify({
+                    intent: "send_voice_and_price",
+                    matchedProductId: "prod_default",
+                    reason: "Price inquiry",
+                  }),
+                },
+              ],
+            },
+          },
+        ],
+      }),
+    };
+  };
+
+  const ctx = setupTestServer({ fetchFn: mockFetch });
+  try {
+    const testAudioDir = path.join(path.dirname(ctx.configPath), "audio");
+    fs.rmSync(path.join(testAudioDir, "default.mp3"), { force: true });
+    fs.rmSync(path.join(testAudioDir, "bag.mp3"), { force: true });
+
+    // 1. Gemini key present, Voice Generator OFF, no static audio
+    await fetch(`${ctx.baseUrl}/api/config`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        integrations: {
+          aiProvider: "gemini",
+          geminiApiKey: "gem-diag-test",
+        },
+        messaging: {
+          voiceGenerator: { enabled: false },
+          intentModes: { priceInquiry: "default" },
+        },
+      }),
+    });
+
+    const offRes = await (
+      await fetch(`${ctx.baseUrl}/api/simulate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: "شحال السعر؟" }),
+      })
+    ).json();
+    const offAudio = offRes.replySteps.find((s) => s.type === "audio");
+    assert.ok(offAudio);
+    assert.equal(offAudio.ready, false);
+    assert.match(offAudio.error, /AI Voice Generator is OFF/);
+
+    // 2. Voice Generator ON + TTS HTTP 400 (no static audio) -> surfaces real TTS error, not "not configured"
+    await fetch(`${ctx.baseUrl}/api/config`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        messaging: {
+          voiceGenerator: { enabled: true, useAiDarijaRewrite: false, fallbackToStaticVoice: true },
+        },
+      }),
+    });
+    const failRes = await (
+      await fetch(`${ctx.baseUrl}/api/simulate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: "كم الثمن؟" }),
+      })
+    ).json();
+    const failAudio = failRes.replySteps.find((s) => s.type === "audio");
+    assert.ok(failAudio);
+    assert.equal(failAudio.ready, false);
+    assert.match(failAudio.error, /Gemini TTS HTTP 400/);
+  } finally {
+    ctx.cleanup();
+  }
+});
+
+
 
 
 

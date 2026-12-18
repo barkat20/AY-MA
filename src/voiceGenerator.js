@@ -733,6 +733,17 @@ async function synthesizeWithGemini({
       if (attempt > 0 && fetchFn === globalThis.fetch) {
         await sleep(300);
       }
+      const useMetadata = !GEMINI_REWRITE_NO_THINKING.has(`tts:${model}`);
+      const partObj = useMetadata
+        ? {
+            text,
+            speechMetadata: {
+              style: `${toneGuide}${speedHint}`,
+            },
+          }
+        : {
+            text: `${toneGuide}${speedHint}: ${text}`,
+          };
       const fetchOpts = {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -740,14 +751,7 @@ async function synthesizeWithGemini({
           contents: [
             {
               role: "user",
-              parts: [
-                {
-                  text,
-                  speechMetadata: {
-                    style: `${toneGuide}${speedHint}`,
-                  },
-                },
-              ],
+              parts: [partObj],
             },
           ],
           generationConfig: {
@@ -769,6 +773,11 @@ async function synthesizeWithGemini({
 
       if (!res.ok) {
         const errText = await res.text().catch(() => "");
+        if (useMetadata && res.status === 400) {
+          GEMINI_REWRITE_NO_THINKING.add(`tts:${model}`);
+          attempt -= 1;
+          continue;
+        }
         lastErr = new Error(
           isTransientStatus(res.status)
             ? `Gemini TTS is temporarily busy (HTTP ${res.status} high demand on ${model}). Retried backup TTS models — try again shortly or add Azure Speech / OpenAI in APIs & Integrations.`

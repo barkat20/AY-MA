@@ -30,6 +30,7 @@ import {
 } from "./orderDetector.js";
 import {
   generateVoiceAudio,
+  resolveAvailableTtsProviders,
   stripLeadingGreeting,
 } from "./voiceGenerator.js";
 import {
@@ -152,7 +153,13 @@ export async function resolveEffectiveVoiceForProduct({
   overrides = {},
 }) {
   const vg = config?.messaging?.voiceGenerator;
+  const fallbackStatic =
+    matchedProduct?.voiceFile || matchedProduct?.voiceUrl
+      ? resolveVoiceSource(config, envSettings, audioDir, matchedProduct)
+      : staticVoiceSource;
+
   if (vg?.enabled === true) {
+    let genError = null;
     try {
       const gen = await generateVoiceAudio({
         config,
@@ -168,33 +175,37 @@ export async function resolveEffectiveVoiceForProduct({
           generated: true,
         };
       }
-      if (vg.fallbackToStaticVoice === false) {
-        return {
-          ready: false,
-          mode: "generator_failed",
-          url: null,
-          localPath: null,
-          filename: null,
-          error: gen.error,
-        };
-      }
+      genError = gen.error || "Voice generation failed";
     } catch (err) {
-      if (vg.fallbackToStaticVoice === false) {
-        return {
-          ready: false,
-          mode: "generator_failed",
-          url: null,
-          localPath: null,
-          filename: null,
-          error: err?.message || "Voice generation failed",
-        };
-      }
+      genError = err?.message || "Voice generation failed";
+    }
+
+    if (vg.fallbackToStaticVoice !== false && fallbackStatic?.ready) {
+      return fallbackStatic;
+    }
+    return {
+      ready: false,
+      mode: "generator_failed",
+      url: null,
+      localPath: null,
+      filename: null,
+      error: genError,
+    };
+  }
+
+  if (!fallbackStatic?.ready) {
+    const hasTtsKey = Object.values(resolveAvailableTtsProviders(envSettings)).some(Boolean);
+    if (hasTtsKey) {
+      return {
+        ...fallbackStatic,
+        ready: false,
+        error:
+          "AI Voice Generator is OFF and no static audio file is uploaded. Turn ON 'AI Darija Voice Generator' in Voice & Audio settings, or choose AI Female/Male in Voice Reply.",
+      };
     }
   }
 
-  return matchedProduct?.voiceFile || matchedProduct?.voiceUrl
-    ? resolveVoiceSource(config, envSettings, audioDir, matchedProduct)
-    : staticVoiceSource;
+  return fallbackStatic;
 }
 
 export function resolveIntentOutputPlan(intent, config, rule = null) {
