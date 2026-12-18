@@ -663,7 +663,11 @@ function escapeXml(str) {
 }
 
 async function synthesizeWithAzure({ text, voiceId, speakingRate, envSettings, fetchFn }) {
-  const region = envSettings.azureSpeechRegion || "francecentral";
+  const region =
+    String(envSettings.azureSpeechRegion || "francecentral")
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, "") || "francecentral";
   const endpoint = `https://${encodeURIComponent(region)}.tts.speech.microsoft.com/cognitiveservices/v1`;
   const rate = /^-?\d+%$/.test(String(speakingRate || "")) ? speakingRate : "0%";
   const ssml = `<speak version='1.0' xml:lang='ar-DZ'><voice name='${escapeXml(
@@ -673,7 +677,7 @@ async function synthesizeWithAzure({ text, voiceId, speakingRate, envSettings, f
   const fetchOpts = {
     method: "POST",
     headers: {
-      "Ocp-Apim-Subscription-Key": envSettings.azureSpeechKey,
+      "Ocp-Apim-Subscription-Key": String(envSettings.azureSpeechKey || "").trim(),
       "Content-Type": "application/ssml+xml",
       "X-Microsoft-OutputFormat": "audio-24khz-96kbitrate-mono-mp3",
       "User-Agent": "AY-MA-VoiceGenerator",
@@ -926,10 +930,14 @@ export async function generateVoiceAudio({
     };
   }
 
-  const candidateProviders =
-    requestedProvider === "auto"
-      ? ["azure", "elevenlabs", "gemini", "openai"].filter((p) => available[p])
-      : [provider];
+  const fallbackProviders = ["azure", "elevenlabs", "gemini", "openai"].filter(
+    (p) => p !== provider && available[p]
+  );
+  const candidateProviders = available[provider]
+    ? [provider, ...fallbackProviders]
+    : fallbackProviders.length
+    ? fallbackProviders
+    : [provider];
 
   const omitGreeting = Boolean(overrides.omitGreeting);
   let script = buildVoiceScript({ config, product, customText, omitGreeting });

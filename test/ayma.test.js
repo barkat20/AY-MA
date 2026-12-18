@@ -1625,6 +1625,29 @@ test("Fails over from Azure HTTP 401 to Gemini TTS in auto mode and converts del
     ).json();
     assert.match(oranRes.analysis.reason, /Matched zone:.*\(31\)/);
     assert.match(oranRes.replySteps[0].text, /وهران/);
+
+    // 3. Even when provider is explicitly set to "azure" and returns 401, fails over to Gemini TTS
+    await fetch(`${ctx.baseUrl}/api/config`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        messaging: {
+          voiceGenerator: { enabled: true, provider: "azure", useAiDarijaRewrite: false },
+          intentModes: { askWilaya: "both" },
+        },
+      }),
+    });
+    const explicitFailoverRes = await (
+      await fetch(`${ctx.baseUrl}/api/simulate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ channel: "instagram", text: "سعر التوصيل" }),
+      })
+    ).json();
+    const explicitAudio = explicitFailoverRes.replySteps.find((s) => s.type === "audio");
+    assert.ok(explicitAudio);
+    assert.equal(explicitAudio.ready, true);
+    assert.equal(explicitAudio.ttsProvider, "gemini");
   } finally {
     ctx.cleanup();
   }
