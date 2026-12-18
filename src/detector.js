@@ -252,14 +252,14 @@ async function callGeminiJson(prompt, envSettings, fetchFn) {
       const useNoThinking =
         tryThinking === 0 &&
         !GEMINI_NO_THINKING_MODELS.has(model) &&
-        !/pro/i.test(model);
+        !/lite|pro|tts/i.test(model);
       try {
         const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
           model
         )}:generateContent?key=${encodeURIComponent(envSettings.geminiApiKey)}`;
         const generationConfig = {
           temperature: 0.1,
-          maxOutputTokens: 360,
+          maxOutputTokens: 600,
           responseMimeType: "application/json",
           ...(useNoThinking ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
         };
@@ -277,7 +277,7 @@ async function callGeminiJson(prompt, envSettings, fetchFn) {
         const response = await fetchFn(endpoint, fetchOpts);
         if (!response.ok) {
           const errText = await response.text().catch(() => "");
-          if (useNoThinking && response.status === 400 && /thinking/i.test(errText)) {
+          if (useNoThinking && response.status === 400) {
             GEMINI_NO_THINKING_MODELS.add(model);
             continue;
           }

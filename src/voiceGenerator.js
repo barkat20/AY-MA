@@ -496,14 +496,14 @@ export async function refineScriptForDarijaSpeech({
         const useNoThinking =
           tryThinking === 0 &&
           !GEMINI_REWRITE_NO_THINKING.has(model) &&
-          !/pro/i.test(model);
+          !/lite|pro|tts/i.test(model);
         try {
           const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
             model
           )}:generateContent?key=${encodeURIComponent(envSettings.geminiApiKey)}`;
           const generationConfig = {
             temperature: 0.2,
-            maxOutputTokens: 250,
+            maxOutputTokens: 300,
             ...(useNoThinking ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
           };
           const fetchOpts = {
@@ -528,7 +528,7 @@ export async function refineScriptForDarijaSpeech({
             }
           }
           const errText = await res.text().catch(() => "");
-          if (useNoThinking && res.status === 400 && /thinking/i.test(errText)) {
+          if (useNoThinking && res.status === 400) {
             GEMINI_REWRITE_NO_THINKING.add(model);
             continue;
           }

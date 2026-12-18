@@ -1327,6 +1327,105 @@ test("Greets with Salam only on first reply and fixes 'زوج آلاف'/'زوج 
   }
 });
 
+test("Skips thinkingConfig on lite models and retries on HTTP 400 INVALID_ARGUMENT", async () => {
+  const seenBodies = [];
+  const mockFetch = async (_url, opts = {}) => {
+    const body = JSON.parse(opts.body || "{}");
+    seenBodies.push(body);
+    if (body?.generationConfig?.thinkingConfig) {
+      return {
+        ok: false,
+        status: 400,
+        text: async () =>
+          JSON.stringify({
+            error: {
+              code: 400,
+              message: "Request contains an invalid argument.",
+              status: "INVALID_ARGUMENT",
+            },
+          }),
+      };
+    }
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        candidates: [
+          {
+            content: {
+              parts: [
+                {
+                  text: JSON.stringify({
+                    intent: "send_voice_and_price",
+                    matchedProductId: "prod_default",
+                    reason: "Recovered cleanly without thinkingConfig",
+                  }),
+                },
+              ],
+            },
+          },
+        ],
+      }),
+    };
+  };
+
+  const ctx = setupTestServer({ fetchFn: mockFetch });
+  try {
+    // 1. Default lite model skips thinkingConfig immediately (no 400)
+    await fetch(`${ctx.baseUrl}/api/config`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        integrations: {
+          aiProvider: "gemini",
+          geminiApiKey: "gem-400-test",
+          geminiModel: "gemini-3.5-flash-lite",
+        },
+        messaging: {
+          voiceGenerator: { enabled: false },
+          intentModes: { priceInquiry: "text_only" },
+        },
+      }),
+    });
+
+    const liteRes = await (
+      await fetch(`${ctx.baseUrl}/api/simulate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: "شحال السعر؟" }),
+      })
+    ).json();
+    assert.equal(liteRes.analysis.provider, "gemini:gemini-3.5-flash-lite");
+    assert.equal(seenBodies[0].generationConfig.thinkingConfig, undefined);
+
+    // 2. Non-lite model that rejects thinkingConfig with generic INVALID_ARGUMENT retries and succeeds
+    seenBodies.length = 0;
+    await fetch(`${ctx.baseUrl}/api/config`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        integrations: {
+          geminiModel: "gemini-3.8-flash",
+        },
+      }),
+    });
+    const flashRes = await (
+      await fetch(`${ctx.baseUrl}/api/simulate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: "كم الثمن؟" }),
+      })
+    ).json();
+    assert.equal(flashRes.analysis.provider, "gemini:gemini-3.8-flash");
+    assert.equal(seenBodies.length, 2);
+    assert.ok(seenBodies[0].generationConfig.thinkingConfig);
+    assert.equal(seenBodies[1].generationConfig.thinkingConfig, undefined);
+  } finally {
+    ctx.cleanup();
+  }
+});
+
+
 
 
 
