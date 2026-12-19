@@ -743,8 +743,8 @@ export async function refineScriptForDarijaSpeech({
 
   if (envSettings.geminiApiKey) {
     const textCandidates = [
-      envSettings.geminiModel || "gemini-3.5-flash-lite",
       "gemini-3.5-flash-lite",
+      envSettings.geminiModel || "gemini-3.5-flash-lite",
       "gemini-3.8-flash",
       "gemini-4-hydrogen",
     ].filter((m, i, a) => m && a.indexOf(m) === i);
@@ -760,7 +760,7 @@ export async function refineScriptForDarijaSpeech({
           )}:generateContent?key=${encodeURIComponent(envSettings.geminiApiKey)}`;
           const generationConfig = {
             temperature: 0.05,
-            maxOutputTokens: 300,
+            maxOutputTokens: 200,
             ...(useNoThinking ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
           };
           const fetchOpts = {

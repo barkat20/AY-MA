@@ -78,31 +78,38 @@ export async function downloadVoiceAttachment({
   };
 }
 
-function buildVoiceListenerPrompt({ history = [], config = {} }) {
+function buildVoiceListenerPrompt({ history = [], config = {}, alreadyGreeted = false, knownWilaya = null }) {
   const storeName = config?.brand?.storeName || "My Store";
+  const currency = config?.pricing?.currencyLabel || "DA";
   const products = (config?.products || [])
     .filter((p) => p.active !== false)
-    .map((p) => `- ${p.name} (${p.price} ${config?.pricing?.currencyLabel || "DA"})`)
+    .map((p) => `- id="${p.id}" name="${p.name}" price=${p.price} ${currency}${p.variants ? ` variants="${p.variants}"` : ""}`)
     .join("\n");
   const historyLines = history
-    .slice(-8)
+    .slice(-6)
     .map((h) => `- ${h.role}: ${h.text}`)
     .join("\n");
+  const fullAi = config?.messaging?.fullAiManager?.enabled === true;
+  const smartFaq = config?.messaging?.smartFaqReplies === true || fullAi;
 
   return [
-    `You are listening to an incoming customer voice message for ${storeName} (Algerian e-commerce store on Messenger/Instagram).`,
+    `You are listening to an incoming customer voice message for ${storeName} (Algerian e-commerce store on Messenger/Instagram/WhatsApp).`,
     "The customer may speak Algerian Darija, Modern Standard Arabic, French, English, or a mix of Darija + French.",
     "",
     products ? `Store Products:\n${products}\n` : "",
+    knownWilaya ? `Customer Wilaya Already Known: ${knownWilaya.nameAr} (code=${knownWilaya.code})\n` : "",
+    `Already Greeted Earlier: ${alreadyGreeted} | Smart FAQ/Full AI Active: ${smartFaq}`,
     historyLines ? `Recent Conversation Context:\n${historyLines}\n` : "",
     "Analyze the audio carefully and return ONLY valid JSON with this exact schema:",
-    '{"understood": boolean, "clarity": "clear" | "partial" | "unclear", "transcript": string, "unclearPart": string | null, "gentleClarification": string | null, "detectedLanguage": "ar-dz" | "ar" | "fr" | "en", "detectedGender": "male" | "female" | "unknown", "confidence": number}',
+    '{"understood": boolean, "clarity": "clear" | "partial" | "unclear", "transcript": string, "unclearPart": string | null, "gentleClarification": string | null, "detectedLanguage": "ar-dz" | "ar" | "fr" | "en", "detectedGender": "male" | "female" | "unknown", "confidence": number, "intent": "send_voice_and_price" | "ask_wilaya" | "send_delivery_tariff" | "track_order" | "answer_smart" | "general_reply" | "ignore" | null, "matchedProductId": string | null, "wilayaCode": number | null, "smartReply": string | null, "adaptedVoiceScript": string | null}',
     "",
     "Strict Rules:",
-    '1. If you can clearly understand what the customer wants or asks, set "understood": true, "clarity": "clear", confidence >= 0.65, and write an accurate "transcript" preserving exact product names, prices, wilaya names, or phone numbers.',
-    '2. If the audio is silent, noise/static, cut off, whispered, mumbled, or an essential part of their question (like the wilaya name, product, or question itself) cannot be understood, set "understood": false (and "clarity": "unclear" or "partial"), describe briefly what could not be heard in "unclearPart", and write a warm, polite, gentle "gentleClarification" in the customer\'s language/dialect saying you didn\'t catch that part and inviting them to send it in text or a clearer voice note.',
-    '3. For Algerian Darija or Arabic audio, write "gentleClarification" in warm, respectful Algerian Darija (for example matching male/female tone if heard, or polite neutral). For French audio, write it in polite French; for English, in polite English.',
-    '4. Detect speaker voice gender if clear ("male" | "female" | "unknown").',
+    '1. If you can clearly understand what the customer wants, set "understood": true, "clarity": "clear", confidence >= 0.65, and write an accurate "transcript" preserving exact product names, prices, wilaya names, tracking numbers, or phone numbers.',
+    '2. If the audio is silent, noise/static, cut off, whispered, mumbled, or an essential part of their question cannot be understood, set "understood": false (clarity "unclear" or "partial"), explain briefly in "unclearPart", and write a warm, polite "gentleClarification" in the customer\'s language inviting them to clarify by text or clearer voice.',
+    '3. For Algerian Darija/Arabic audio, write "gentleClarification" in warm Algerian Darija. Also classify "intent" in the same pass ("send_voice_and_price" for price questions, "ask_wilaya" for delivery without wilaya, "send_delivery_tariff" with wilayaCode if wilaya mentioned/known, "track_order" if asking where their order/parcel is, "answer_smart" if Smart FAQ/Full AI Active and answering product/store question concisely in "smartReply", else "ignore").',
+    alreadyGreeted
+      ? '4. Since Already Greeted Earlier = true, NEVER start "smartReply" or "adaptedVoiceScript" with سلام/مرحبا. Write "adaptedVoiceScript" in natural Algerian Darija Arabic words only (NO digits, say ألفين for 2000 and ميتين for 200).'
+      : '4. Detect speaker gender ("male" | "female" | "unknown"). Write "adaptedVoiceScript" in natural Algerian Darija Arabic words only (NO digits, say ألفين for 2000 and ميتين for 200).',
   ]
     .filter(Boolean)
     .join("\n");
@@ -135,6 +142,42 @@ function parseVoiceListenerJson(raw) {
       confidence >= 0.45 &&
       transcript.length >= 2;
 
+    const validIntents = new Set([
+      "send_voice_and_price",
+      "ask_wilaya",
+      "send_delivery_tariff",
+      "track_order",
+      "answer_smart",
+      "general_reply",
+      "ignore",
+    ]);
+    const suggestedIntent = validIntents.has(parsed.intent) ? parsed.intent : null;
+    const wilayaCodeNum = Number(parsed.wilayaCode);
+    const preAnalyzedTurn =
+      understood && suggestedIntent
+        ? {
+            intent: suggestedIntent,
+            wilayaCode: Number.isInteger(wilayaCodeNum) && wilayaCodeNum > 0 ? wilayaCodeNum : null,
+            matchedProductId:
+              typeof parsed.matchedProductId === "string" && parsed.matchedProductId.trim()
+                ? parsed.matchedProductId.trim()
+                : null,
+            smartReply:
+              typeof parsed.smartReply === "string" && parsed.smartReply.trim()
+                ? parsed.smartReply.trim()
+                : null,
+            adaptedVoiceScript:
+              typeof parsed.adaptedVoiceScript === "string" && parsed.adaptedVoiceScript.trim()
+                ? parsed.adaptedVoiceScript.trim()
+                : null,
+            generalReply:
+              suggestedIntent === "general_reply" && typeof parsed.smartReply === "string"
+                ? parsed.smartReply.trim()
+                : null,
+            reason: "Single-pass voice listener & conversation analysis",
+          }
+        : null;
+
     return {
       understood,
       clarity: understood ? clarity : clarity === "clear" ? "unclear" : clarity,
@@ -153,21 +196,31 @@ function parseVoiceListenerJson(raw) {
         ? parsed.detectedGender
         : "unknown",
       confidence,
+      preAnalyzedTurn,
     };
   } catch {
     return null;
   }
 }
 
+const GEMINI_LISTEN_NO_THINKING = new Set();
+
 async function listenWithGemini({
   buffer,
   mimeType,
   history,
+  alreadyGreeted = false,
+  knownWilaya = null,
   config,
   envSettings,
   fetchFn,
 }) {
-  const prompt = buildVoiceListenerPrompt({ history, config });
+  const prompt = buildVoiceListenerPrompt({
+    history,
+    config,
+    alreadyGreeted,
+    knownWilaya,
+  });
   const candidates = [
     envSettings.geminiModel || "gemini-3.5-flash-lite",
     ...GEMINI_LISTEN_FALLBACK_MODELS,
@@ -176,63 +229,83 @@ async function listenWithGemini({
   const audioBase64 = buffer.toString("base64");
   let lastErr;
   for (const model of candidates) {
-    try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-        model
-      )}:generateContent?key=${encodeURIComponent(envSettings.geminiApiKey)}`;
-      const res = await fetchFn(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [
-            {
-              role: "user",
-              parts: [
-                {
-                  inlineData: {
-                    mimeType,
-                    data: audioBase64,
+    for (let tryThinking = 0; tryThinking < 2; tryThinking += 1) {
+      const useNoThinking =
+        tryThinking === 0 &&
+        !GEMINI_LISTEN_NO_THINKING.has(model) &&
+        !/lite|pro|tts/i.test(model);
+      try {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+          model
+        )}:generateContent?key=${encodeURIComponent(envSettings.geminiApiKey)}`;
+        const generationConfig = {
+          temperature: 0.1,
+          maxOutputTokens: 350,
+          responseMimeType: "application/json",
+          ...(useNoThinking ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+        };
+        const fetchOpts = {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [
+              {
+                role: "user",
+                parts: [
+                  {
+                    inlineData: {
+                      mimeType,
+                      data: audioBase64,
+                    },
                   },
-                },
-                { text: prompt },
-              ],
-            },
-          ],
-          generationConfig: {
-            temperature: 0.1,
-            responseMimeType: "application/json",
-          },
-        }),
-      });
-      if (!res.ok) {
-        const errText = await res.text().catch(() => "");
-        const err = new Error(`Gemini Voice Listen HTTP ${res.status}: ${errText}`);
-        err.status = res.status;
-        if (
-          res.status === 404 ||
-          res.status === 410 ||
-          res.status === 429 ||
-          res.status === 500 ||
-          res.status === 502 ||
-          res.status === 503 ||
-          res.status === 504 ||
-          ((res.status === 400 || res.status === 403) &&
-            /(no longer available|not found|not supported|deprecated|retired|shut down)/i.test(
-              errText
-            ))
-        ) {
-          lastErr = err;
-          continue;
+                  { text: prompt },
+                ],
+              },
+            ],
+            generationConfig,
+          }),
+        };
+        if (fetchFn === globalThis.fetch && typeof AbortSignal?.timeout === "function") {
+          fetchOpts.signal = AbortSignal.timeout(18000);
         }
-        throw err;
+        const res = await fetchFn(url, fetchOpts);
+        if (!res.ok) {
+          const errText = await res.text().catch(() => "");
+          if (useNoThinking && res.status === 400) {
+            GEMINI_LISTEN_NO_THINKING.add(model);
+            continue;
+          }
+          const err = new Error(`Gemini Voice Listen HTTP ${res.status}: ${errText}`);
+          err.status = res.status;
+          const retryable =
+            res.status === 404 ||
+            res.status === 410 ||
+            res.status === 429 ||
+            res.status === 500 ||
+            res.status === 502 ||
+            res.status === 503 ||
+            res.status === 504 ||
+            ((res.status === 400 || res.status === 403) &&
+              /(no longer available|not found|not supported|deprecated|retired|shut down)/i.test(
+                errText
+              ));
+          if (retryable) {
+            lastErr = err;
+            break;
+          }
+          throw err;
+        }
+        const data = await res.json();
+        const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+        const parsed = parseVoiceListenerJson(raw);
+        if (!parsed) throw new Error("Gemini returned unparseable voice analysis JSON");
+        return { ...parsed, provider: `gemini:${model}` };
+      } catch (err) {
+        lastErr = err;
+        if (err?.name === "TimeoutError" || err?.name === "AbortError") {
+          break;
+        }
       }
-      const data = await res.json();
-      const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-      const parsed = parseVoiceListenerJson(raw);
-      if (!parsed) throw new Error("Gemini returned unparseable voice analysis JSON");
-      return { ...parsed, provider: `gemini:${model}` };
-    } catch (err) {
-      lastErr = err;
     }
   }
   throw lastErr || new Error("Gemini voice listener failed");
@@ -311,6 +384,8 @@ export async function listenAndUnderstandVoice({
   audioUrl = "",
   channel = "instagram",
   history = [],
+  alreadyGreeted = false,
+  knownWilaya = null,
   config = {},
   envSettings = {},
   fetchFn = globalThis.fetch,
@@ -355,6 +430,8 @@ export async function listenAndUnderstandVoice({
         buffer: audioBuf,
         mimeType: normalizedMime,
         history,
+        alreadyGreeted,
+        knownWilaya,
         config,
         envSettings,
         fetchFn,

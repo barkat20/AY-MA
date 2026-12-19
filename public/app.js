@@ -2749,7 +2749,12 @@
       role: "user",
       text: `🎙️ [Customer Voice Note: ${file.name}]`,
     };
-    state.simMessages.push(userMsg);
+    const pendingBotMsg = {
+      role: "bot",
+      analysis: { reason: "Analyzing audio..." },
+      replySteps: [{ type: "text", text: "⏳ Listening & preparing reply..." }],
+    };
+    state.simMessages.push(userMsg, pendingBotMsg);
     renderSimThread();
 
     try {
@@ -2781,14 +2786,25 @@
         userMsg.text = `🎙️ [Unclear Voice Note: ${file.name}]`;
       }
 
-      state.simMessages.push({
+      const pIdx = state.simMessages.indexOf(pendingBotMsg);
+      const finalBotMsg = {
         role: "bot",
         analysis: res.analysis,
         replySteps: res.replySteps || [],
-      });
+      };
+      if (pIdx >= 0) {
+        state.simMessages[pIdx] = finalBotMsg;
+      } else {
+        state.simMessages.push(finalBotMsg);
+      }
       renderSimThread();
       refreshStatusOnly().catch(() => {});
     } catch (err) {
+      const pIdx = state.simMessages.indexOf(pendingBotMsg);
+      if (pIdx >= 0) {
+        state.simMessages.splice(pIdx, 1);
+        renderSimThread();
+      }
       showToast(err.message, "error");
     }
   }

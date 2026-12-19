@@ -677,12 +677,18 @@ export async function handleSingleEvent({
       }
 
       const preHistory = store ? store.getConversationHistory(event.channel, event.senderId) : [];
+      const preKnownWilaya = store ? store.getKnownWilaya(event.channel, event.senderId) : null;
+      const preAlreadyGreeted = preHistory.some(
+        (h) => !["customer", "user"].includes(String(h?.role || "").toLowerCase())
+      );
       let listenerResult;
       try {
         listenerResult = await listenAndUnderstandVoice({
           audioUrl: event.audioUrl,
           channel: event.channel,
           history: preHistory,
+          alreadyGreeted: preAlreadyGreeted,
+          knownWilaya: preKnownWilaya,
           config,
           envSettings,
           fetchFn,
@@ -723,6 +729,7 @@ export async function handleSingleEvent({
         text: combinedText,
         voiceTranscript: listenerResult.transcript,
         voiceDetectedGender: listenerResult.detectedGender,
+        preAnalyzedTurn: listenerResult.preAnalyzedTurn || null,
         isIncomingVoice: true,
       };
     } else {
@@ -856,6 +863,7 @@ export async function handleSingleEvent({
       alreadySentVoice,
       awaitingWilaya,
       knownWilaya,
+      preAnalyzedTurn: event.preAnalyzedTurn || null,
       config,
       envSettings,
       fetchFn,

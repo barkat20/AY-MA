@@ -1556,6 +1556,7 @@ ${
     voiceMode: rawVoiceMode = "default",
     voiceDetectedGender = "",
     isIncomingVoice = false,
+    preAnalyzedTurn = null,
   }) {
     const { config, envSettings } = getContext();
     const agentName = config.brand.agentName || "AY-MA";
@@ -1616,6 +1617,7 @@ ${
       alreadySentVoice: false,
       awaitingWilaya,
       knownWilaya,
+      preAnalyzedTurn,
       config,
       envSettings,
       fetchFn,
@@ -2103,6 +2105,10 @@ ${
       }
 
       const history = activeStore.getConversationHistory(channel, "simulator");
+      const knownWilaya = activeStore.getKnownWilaya(channel, "simulator");
+      const alreadyGreeted = history.some(
+        (h) => !["customer", "user"].includes(String(h?.role || "").toLowerCase())
+      );
       let listenerResult;
       try {
         listenerResult = await listenAndUnderstandVoice({
@@ -2110,6 +2116,8 @@ ${
           mimeType,
           channel,
           history,
+          alreadyGreeted,
+          knownWilaya,
           config,
           envSettings,
           fetchFn,
@@ -2158,6 +2166,7 @@ ${
         voiceMode,
         voiceDetectedGender: listenerResult.detectedGender,
         isIncomingVoice: true,
+        preAnalyzedTurn: listenerResult.preAnalyzedTurn || null,
       });
 
       return res.json({

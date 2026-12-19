@@ -1881,6 +1881,84 @@ test("POST /api/simulate/voice accepts live microphone audio/webm multipart uplo
   }
 });
 
+test("Voice listener disables Gemini thinkingBudget and completes text reply in a single Gemini pass", async () => {
+  const geminiBodies = [];
+  const ctx = setupTestServer({
+    fetchFn: async (url, opts = {}) => {
+      if (String(url).includes("generativelanguage.googleapis.com")) {
+        const body = JSON.parse(opts.body);
+        geminiBodies.push(body);
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      text: JSON.stringify({
+                        understood: true,
+                        clarity: "clear",
+                        language: "darija",
+                        gender: "female",
+                        transcript: "السلام شحال يدير هاد السبرديلة",
+                        intent: "send_voice_and_price",
+                        adaptedVoiceScript: "سلام السعر الفين و تسعمية و خمسين",
+                        confidence: 0.96,
+                      }),
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+        };
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    },
+  });
+
+  try {
+    await fetch(`${ctx.baseUrl}/api/config`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        integrations: {
+          geminiApiKey: "fake-gem-key",
+          geminiModel: "gemini-3.8-flash",
+        },
+        messaging: {
+          voiceGenerator: { enabled: false },
+          intentModes: { priceInquiry: "text_only" },
+        },
+      }),
+    });
+
+    const form = new FormData();
+    form.append("channel", "whatsapp");
+    form.append(
+      "audio",
+      new Blob([Buffer.alloc(256, 9)], { type: "audio/webm" }),
+      "fast-mic.webm"
+    );
+
+    const res = await fetch(`${ctx.baseUrl}/api/simulate/voice`, {
+      method: "POST",
+      body: form,
+    });
+    const data = await res.json();
+    assert.equal(res.status, 200);
+    assert.equal(geminiBodies.length, 1);
+    assert.deepEqual(geminiBodies[0].generationConfig.thinkingConfig, { thinkingBudget: 0 });
+    assert.equal(data.analysis.provider, "voice-single-pass");
+    assert.equal(data.analysis.isPriceInquiry, true);
+    assert.ok(data.replySteps.some((s) => s.type === "text"));
+  } finally {
+    ctx.cleanup();
+  }
+});
+
 
 
 

@@ -697,6 +697,7 @@ export async function analyzeConversationTurn({
   alreadySentVoice = false,
   awaitingWilaya = false,
   knownWilaya = null,
+  preAnalyzedTurn = null,
   config = {},
   envSettings = {},
   fetchFn = globalThis.fetch,
@@ -890,6 +891,75 @@ export async function analyzeConversationTurn({
       smartReply: null,
       generalReply: null,
     };
+  }
+
+  if (
+    preAnalyzedTurn &&
+    typeof preAnalyzedTurn === "object" &&
+    preAnalyzedTurn.intent &&
+    !activeRules.some((r) => r.condition)
+  ) {
+    const deliveryEnabled = config?.delivery?.enabled !== false;
+    const smartFaqAllowed = config?.messaging?.smartFaqReplies === true || fullAiManager;
+    const generalAllowed = config?.messaging?.replyToGeneralMessages === true || fullAiManager;
+    const cleanPreOut = (val) => {
+      if (typeof val !== "string" || !val.trim()) return null;
+      let out = fixDarijaNumberPhrases(val.trim());
+      if (effectiveAlreadyGreeted) {
+        out = stripLeadingGreeting(out, { keepIfOnlyGreeting: true });
+      }
+      return out || null;
+    };
+    let intent = preAnalyzedTurn.intent;
+    let wilayaCode = preAnalyzedTurn.wilayaCode ?? null;
+    const resolvedWilaya =
+      getWilayaByCode(wilayaCode, config) || directWilaya || effectiveKnownWilaya;
+
+    if (alreadySentVoice && intent === "send_voice_and_price") intent = "ignore";
+    if (!deliveryEnabled && (intent === "ask_wilaya" || intent === "send_delivery_tariff")) {
+      intent = "ignore";
+    }
+    if (deliveryEnabled && intent === "ask_wilaya" && resolvedWilaya) {
+      intent = "send_delivery_tariff";
+      wilayaCode = resolvedWilaya.code;
+    }
+    if (effectiveKnownWilaya && intent === "ask_wilaya") intent = "ignore";
+    if (
+      intent === "send_delivery_tariff" &&
+      (!Number.isInteger(wilayaCode) || wilayaCode < 1)
+    ) {
+      intent = "ignore";
+    }
+    const smartReply = cleanPreOut(preAnalyzedTurn.smartReply);
+    const generalReply = cleanPreOut(preAnalyzedTurn.generalReply);
+    const adaptedVoiceScript = cleanPreOut(preAnalyzedTurn.adaptedVoiceScript);
+    if (intent !== "answer_smart" || (smartFaqAllowed && smartReply)) {
+      if (intent === "general_reply" && !generalAllowed) intent = "ignore";
+      const aiProduct = preAnalyzedTurn.matchedProductId
+        ? (config?.products || []).find(
+            (p) => p.active !== false && p.id === preAnalyzedTurn.matchedProductId
+          )
+        : null;
+      return {
+        intent,
+        wilayaCode,
+        detectedWilayaCode: resolvedWilaya?.code || null,
+        matchedProductId: aiProduct?.id || matchedProduct?.id || null,
+        smartReply,
+        adaptedVoiceScript,
+        generalReply:
+          intent === "general_reply"
+            ? generalReply ||
+              interpolateTemplate(
+                config?.messaging?.generalReplyText || "",
+                config,
+                aiProduct || matchedProduct
+              )
+            : null,
+        reason: preAnalyzedTurn.reason || "Single-pass voice analysis",
+        provider: "voice-single-pass",
+      };
+    }
   }
 
   if (useGemini || useOpenAI) {
