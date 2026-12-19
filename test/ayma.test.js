@@ -2480,6 +2480,33 @@ test("Multi-tenant client isolation: new clients get blank APIs, never inherit O
     assert.equal(kCfg.integrations.geminiApiKey, "");
     assert.equal(kCfg.integrations.metaPageAccessToken, "");
     assert.equal(kCfg.integrations.courierApi.apiToken, "");
+    assert.equal(kCfg.products[0].name, "Karim Store Product");
+    assert.equal(kCfg.messaging.storeKnowledge, "");
+    assert.equal(kCfg.delivery.courierName, "DHD Livraison");
+
+    // Client customizes his OWN delivery pricing (les prix de livraison) without affecting Owner
+    const dupOwnerRes = await fetch(`${ctx.baseUrl}/api/users`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-auth-token": ownerToken },
+      body: JSON.stringify({ username: "owner", password: "SomePassword123!" }),
+    });
+    assert.equal(dupOwnerRes.status, 400);
+
+    await fetch(`${ctx.baseUrl}/api/tariffs`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "x-auth-token": karimToken },
+      body: JSON.stringify({ code: 16, homePrice: 600, deskPrice: 350, available: true }),
+    });
+    const kTariffs = await (
+      await fetch(`${ctx.baseUrl}/api/tariffs`, { headers: { "x-auth-token": karimToken } })
+    ).json();
+    const oTariffs = await (
+      await fetch(`${ctx.baseUrl}/api/tariffs`, { headers: { "x-auth-token": ownerToken } })
+    ).json();
+    assert.equal(kTariffs.tariffs.find((t) => t.code === 16).homePrice, 600);
+    assert.equal(kTariffs.tariffs.find((t) => t.code === 16).deskPrice, 350);
+    assert.equal(oTariffs.tariffs.find((t) => t.code === 16).homePrice, 450);
+    assert.equal(oTariffs.tariffs.find((t) => t.code === 16).deskPrice, 300);
 
     // Testing Gemini as Karim without entering HIS key returns "Gemini API key is empty" (never falls back to Owner's!)
     const kGeminiEmptyTest = await (

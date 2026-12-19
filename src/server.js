@@ -460,8 +460,55 @@ export function createApp({
   function createBlankTenantConfig(user) {
     const defaults = cloneDefaultConfig();
     const storeName = String(user?.displayName || user?.username || "My Store").trim() || "My Store";
-    defaults.brand.storeName = storeName;
-    defaults.brand.contactEmail = "";
+    defaults.brand = {
+      ...defaults.brand,
+      agentName: storeName,
+      storeName,
+      storeTagline: "",
+      contactEmail: "",
+    };
+    defaults.pricing = {
+      ...defaults.pricing,
+      defaultPrice: 2500,
+    };
+    defaults.products = [
+      {
+        id: "prod_1",
+        name: `${storeName} Product`,
+        price: 2500,
+        variants: "",
+        description: "",
+        keywords: ["سعر", "السعر", "شحال", "بكم", "prix", "price", "combien"],
+        priceReplyText: "",
+        voiceFile: "",
+        voiceUrl: "",
+        active: true,
+        isDefault: true,
+      },
+    ];
+    defaults.messaging = {
+      ...defaults.messaging,
+      voiceFile: "",
+      voiceUrl: "",
+      storeKnowledge: "",
+      welcomeReply: "",
+      customRules: [],
+    };
+    defaults.delivery = {
+      ...defaults.delivery,
+      enabled: true,
+      courierName: "",
+      customZones: [],
+      overrides: {},
+    };
+    defaults.auth = {
+      ...defaults.auth,
+      adminUsername: "",
+      adminPasswordHash: "",
+      sessionSecret: "",
+      baridiMobWhatsapp: "",
+      baridiMobNote: "",
+    };
     defaults.integrations = {
       ...defaults.integrations,
       publicBaseUrl: "",
@@ -1071,8 +1118,14 @@ ${
     const adminUser = String(config.auth?.adminUsername || "admin").trim();
 
     // 1. Check Owner Admin (via ADMIN_SECRET passphrase OR adminPasswordHash)
+    const isAdminUsernameInput =
+      !username ||
+      username.toLowerCase() === adminUser.toLowerCase() ||
+      username.toLowerCase() === "admin";
     const isAdminPassMatch =
-      (envSettings.adminSecret && safeSecretEqual(candidatePass, envSettings.adminSecret)) ||
+      (envSettings.adminSecret &&
+        isAdminUsernameInput &&
+        safeSecretEqual(candidatePass, envSettings.adminSecret)) ||
       (config.auth?.adminPasswordHash &&
         (!username || username.toLowerCase() === adminUser.toLowerCase()) &&
         verifyPassword(candidatePass, config.auth.adminPasswordHash));
@@ -1168,6 +1221,12 @@ ${
 
   app.post("/api/users", requireOwnerAdmin, (req, res) => {
     try {
+      const { config: ownerCfg } = getContext();
+      const reservedAdmin = String(ownerCfg.auth?.adminUsername || "admin").trim().toLowerCase();
+      const requestedUser = String(req.body?.username || "").trim();
+      if (requestedUser && requestedUser.toLowerCase() === reservedAdmin) {
+        return res.status(400).json({ error: "This username is reserved for the Owner account." });
+      }
       const created = userStore.createUser({
         username: req.body?.username,
         password: req.body?.password,

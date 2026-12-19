@@ -1083,7 +1083,7 @@
       if (titleEl) titleEl.textContent = "🛡️ Create Owner Admin Password";
       if (descEl) descEl.textContent = "Set your Owner Admin password to protect API keys and create customer logins.";
       if (submitEl) submitEl.textContent = "Create Admin Password";
-      if (userInp && !userInp.value.trim()) userInp.value = "admin";
+      if (userInp && !userInp.value.trim()) userInp.value = "aymen_barkat";
       if (setupBox) setupBox.classList.add("hidden");
     } else {
       if (titleEl) titleEl.textContent = "Sign In to AY-MA";
@@ -1227,7 +1227,7 @@
     if (auth.role === "admin") {
       return true;
     }
-    if (tabId === "tab-users") return false;
+    if (tabId === "tab-users" || tabId === "tab-checkout") return false;
     if (tabId === "tab-integrations") return Boolean(auth.canViewIntegrations);
     return true;
   }
@@ -1245,6 +1245,8 @@
         visible = tab === "tab-simulator" || tab === "tab-checkout";
       } else if (tab === "tab-users") {
         visible = isAdmin;
+      } else if (tab === "tab-checkout") {
+        visible = isAdmin;
       } else if (tab === "tab-integrations") {
         visible = canSeeInteg;
       } else {
@@ -1258,9 +1260,10 @@
     if ($("lockSecretBtn")) $("lockSecretBtn").classList.toggle("hidden", !isAuthed);
     if ($("topbarAuthBtn")) $("topbarAuthBtn").classList.toggle("hidden", isAuthed);
     if ($("sidebarSignInBtn")) $("sidebarSignInBtn").classList.toggle("hidden", isAuthed);
-    if ($("topbarOrderBtn")) $("topbarOrderBtn").classList.remove("hidden");
+    if ($("topbarOrderBtn")) $("topbarOrderBtn").classList.toggle("hidden", isAuthed && !isAdmin);
     if ($("guestOrderBanner")) $("guestOrderBanner").classList.toggle("hidden", isAuthed);
     if ($("mobileNavOverviewBtn")) $("mobileNavOverviewBtn").classList.toggle("hidden", !isAuthed);
+    if ($("mobileNavOrderBtn")) $("mobileNavOrderBtn").classList.toggle("hidden", isAuthed);
     if ($("mobileBarSignInBtn")) $("mobileBarSignInBtn").classList.toggle("hidden", isAuthed);
     if ($("mobileBarMenuBtn")) $("mobileBarMenuBtn").classList.toggle("hidden", !isAuthed);
 
