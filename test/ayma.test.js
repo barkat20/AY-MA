@@ -1959,6 +1959,84 @@ test("Voice listener disables Gemini thinkingBudget and completes text reply in 
   }
 });
 
+test("Voice listener API/timeout errors do not increment unclear counter or mute next clear voice note", async () => {
+  let failAllGeminiCalls = true;
+  const ctx = setupTestServer({
+    fetchFn: async (url) => {
+      if (String(url).includes("generativelanguage.googleapis.com")) {
+        if (failAllGeminiCalls) {
+          const err = new Error("The operation was aborted due to timeout");
+          err.name = "TimeoutError";
+          throw err;
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      text: JSON.stringify({
+                        understood: true,
+                        clarity: "clear",
+                        language: "darija",
+                        gender: "male",
+                        transcript: "شحال السعر؟",
+                        intent: "send_voice_and_price",
+                        confidence: 0.95,
+                      }),
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+        };
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    },
+  });
+
+  try {
+    await fetch(`${ctx.baseUrl}/api/config`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        integrations: { geminiApiKey: "gem-timeout-test" },
+        messaging: {
+          voiceGenerator: { enabled: false },
+          intentModes: { priceInquiry: "text_only" },
+        },
+      }),
+    });
+
+    const makeForm = () => {
+      const f = new FormData();
+      f.append("channel", "instagram");
+      f.append("audio", new Blob([Buffer.alloc(256, 5)], { type: "audio/webm" }), "mic.webm");
+      return f;
+    };
+
+    const errRes = await (
+      await fetch(`${ctx.baseUrl}/api/simulate/voice`, { method: "POST", body: makeForm() })
+    ).json();
+    assert.equal(errRes.analysis.voiceError, true);
+    assert.match(errRes.replySteps[0].text, /Voice listener error/);
+
+    // Next clear voice must answer immediately without getting muted by prior timeout!
+    failAllGeminiCalls = false;
+    const okRes = await (
+      await fetch(`${ctx.baseUrl}/api/simulate/voice`, { method: "POST", body: makeForm() })
+    ).json();
+    assert.equal(okRes.analysis.isPriceInquiry, true);
+    assert.equal(okRes.analysis.provider, "voice-single-pass");
+  } finally {
+    ctx.cleanup();
+  }
+});
+
 
 
 

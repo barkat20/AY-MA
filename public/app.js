@@ -2344,9 +2344,12 @@
       .map((m) => {
         if (m.role === "user") {
           const dir = hasArabic(m.text) ? 'dir="rtl"' : 'dir="ltr"';
+          const userAudioHtml = m.audioUrl
+            ? `<audio controls preload="metadata" src="${escapeHtml(m.audioUrl)}" style="margin-top:6px;max-width:240px;height:32px;display:block;"></audio>`
+            : "";
           return `
           <div class="chat-msg is-user">
-            <div class="chat-bubble" ${dir}>${escapeHtml(m.text)}</div>
+            <div class="chat-bubble" ${dir}>${escapeHtml(m.text)}${userAudioHtml}</div>
           </div>`;
         }
         const meta = [];
@@ -2745,9 +2748,16 @@
     const senderGender = $("simGender").value;
     const voiceMode = $("simVoiceMode") ? $("simVoiceMode").value : "default";
 
+    let localAudioUrl = "";
+    try {
+      localAudioUrl = URL.createObjectURL(file);
+    } catch {
+      localAudioUrl = "";
+    }
     const userMsg = {
       role: "user",
       text: `🎙️ [Customer Voice Note: ${file.name}]`,
+      audioUrl: localAudioUrl,
     };
     const pendingBotMsg = {
       role: "bot",

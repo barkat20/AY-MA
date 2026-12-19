@@ -455,7 +455,9 @@ export async function handleUnclearVoiceOutcome({
       provider: listenerResult?.provider || "voice-listener",
       unclearPart: listenerResult?.unclearPart || null,
       action: simulateOnly ? "simulated_voice_unclear_repeat" : "ignored_voice_unclear_repeat",
-      reason: "Could not understand customer voice message again — staying silent",
+      reason: listenerResult?.unclearPart
+        ? `Could not understand customer voice again (${listenerResult.unclearPart}) — staying silent`
+        : "Could not understand customer voice message again — staying silent",
       results: [],
     };
     store?.addLog(record);
@@ -696,11 +698,26 @@ export async function handleSingleEvent({
       } catch (err) {
         listenerResult = {
           understood: false,
+          isError: true,
           clarity: "unclear",
           transcript: "",
           unclearPart: err.message,
           provider: "voice-listener:error",
         };
+      }
+
+      if (listenerResult.isError) {
+        const record = {
+          channel: event.channel,
+          senderId: event.senderId,
+          incomingText: "[voice_note]",
+          provider: listenerResult.provider,
+          action: "ignored_voice_listener_error",
+          reason: `Voice listener error/timeout: ${listenerResult.unclearPart || "failed"}`,
+          results: [],
+        };
+        store?.addLog(record);
+        return record;
       }
 
       if (!listenerResult.understood) {

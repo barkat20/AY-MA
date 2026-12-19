@@ -104,8 +104,8 @@ function buildVoiceListenerPrompt({ history = [], config = {}, alreadyGreeted = 
     '{"understood": boolean, "clarity": "clear" | "partial" | "unclear", "transcript": string, "unclearPart": string | null, "gentleClarification": string | null, "detectedLanguage": "ar-dz" | "ar" | "fr" | "en", "detectedGender": "male" | "female" | "unknown", "confidence": number, "intent": "send_voice_and_price" | "ask_wilaya" | "send_delivery_tariff" | "track_order" | "answer_smart" | "general_reply" | "ignore" | null, "matchedProductId": string | null, "wilayaCode": number | null, "smartReply": string | null, "adaptedVoiceScript": string | null}',
     "",
     "Strict Rules:",
-    '1. If you can clearly understand what the customer wants, set "understood": true, "clarity": "clear", confidence >= 0.65, and write an accurate "transcript" preserving exact product names, prices, wilaya names, tracking numbers, or phone numbers.',
-    '2. If the audio is silent, noise/static, cut off, whispered, mumbled, or an essential part of their question cannot be understood, set "understood": false (clarity "unclear" or "partial"), explain briefly in "unclearPart", and write a warm, polite "gentleClarification" in the customer\'s language inviting them to clarify by text or clearer voice.',
+    '1. Be helpful and forgiving with Algerian Darija accents, background noise, or short voice notes. If you can understand what the customer wants (or catch the main keyword like price, delivery, wilaya, order tracking, product), set "understood": true, "clarity": "clear", confidence >= 0.65, and write an accurate "transcript" preserving exact product names, prices, wilaya names, tracking numbers, or phone numbers.',
+    '2. ONLY set "understood": false when the audio is genuinely unintelligible (complete silence, pure noise/static, or words are completely mumbled/cut off so you cannot tell what they are asking). Describe what happened in "unclearPart" (e.g. "silence / no speech detected" or "mumbled audio") and write a warm, polite "gentleClarification" in the customer\'s language inviting them to clarify.',
     '3. For Algerian Darija/Arabic audio, write "gentleClarification" in warm Algerian Darija. Also classify "intent" in the same pass ("send_voice_and_price" for price questions, "ask_wilaya" for delivery without wilaya, "send_delivery_tariff" with wilayaCode if wilaya mentioned/known, "track_order" if asking where their order/parcel is, "answer_smart" if Smart FAQ/Full AI Active and answering product/store question concisely in "smartReply", else "ignore").',
     alreadyGreeted
       ? '4. Since Already Greeted Earlier = true, NEVER start "smartReply" or "adaptedVoiceScript" with سلام/مرحبا. Write "adaptedVoiceScript" in natural Algerian Darija Arabic words only (NO digits, say ألفين for 2000 and ميتين for 200).'
@@ -240,7 +240,7 @@ async function listenWithGemini({
         )}:generateContent?key=${encodeURIComponent(envSettings.geminiApiKey)}`;
         const generationConfig = {
           temperature: 0.1,
-          maxOutputTokens: 350,
+          maxOutputTokens: 800,
           responseMimeType: "application/json",
           ...(useNoThinking ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
         };
@@ -266,7 +266,8 @@ async function listenWithGemini({
           }),
         };
         if (fetchFn === globalThis.fetch && typeof AbortSignal?.timeout === "function") {
-          fetchOpts.signal = AbortSignal.timeout(18000);
+          const timeoutMs = /lite/i.test(model) ? 22000 : 12000;
+          fetchOpts.signal = AbortSignal.timeout(timeoutMs);
         }
         const res = await fetchFn(url, fetchOpts);
         if (!res.ok) {
@@ -456,6 +457,7 @@ export async function listenAndUnderstandVoice({
 
   return {
     understood: false,
+    isError: true,
     clarity: "unclear",
     transcript: "",
     unclearPart: lastErr ? lastErr.message : "No speech-to-text AI key configured",
@@ -464,6 +466,6 @@ export async function listenAndUnderstandVoice({
     detectedGender: "unknown",
     confidence: 0,
     provider: lastErr ? "voice-listener:error" : "voice-listener:no-stt-key",
-    error: lastErr ? lastErr.message : null,
+    error: lastErr ? lastErr.message : "No speech-to-text AI key configured",
   };
 }

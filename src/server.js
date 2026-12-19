@@ -2125,11 +2125,40 @@ ${
       } catch (err) {
         listenerResult = {
           understood: false,
+          isError: true,
           clarity: "unclear",
           transcript: "",
           unclearPart: err.message,
           provider: "voice-listener:error",
         };
+      }
+
+      if (listenerResult.isError) {
+        const errDetail = listenerResult.unclearPart || "Voice listener timeout or API error";
+        activeStore.addLog({
+          channel,
+          senderId: "simulator",
+          incomingText: "[voice_note]",
+          provider: listenerResult.provider,
+          action: "simulated_voice_error",
+          reason: errDetail,
+        });
+        return res.json({
+          channel,
+          voiceListener: listenerResult,
+          analysis: {
+            isPriceInquiry: false,
+            voiceError: true,
+            provider: listenerResult.provider,
+            reason: `Audio request timed out or failed (${errDetail}) — try again or use gemini-3.5-flash-lite`,
+          },
+          replySteps: [
+            {
+              type: "text",
+              text: `⚠️ Voice listener error/timeout: ${errDetail}`,
+            },
+          ],
+        });
       }
 
       if (!listenerResult.understood) {
@@ -2151,6 +2180,7 @@ ${
           analysis: {
             isPriceInquiry: false,
             unclearVoice: true,
+            unclearPart: listenerResult.unclearPart || null,
             firstTime: outcome.firstTime,
             provider: listenerResult.provider,
             reason: outcome.record.reason,
