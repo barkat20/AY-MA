@@ -2,7 +2,7 @@ export const COURIER_PRESETS = {
   dhd_ecotrack: {
     id: "dhd_ecotrack",
     label: "DHD Livraison / Ecotrack",
-    baseUrl: "https://app.dhd-dz.com",
+    baseUrl: "https://platform.dhd-dz.com",
     trackingUrlTemplate: "{baseUrl}/api/v1/get/orders?tracking={tracking}",
     testPath: "/api/v1/get/wilayas",
     needsApiId: false,
@@ -132,6 +132,20 @@ function formatShortTime(ts) {
   });
 }
 
+function formatFetchError(err, fallback = "Courier network request failed") {
+  if (!err) return fallback;
+  const causeMsg = err.cause?.message || err.cause?.code || "";
+  const base = err.message || fallback;
+  return causeMsg && !base.includes(causeMsg) ? `${base} (${causeMsg})` : base;
+}
+
+function appendEcotrackTokenIfMissing(url, provider, token) {
+  if (provider !== "dhd_ecotrack" || !token) return url;
+  if (/[?&]api_token=/.test(url)) return url;
+  const sep = url.includes("?") ? "&" : "?";
+  return `${url}${sep}api_token=${encodeURIComponent(token)}`;
+}
+
 function resolveCourierConfig(config = {}, envSettings = {}) {
   const cfgCourier = config?.integrations?.courierApi || {};
   const envCourier = envSettings?.courierApi || {};
@@ -142,6 +156,7 @@ function resolveCourierConfig(config = {}, envSettings = {}) {
     cfgCourier.baseUrl || envCourier.baseUrl || preset.baseUrl || ""
   )
     .trim()
+    .replace(/^https?:\/\/app\.dhd-dz\.com/i, "https://platform.dhd-dz.com")
     .replace(/\/+$/, "");
   const trackingUrlTemplate = String(
     cfgCourier.trackingUrlTemplate ||
@@ -232,12 +247,13 @@ export async function fetchCourierTracking({
     };
   }
 
-  const resolvedUrl = courier.trackingUrlTemplate
+  let resolvedUrl = courier.trackingUrlTemplate
     .replaceAll("{baseUrl}", courier.baseUrl)
     .replaceAll("{tracking}", encodeURIComponent(code))
     .replaceAll("{trackingNumber}", encodeURIComponent(code))
     .replaceAll("{apiId}", encodeURIComponent(courier.apiId))
     .replaceAll("{apiToken}", encodeURIComponent(courier.apiToken));
+  resolvedUrl = appendEcotrackTokenIfMissing(resolvedUrl, courier.provider, courier.apiToken);
 
   try {
     const headers = { Accept: "application/json" };
@@ -361,7 +377,7 @@ export async function fetchCourierTracking({
       statusKey: mapCourierRawStatus(order?.status || "confirmed"),
       rawStatus: order?.status || "confirmed",
       courierName: courier.courierName,
-      error: err.message || "Failed to reach Courier API",
+      error: formatFetchError(err, "Failed to reach Courier API"),
     };
   }
 }
@@ -387,6 +403,7 @@ export async function testCourierConnection({
         .replaceAll("{trackingNumber}", "TEST-0001")
         .replaceAll("{apiId}", encodeURIComponent(courier.apiId))
         .replaceAll("{apiToken}", encodeURIComponent(courier.apiToken));
+  testUrl = appendEcotrackTokenIfMissing(testUrl, courier.provider, courier.apiToken);
 
   const headers = { Accept: "application/json" };
   let method = "GET";
@@ -439,7 +456,7 @@ export async function testCourierConnection({
       message: `Connected to ${courier.courierName}`,
     };
   } catch (err) {
-    return { ok: false, error: err.message || "Courier network request failed" };
+    return { ok: false, error: formatFetchError(err, "Courier network request failed") };
   }
 }
 

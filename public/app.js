@@ -1276,7 +1276,7 @@
   const COURIER_PRESET_DEFAULTS = {
     dhd_ecotrack: {
       courierName: "DHD Livraison",
-      baseUrl: "https://app.dhd-dz.com",
+      baseUrl: "https://platform.dhd-dz.com",
       trackingUrlTemplate: "{baseUrl}/api/v1/get/orders?tracking={tracking}",
     },
     yalidine: {
@@ -1535,7 +1535,13 @@
     if ($("integCourierAutoNotify")) $("integCourierAutoNotify").checked = courier.autoNotifyCustomer !== false;
     if ($("integCourierProvider")) $("integCourierProvider").value = courier.provider || "dhd_ecotrack";
     if ($("integCourierName")) $("integCourierName").value = courier.courierName || "";
-    if ($("integCourierBaseUrl")) $("integCourierBaseUrl").value = courier.baseUrl || "https://app.dhd-dz.com";
+    if ($("integCourierBaseUrl")) {
+      const cleanBase = String(courier.baseUrl || "https://platform.dhd-dz.com").replace(
+        /^https?:\/\/app\.dhd-dz\.com/i,
+        "https://platform.dhd-dz.com"
+      );
+      $("integCourierBaseUrl").value = cleanBase;
+    }
     if ($("integCourierUrlTemplate")) {
       $("integCourierUrlTemplate").value =
         courier.trackingUrlTemplate ||
@@ -2756,7 +2762,7 @@
       }
 
       const headers = {};
-      const secret = getStoredSecret();
+      const secret = getAdminSecret();
       if (secret) headers["x-admin-secret"] = secret;
 
       const resp = await fetch("/api/simulate/voice", {

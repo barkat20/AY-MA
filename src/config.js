@@ -57,7 +57,7 @@ export const DEFAULT_CONFIG = {
       enabled: false,
       provider: "dhd_ecotrack",
       courierName: "",
-      baseUrl: "https://app.dhd-dz.com",
+      baseUrl: "https://platform.dhd-dz.com",
       trackingUrlTemplate: "{baseUrl}/api/v1/get/orders?tracking={tracking}",
       apiId: "",
       apiToken: "",
@@ -420,7 +420,10 @@ export function normalizeConfig(raw = {}, audioDir = AUDIO_DIR) {
     enabled: Boolean(rawCourier.enabled),
     provider: courierProvider,
     courierName: String(rawCourier.courierName || "").trim(),
-    baseUrl: String(rawCourier.baseUrl || "https://app.dhd-dz.com").trim().replace(/\/+$/, ""),
+    baseUrl: String(rawCourier.baseUrl || "https://platform.dhd-dz.com")
+      .trim()
+      .replace(/^https?:\/\/app\.dhd-dz\.com/i, "https://platform.dhd-dz.com")
+      .replace(/\/+$/, ""),
     trackingUrlTemplate: String(
       rawCourier.trackingUrlTemplate ??
         base.integrations.courierApi.trackingUrlTemplate
