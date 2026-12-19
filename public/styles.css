@@ -254,6 +254,7 @@ a:hover {
 .main-area {
   flex: 1;
   min-width: 0;
+  overflow-x: hidden;
   display: flex;
   flex-direction: column;
 }
@@ -277,6 +278,7 @@ a:hover {
   display: flex;
   align-items: center;
   gap: 12px;
+  min-width: 0;
 }
 
 .topbar-title {
@@ -284,6 +286,7 @@ a:hover {
   font-size: 18px;
   font-weight: 700;
   letter-spacing: -0.01em;
+  min-width: 0;
 }
 
 .topbar-right {
@@ -291,6 +294,7 @@ a:hover {
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
+  min-width: 0;
 }
 
 .readiness-pills {
@@ -779,6 +783,10 @@ a:hover {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+.form-grid.cols-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
 .field {
   display: flex;
   flex-direction: column;
@@ -805,6 +813,7 @@ a:hover {
 
 .input {
   width: 100%;
+  min-width: 0;
   min-height: 38px;
   padding: 8px 11px;
   border-radius: var(--radius-sm);
@@ -841,12 +850,22 @@ a:hover {
   display: flex;
   gap: 8px;
   align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.input-with-btn > .input,
+.input-with-btn > .input-with-eye {
+  flex: 1 1 200px;
+  min-width: 0;
 }
 
 .input-with-eye {
   position: relative;
   display: flex;
   align-items: center;
+  width: 100%;
+  min-width: 0;
 }
 
 .input-with-eye .input {
@@ -1927,14 +1946,21 @@ a:hover {
   }
 }
 
-/* Responsive */
+/* Responsive & Mobile-First Phone Polish */
 .mobile-only {
+  display: none;
+}
+
+.mobile-bottom-bar {
   display: none;
 }
 
 @media (max-width: 1120px) {
   .kpi-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .form-grid.cols-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .overview-grid,
   .two-col-grid {
@@ -1952,6 +1978,7 @@ a:hover {
     inset-inline-start: 0;
     transform: translateX(-100%);
     box-shadow: var(--shadow-lg);
+    max-width: 84vw;
   }
   [dir="rtl"] .sidebar {
     transform: translateX(100%);
@@ -1972,26 +1999,326 @@ a:hover {
 }
 
 @media (max-width: 720px) {
-  .content {
-    padding: 16px;
+  /* Prevent mobile horizontal overflow & iOS input zoom */
+  .input,
+  select.input,
+  textarea.input {
+    font-size: 16px;
+    min-height: 42px;
   }
+  .input-sm {
+    font-size: 14px;
+    min-height: 36px;
+  }
+  .btn {
+    min-height: 42px;
+  }
+  .btn-sm {
+    min-height: 36px;
+  }
+
+  /* Compact single-row mobile topbar */
   .topbar {
-    padding: 10px 14px;
+    padding: 8px 12px;
+    min-height: 54px;
+    gap: 8px;
+    flex-wrap: nowrap;
   }
+  .topbar-left {
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: 8px;
+  }
+  .topbar-title {
+    font-size: 15.5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .topbar-right {
+    flex-shrink: 0;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  #topbarOrderBtn,
+  #topbarAuthBtn,
+  #agentStatusPill {
+    display: none !important;
+  }
+  .agent-control-group {
+    padding-inline-start: 0;
+  }
+
+  /* Content padding leaves room for sticky bottom bar */
+  .content {
+    padding: 12px 12px calc(86px + env(safe-area-inset-bottom));
+  }
+  .tab-panel {
+    gap: 14px;
+  }
+  .card {
+    padding: 14px;
+    border-radius: 12px;
+  }
+  .card-header {
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .card-header > .btn {
+    width: 100%;
+  }
+  .hero-card {
+    padding: 16px;
+    gap: 14px;
+  }
+  .hero-title {
+    font-size: 20px;
+  }
+  .hero-actions {
+    width: 100%;
+  }
+  .hero-actions .btn {
+    flex: 1 1 140px;
+  }
+
+  /* Collapse multi-column grids cleanly */
   .kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .kpi-card {
+    padding: 12px 14px;
+  }
+  .kpi-value {
+    font-size: 22px;
   }
   .form-grid.cols-2,
   .form-grid.cols-3,
+  .form-grid.cols-4,
   .switches-pair,
-  .bulk-row {
+  .bulk-row,
+  .products-grid,
+  .rules-grid {
     grid-template-columns: 1fr;
   }
   .col-span-2 {
     grid-column: span 1;
   }
+
+  /* Stack input + button pairs cleanly (fixes cramped Load My Models / copy buttons) */
+  .input-with-btn > .input,
+  .input-with-btn > .input-with-eye {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .input-with-btn > .btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  /* Simulator phone optimization */
+  .demo-order-banner {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 12px;
+    gap: 10px;
+    overflow: hidden;
+  }
+  .demo-order-banner > div {
+    min-width: 0;
+  }
+  .demo-order-banner .btn-row {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+    width: 100%;
+  }
+  .demo-order-banner .btn {
+    width: 100%;
+    white-space: normal;
+    text-align: center;
+  }
+  .sim-controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    gap: 8px;
+  }
+  .inline-field {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    white-space: normal;
+    width: 100%;
+  }
+  #simResetBtn {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+  .quick-chips-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 8px 10px;
+    scrollbar-width: none;
+  }
+  .quick-chips-bar::-webkit-scrollbar {
+    display: none;
+  }
+  .chips-label {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .chips-wrap {
+    flex-wrap: nowrap;
+  }
+  .chip-btn {
+    white-space: nowrap;
+    flex-shrink: 0;
+    min-height: 34px;
+  }
+  .chat-thread {
+    min-height: 250px;
+    max-height: 48dvh;
+    padding: 12px;
+  }
   .chat-msg {
     max-width: 92%;
+  }
+  .chat-audio-box audio {
+    width: 220px;
+    max-width: 100%;
+  }
+  .chat-composer {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .chat-composer .input {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+  .chat-composer .btn {
+    width: 100%;
+    padding: 8px 4px;
+    font-size: 12px;
+    gap: 4px;
+  }
+  .mic-recording-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .mic-recording-bar .btn-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  /* Public Checkout phone UX */
+  .choice-card {
+    min-height: 54px;
+    padding: 12px;
+  }
+  #checkoutSubmitBtn,
+  .btn-wa {
+    width: 100%;
+    min-height: 48px;
+    justify-content: center;
+    font-size: 15px;
+  }
+
+  /* Checklist, tables, modals & toasts */
+  .checklist-item {
+    flex-wrap: wrap;
+  }
+  .table-filters {
+    width: 100%;
+  }
+  .table-filters > * {
+    flex: 1 1 140px;
+  }
+  .table-wrap {
+    -webkit-overflow-scrolling: touch;
+  }
+  .modal-backdrop {
+    padding: 10px;
+    align-items: flex-end;
+  }
+  .modal-card {
+    max-height: 90dvh;
+    border-radius: 16px;
+  }
+  .modal-header,
+  .modal-body,
+  .modal-footer {
+    padding: 14px 16px;
+  }
+  .modal-footer .btn {
+    flex: 1;
+  }
+  .toast-container {
+    inset-inline: 12px;
+    bottom: calc(76px + env(safe-area-inset-bottom));
+    max-width: none;
+    width: auto;
+  }
+  .toast {
+    width: 100%;
+    word-break: break-word;
+  }
+
+  /* Sticky Bottom Navigation Bar */
+  .mobile-bottom-bar {
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: 45;
+    display: flex;
+    align-items: stretch;
+    justify-content: space-around;
+    gap: 4px;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    background: color-mix(in srgb, var(--bg-surface) 92%, transparent);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-top: 1px solid var(--border);
+    box-shadow: 0 -4px 18px rgba(15, 23, 42, 0.08);
+  }
+  .mobile-bar-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 50px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text-muted);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 4px 4px;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+  .mobile-bar-btn.hidden {
+    display: none !important;
+  }
+  .mobile-bar-btn span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 100%;
+  }
+  .mobile-bar-icon {
+    font-size: 18px;
+    line-height: 1.1;
+  }
+  .mobile-bar-btn.active {
+    background: var(--brand-accent-soft);
+    color: var(--brand-accent);
   }
 }
 

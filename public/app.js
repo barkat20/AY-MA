@@ -15,11 +15,14 @@
     en: {
       "nav.overview": "Overview",
       "nav.simulator": "Chat Simulator",
+      "nav.checkout": "Order / Commander",
+      "nav.checkoutShort": "Order Now",
       "nav.products": "Products & Pricing",
       "nav.messaging": "Voice & Messages",
       "nav.delivery": "Delivery & Tariffs",
       "nav.integrations": "APIs & Integrations",
       "nav.orders": "Orders & Logs",
+      "nav.users": "Clients & Auth",
       "nav.brand": "Brand & White-Label",
       "badge.voice": "Voice",
       "status.running": "Running",
@@ -338,11 +341,14 @@
     fr: {
       "nav.overview": "Vue d'ensemble",
       "nav.simulator": "Simulateur Chat",
+      "nav.checkout": "Commander",
+      "nav.checkoutShort": "Commander",
       "nav.products": "Produits & Prix",
       "nav.messaging": "Voix & Messages",
       "nav.delivery": "Livraison & Tarifs",
       "nav.integrations": "APIs & Intégrations",
       "nav.orders": "Commandes & Logs",
+      "nav.users": "Clients & Auth",
       "nav.brand": "Marque & White-Label",
       "badge.voice": "Voix",
       "status.running": "Actif",
@@ -661,11 +667,14 @@
     ar: {
       "nav.overview": "نظرة عامة",
       "nav.simulator": "محاكي المحادثة",
+      "nav.checkout": "اطلب الآن",
+      "nav.checkoutShort": "اطلب الآن",
       "nav.products": "المنتجات والأسعار",
       "nav.messaging": "الصوت والرسائل",
       "nav.delivery": "التوصيل والأسعار",
       "nav.integrations": "الربط والـ API",
       "nav.orders": "الطلبات والسجلات",
+      "nav.users": "العملاء والحسابات",
       "nav.brand": "العلامة التجارية",
       "badge.voice": "الصوت",
       "status.running": "يعمل",
@@ -1247,6 +1256,9 @@
     if ($("sidebarSignInBtn")) $("sidebarSignInBtn").classList.toggle("hidden", isAuthed);
     if ($("topbarOrderBtn")) $("topbarOrderBtn").classList.remove("hidden");
     if ($("guestOrderBanner")) $("guestOrderBanner").classList.toggle("hidden", isAuthed);
+    if ($("mobileNavOverviewBtn")) $("mobileNavOverviewBtn").classList.toggle("hidden", !isAuthed);
+    if ($("mobileBarSignInBtn")) $("mobileBarSignInBtn").classList.toggle("hidden", isAuthed);
+    if ($("mobileBarMenuBtn")) $("mobileBarMenuBtn").classList.toggle("hidden", !isAuthed);
 
     const pill = $("sidebarAuthPill");
     if (pill) {
@@ -1280,6 +1292,9 @@
         const span = btn.querySelector("[data-i18n]");
         if (span) $("topbarTitle").textContent = span.textContent;
       }
+    });
+    document.querySelectorAll("#mobileBottomBar [data-mobile-tab]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.mobileTab === targetTab);
     });
     closeMobileSidebar();
     if (targetTab === "tab-checkout") {
@@ -3342,8 +3357,17 @@
     $("sidebarSignInBtn")?.addEventListener("click", () => openUnlockModal("", { setupMode: false }));
     $("topbarAuthBtn")?.addEventListener("click", () => openUnlockModal("", { setupMode: false }));
     $("demoGoSignInBtn")?.addEventListener("click", () => openUnlockModal("", { setupMode: false }));
+    $("mobileBarSignInBtn")?.addEventListener("click", () => openUnlockModal("", { setupMode: false }));
     $("closeUnlockModalBtn")?.addEventListener("click", closeUnlockModal);
     $("switchToAdminSetupBtn")?.addEventListener("click", () => openUnlockModal("", { setupMode: true }));
+
+    $("mobileBarMenuBtn")?.addEventListener("click", () => {
+      $("sidebar").classList.add("open");
+      $("sidebarBackdrop").classList.add("open");
+    });
+    document.querySelectorAll("#mobileBottomBar [data-mobile-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.mobileTab));
+    });
 
     $("topbarOrderBtn")?.addEventListener("click", () => switchTab("tab-checkout"));
     $("demoGoCheckoutBtn")?.addEventListener("click", () => switchTab("tab-checkout"));

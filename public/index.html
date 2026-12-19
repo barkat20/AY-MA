@@ -2,7 +2,8 @@
 <html lang="en" dir="ltr">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0284c7" />
   <title>AY-MA — Smart Commerce Messaging Console</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -1651,6 +1652,30 @@
           </div>
         </section>
       </main>
+
+      <!-- Mobile Sticky Bottom Tab Bar (phones only) -->
+      <nav id="mobileBottomBar" class="mobile-bottom-bar" aria-label="Mobile quick navigation">
+        <button id="mobileNavOverviewBtn" class="mobile-bar-btn hidden" type="button" data-mobile-tab="tab-overview">
+          <span class="mobile-bar-icon">📊</span>
+          <span>Home</span>
+        </button>
+        <button id="mobileNavSimBtn" class="mobile-bar-btn active" type="button" data-mobile-tab="tab-simulator">
+          <span class="mobile-bar-icon">💬</span>
+          <span data-i18n="nav.simulator">Chat Simulator</span>
+        </button>
+        <button id="mobileNavOrderBtn" class="mobile-bar-btn" type="button" data-mobile-tab="tab-checkout">
+          <span class="mobile-bar-icon">🛒</span>
+          <span data-i18n="nav.checkoutShort">Order Now</span>
+        </button>
+        <button id="mobileBarSignInBtn" class="mobile-bar-btn" type="button">
+          <span class="mobile-bar-icon">🔐</span>
+          <span>Sign In</span>
+        </button>
+        <button id="mobileBarMenuBtn" class="mobile-bar-btn hidden" type="button">
+          <span class="mobile-bar-icon">☰</span>
+          <span>Menu</span>
+        </button>
+      </nav>
     </div>
   </div>
 
