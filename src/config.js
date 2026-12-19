@@ -232,6 +232,12 @@ export const DEFAULT_CONFIG = {
     baridiMobNote:
       "Pour payer par BaridiMob, cliquez ci-dessous pour envoyer un message WhatsApp au 0652333066 — rien d'autre à remplir.",
   },
+  alerts: {
+    telegramBotToken: "",
+    telegramChatId: "",
+    webhookUrl: "",
+    browserSoundEnabled: true,
+  },
 };
 
 export function cloneDefaultConfig() {
@@ -745,6 +751,14 @@ export function normalizeConfig(raw = {}, audioDir = AUDIO_DIR) {
       String(rawAuth.baridiMobNote || "").trim() || base.auth.baridiMobNote,
   };
 
+  const rawAlerts = raw.alerts && typeof raw.alerts === "object" ? raw.alerts : {};
+  const alerts = {
+    telegramBotToken: String(rawAlerts.telegramBotToken || "").trim(),
+    telegramChatId: String(rawAlerts.telegramChatId || "").trim(),
+    webhookUrl: String(rawAlerts.webhookUrl || "").trim(),
+    browserSoundEnabled: rawAlerts.browserSoundEnabled !== false,
+  };
+
   return {
     enabled: raw.enabled !== false,
     brand,
@@ -755,6 +769,7 @@ export function normalizeConfig(raw = {}, audioDir = AUDIO_DIR) {
     delivery,
     channels,
     auth,
+    alerts,
   };
 }
 
@@ -863,6 +878,10 @@ export function saveConfig(patch, configPath = CONFIG_PATH, audioDir = AUDIO_DIR
       ...(current.auth || {}),
       ...(patch.auth && typeof patch.auth === "object" ? patch.auth : {}),
     },
+    alerts: {
+      ...(current.alerts || {}),
+      ...(patch.alerts && typeof patch.alerts === "object" ? patch.alerts : {}),
+    },
   };
 
   // Apply flat legacy patch keys if provided directly
@@ -952,6 +971,7 @@ export function getEnvSettings(env = process.env, config = null) {
       apiToken: integ.courierApi?.apiToken || env.COURIER_API_TOKEN || "",
       autoNotifyCustomer: integ.courierApi?.autoNotifyCustomer !== false,
     },
+    mediaBasePath: "/media",
   };
 }
 
@@ -981,8 +1001,9 @@ export function resolveVoiceSource(
     const safeName = path.basename(candidateFile);
     const localPath = path.join(audioDir, safeName);
     if (fs.existsSync(localPath)) {
+      const mediaBase = String(envSettings?.mediaBasePath || "/media").replace(/\/+$/, "");
       const publicUrl = envSettings.publicBaseUrl
-        ? `${envSettings.publicBaseUrl}/media/${encodeURIComponent(safeName)}`
+        ? `${envSettings.publicBaseUrl}${mediaBase}/${encodeURIComponent(safeName)}`
         : null;
       return {
         ready: true,

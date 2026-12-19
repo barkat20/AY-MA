@@ -72,6 +72,7 @@
         <button class="nav-item" type="button" data-tab="tab-orders">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
           <span data-i18n="nav.orders">Orders &amp; Logs</span>
+          <span id="ordersUnreadBadge" class="nav-badge hidden">0</span>
         </button>
         <button class="nav-item hidden" type="button" data-tab="tab-users" id="navUsersBtn">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
@@ -980,6 +981,12 @@
 
         <!-- 6. APIS & INTEGRATIONS TAB -->
         <section id="tab-integrations" class="tab-panel">
+          <div id="tenantScopeBanner" class="tenant-scope-banner hidden">
+            <div>
+              <strong>🔒 Isolated Client Workspace:</strong>
+              <span id="tenantScopeText">These API keys, webhook URL, orders, and audio files belong ONLY to your account and never share the Owner's APIs.</span>
+            </div>
+          </div>
           <div class="section-actions-bar">
             <div>
               <h2 class="section-heading" data-i18n="integ.heading">APIs &amp; Integrations</h2>
@@ -1340,6 +1347,47 @@
             </div>
           </div>
 
+          <div id="orderAlertsCard" class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">🔔 Instant New Command / Order Alerts</h2>
+                <p class="card-desc">Get notified immediately on your phone or PC whenever a customer places a command (Storefront COD, BaridiMob, or DM order).</p>
+              </div>
+              <div class="btn-row">
+                <button id="enablePushAlertsBtn" class="btn btn-secondary btn-sm" type="button">🔔 Enable Browser Alerts</button>
+                <button id="testAlertsBtn" class="btn btn-secondary btn-sm" type="button">📨 Test Alert</button>
+                <button id="saveAlertsBtn" class="btn btn-primary btn-sm" type="button">Save Alert Settings</button>
+              </div>
+            </div>
+            <div class="form-grid cols-2">
+              <div class="field">
+                <span class="field-label">Telegram Bot Token (instant phone notification)</span>
+                <div class="input-with-eye">
+                  <input id="alertTelegramToken" type="password" class="input mono" placeholder="123456:ABC-DEF..." autocomplete="off" />
+                  <button type="button" class="eye-btn" data-toggle-eye="alertTelegramToken" aria-label="Toggle visibility"></button>
+                </div>
+                <span class="field-hint">Create a free bot with @BotFather on Telegram &amp; paste its token here.</span>
+              </div>
+              <label class="field">
+                <span class="field-label">Telegram Chat ID</span>
+                <input id="alertTelegramChatId" type="text" class="input mono" placeholder="e.g. 987654321" />
+                <span class="field-hint">Get your Chat ID from @userinfobot on Telegram (message your bot first).</span>
+              </label>
+              <label class="field">
+                <span class="field-label">Custom Webhook URL (Discord / Slack / n8n / Make)</span>
+                <input id="alertWebhookUrl" type="url" class="input mono" placeholder="https://discord.com/api/webhooks/..." />
+                <span class="field-hint">Receives a JSON alert payload on every new order.</span>
+              </label>
+              <label class="field switch-field" style="align-self:end;">
+                <div>
+                  <span class="field-label">Dashboard Sound &amp; Live Polling (every 15s)</span>
+                  <span class="field-hint">Plays a chime + shows unread badge when new orders arrive while open</span>
+                </div>
+                <input id="alertBrowserSound" type="checkbox" class="switch" checked />
+              </label>
+            </div>
+          </div>
+
           <div class="card">
             <div class="card-header">
               <div>
@@ -1633,8 +1681,11 @@
                   <input id="newUserNotes" type="text" class="input" placeholder="Paid BaridiMob - Alger" />
                 </label>
                 <label class="field switch-field" style="align-self:end;">
-                  <span class="field-label">Allow Client to see APIs &amp; Integrations</span>
-                  <input id="newUserCanViewInteg" type="checkbox" class="switch" />
+                  <div>
+                    <span class="field-label">Client Uses Their Own APIs Tab</span>
+                    <span class="field-hint">Checked = isolated workspace where client enters their own APIs (never yours)</span>
+                  </div>
+                  <input id="newUserCanViewInteg" type="checkbox" class="switch" checked />
                 </label>
               </div>
               <div class="btn-row">

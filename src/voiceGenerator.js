@@ -1253,8 +1253,9 @@ export async function generateVoiceAudio({
       const preAudioPath = path.join(generatedDir, preHit.filename);
       if (fs.existsSync(preAudioPath)) {
         PRE_POLISH_MEM_CACHE.set(memPreKey, preHit);
+        const mediaBase = String(envSettings?.mediaBasePath || "/media").replace(/\/+$/, "");
         const publicUrl = envSettings.publicBaseUrl
-          ? `${envSettings.publicBaseUrl}/media/generated/${encodeURIComponent(preHit.filename)}`
+          ? `${envSettings.publicBaseUrl}${mediaBase}/generated/${encodeURIComponent(preHit.filename)}`
           : null;
         return {
           ok: true,
@@ -1265,7 +1266,7 @@ export async function generateVoiceAudio({
           script: preHit.script || script,
           filename: preHit.filename,
           localPath: preAudioPath,
-          previewUrl: `/media/generated/${encodeURIComponent(preHit.filename)}`,
+          previewUrl: `${mediaBase}/generated/${encodeURIComponent(preHit.filename)}`,
           url: publicUrl,
           ready: true,
           mode: publicUrl ? "generated_hosted" : "generated_local",
@@ -1338,8 +1339,9 @@ export async function generateVoiceAudio({
 
     if (!overrides.forceRegenerate && fs.existsSync(cachedPath)) {
       savePreIndex(cachedFilename, candProvider, candVoiceId, spokenScript);
+      const mediaBase = String(envSettings?.mediaBasePath || "/media").replace(/\/+$/, "");
       const publicUrl = envSettings.publicBaseUrl
-        ? `${envSettings.publicBaseUrl}/media/generated/${encodeURIComponent(cachedFilename)}`
+        ? `${envSettings.publicBaseUrl}${mediaBase}/generated/${encodeURIComponent(cachedFilename)}`
         : null;
       return {
         ok: true,
@@ -1350,7 +1352,7 @@ export async function generateVoiceAudio({
         script: spokenScript,
         filename: cachedFilename,
         localPath: cachedPath,
-        previewUrl: `/media/generated/${encodeURIComponent(cachedFilename)}`,
+        previewUrl: `${mediaBase}/generated/${encodeURIComponent(cachedFilename)}`,
         url: publicUrl,
         ready: true,
         mode: publicUrl ? "generated_hosted" : "generated_local",
@@ -1400,8 +1402,9 @@ export async function generateVoiceAudio({
       fs.writeFileSync(finalPath, synth.buffer);
       savePreIndex(finalFilename, candProvider, candVoiceId, spokenScript);
 
+      const mediaBase = String(envSettings?.mediaBasePath || "/media").replace(/\/+$/, "");
       const publicUrl = envSettings.publicBaseUrl
-        ? `${envSettings.publicBaseUrl}/media/generated/${encodeURIComponent(finalFilename)}`
+        ? `${envSettings.publicBaseUrl}${mediaBase}/generated/${encodeURIComponent(finalFilename)}`
         : null;
 
       return {
@@ -1413,7 +1416,7 @@ export async function generateVoiceAudio({
         script: spokenScript,
         filename: finalFilename,
         localPath: finalPath,
-        previewUrl: `/media/generated/${encodeURIComponent(finalFilename)}`,
+        previewUrl: `${mediaBase}/generated/${encodeURIComponent(finalFilename)}`,
         url: publicUrl,
         ready: true,
         mode: publicUrl ? "generated_hosted" : "generated_local",

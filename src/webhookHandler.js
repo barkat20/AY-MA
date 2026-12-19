@@ -507,7 +507,7 @@ export async function handleUnclearVoiceOutcome({
           previewUrl:
             effectiveVoice?.previewUrl ||
             (effectiveVoice?.filename
-              ? `/media/${encodeURIComponent(effectiveVoice.filename)}`
+              ? `${String(envSettings?.mediaBasePath || "/media").replace(/\/+$/, "")}/${encodeURIComponent(effectiveVoice.filename)}`
               : effectiveVoice?.url || null),
         }
       : null;
@@ -764,7 +764,7 @@ export async function handleSingleEvent({
       store?.clearAwaitingWilaya(event.channel, event.senderId);
       store?.markOrderInProgress(event.channel, event.senderId);
       const extractedOrder = extractOrderDetails(event.text, config);
-      store?.addOrder({
+      const savedOrder = store?.addOrder({
         channel: event.channel,
         senderId: event.senderId,
         rawText: event.text,
@@ -777,6 +777,7 @@ export async function handleSingleEvent({
         action: "ignored_order_message",
         reason: "Customer sent order/contact details",
         extractedOrder,
+        savedOrder,
         results: [],
       };
       store?.addLog(skipped);

@@ -171,7 +171,7 @@ export class UserStore {
     phone = "",
     notes = "",
     role = "customer",
-    canViewIntegrations = false,
+    canViewIntegrations = true,
     active = true,
   }) {
     const cleanUsername = String(username || "").trim();

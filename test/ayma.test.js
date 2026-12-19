@@ -2217,11 +2217,11 @@ test("SaaS Auth: Owner setup locks APIs, guests test Simulator & order COD/Barid
       403
     );
 
-    // Client still has access to orders created from public storefront
+    // Client has an isolated store & order list (never sees Owner's public storefront orders)
     const clientOrders = await (
       await fetch(`${ctx.baseUrl}/api/orders`, { headers: { "x-auth-token": clientToken } })
     ).json();
-    assert.equal(clientOrders.orders.length, 2);
+    assert.equal(clientOrders.orders.length, 0);
 
     // 8. Pausing the client account prevents future login (403)
     await fetch(`${ctx.baseUrl}/api/users/${createdUser.id}`, {
@@ -2388,6 +2388,262 @@ test("AY-MA product info in simulator, all 1541 Algerian communes + DHD Stop Des
     ctx.cleanup();
   }
 });
+
+test("Multi-tenant client isolation: new clients get blank APIs, never inherit Owner or env keys, and use dedicated webhooks", async () => {
+  const seenUrls = [];
+  const mockFetch = async (url, options = {}) => {
+    seenUrls.push({ url, headers: options.headers, body: options.body });
+    if (String(url).includes("generativelanguage.googleapis.com")) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          candidates: [{ content: { parts: [{ text: '{"ok":true}' }] } }],
+        }),
+      };
+    }
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ message_id: "mid_tenant_1" }),
+    };
+  };
+
+  const ctx = setupTestServer({
+    fetchFn: mockFetch,
+    envOverrides: {
+      GEMINI_API_KEY: "OWNER-ENV-GEMINI-KEY",
+      OPENAI_API_KEY: "OWNER-ENV-OPENAI-KEY",
+      META_PAGE_ACCESS_TOKEN: "OWNER-ENV-META-TOKEN",
+    },
+  });
+
+  try {
+    // 1. Setup Owner Admin & configure Owner's own store API keys
+    const setupRes = await fetch(`${ctx.baseUrl}/api/auth/setup-admin`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "owner", password: "OwnerPassword123!" }),
+    });
+    const { token: ownerToken } = await setupRes.json();
+
+    await fetch(`${ctx.baseUrl}/api/config`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "x-auth-token": ownerToken },
+      body: JSON.stringify({
+        brand: { storeName: "AY-MA Owner Store" },
+        integrations: {
+          geminiApiKey: "OWNER-CFG-GEMINI-SECRET",
+          metaPageAccessToken: "OWNER-CFG-META-TOKEN",
+          courierApi: { enabled: true, apiId: "OWN_ID", apiToken: "OWN_TOKEN" },
+        },
+      }),
+    });
+
+    // 2. Owner creates Client A ("karim_shop") without passing canViewIntegrations -> defaults to true
+    const c1Res = await fetch(`${ctx.baseUrl}/api/users`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-auth-token": ownerToken },
+      body: JSON.stringify({
+        username: "karim_shop",
+        password: "KarimPass123!",
+        displayName: "Karim Store",
+      }),
+    });
+    assert.equal(c1Res.status, 201);
+    const c1Data = await c1Res.json();
+    assert.equal(c1Data.user.canViewIntegrations, true);
+    assert.equal(c1Data.tenant.webhookPath, "/webhook/u/karim_shop");
+
+    // 3. Karim logs in -> his /api/status & /api/config have ZERO Owner API keys & ZERO env keys!
+    const loginRes = await fetch(`${ctx.baseUrl}/api/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "karim_shop", password: "KarimPass123!" }),
+    });
+    const { token: karimToken, canViewIntegrations } = await loginRes.json();
+    assert.equal(canViewIntegrations, true);
+
+    const kStatus = await (
+      await fetch(`${ctx.baseUrl}/api/status`, { headers: { "x-auth-token": karimToken } })
+    ).json();
+    assert.equal(kStatus.scope.isTenant, true);
+    assert.equal(kStatus.scope.webhookPath, "/webhook/u/karim_shop");
+    assert.equal(kStatus.integrations.geminiConfigured, false);
+    assert.equal(kStatus.integrations.openaiConfigured, false);
+    assert.equal(kStatus.integrations.facebookTokenConfigured, false);
+    assert.equal(kStatus.integrations.courierApiConfigured, false);
+
+    const kCfg = await (
+      await fetch(`${ctx.baseUrl}/api/config`, { headers: { "x-auth-token": karimToken } })
+    ).json();
+    assert.equal(kCfg.integrations.geminiApiKey, "");
+    assert.equal(kCfg.integrations.metaPageAccessToken, "");
+    assert.equal(kCfg.integrations.courierApi.apiToken, "");
+
+    // Testing Gemini as Karim without entering HIS key returns "Gemini API key is empty" (never falls back to Owner's!)
+    const kGeminiEmptyTest = await (
+      await fetch(`${ctx.baseUrl}/api/integrations/test`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-auth-token": karimToken },
+        body: JSON.stringify({ target: "gemini" }),
+      })
+    ).json();
+    assert.equal(kGeminiEmptyTest.ok, false);
+    assert.match(kGeminiEmptyTest.error, /empty/i);
+
+    // 4. Karim saves his OWN API key & verifies ONLY his key is sent on test, and Owner stays untouched
+    await fetch(`${ctx.baseUrl}/api/config`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "x-auth-token": karimToken },
+      body: JSON.stringify({
+        brand: { storeName: "Karim Boutique DZ" },
+        integrations: {
+          geminiApiKey: "KARIM-OWN-GEMINI-KEY",
+          metaVerifyToken: "karim_verify_123",
+          metaPageAccessToken: "KARIM-META-TOKEN",
+        },
+      }),
+    });
+
+    const kGeminiOwnTest = await (
+      await fetch(`${ctx.baseUrl}/api/integrations/test`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-auth-token": karimToken },
+        body: JSON.stringify({ target: "gemini" }),
+      })
+    ).json();
+    assert.equal(kGeminiOwnTest.ok, true);
+    assert.ok(seenUrls.some((c) => c.url.includes("KARIM-OWN-GEMINI-KEY")));
+    assert.ok(!seenUrls.some((c) => c.url.includes("OWNER-ENV-GEMINI-KEY")));
+    assert.ok(!seenUrls.some((c) => c.url.includes("OWNER-CFG-GEMINI-SECRET")));
+
+    const ownerCfgCheck = await (
+      await fetch(`${ctx.baseUrl}/api/config`, { headers: { "x-auth-token": ownerToken } })
+    ).json();
+    assert.equal(ownerCfgCheck.brand.storeName, "AY-MA Owner Store");
+    assert.equal(ownerCfgCheck.integrations.geminiApiKey, "OWNER-CFG-GEMINI-SECRET");
+
+    // 5. Dedicated tenant webhook GET verification & POST isolation
+    const whVerify = await fetch(
+      `${ctx.baseUrl}/webhook/u/karim_shop?hub.mode=subscribe&hub.verify_token=karim_verify_123&hub.challenge=9911`
+    );
+    assert.equal(whVerify.status, 200);
+    assert.equal(await whVerify.text(), "9911");
+
+    const whPost = await fetch(`${ctx.baseUrl}/webhook/u/karim_shop`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-ayma-sync": "true" },
+      body: JSON.stringify({
+        object: "page",
+        entry: [
+          {
+            id: "page_karim",
+            messaging: [
+              {
+                sender: { id: "buyer_k1" },
+                recipient: { id: "page_karim" },
+                message: { mid: "mid_k1", text: "Amine 0551223344 Oran" },
+              },
+            ],
+          },
+        ],
+      }),
+    });
+    assert.equal(whPost.status, 200);
+
+    // Order is saved in Karim's isolated orders, NOT Owner's orders
+    const kOrders = await (
+      await fetch(`${ctx.baseUrl}/api/orders`, { headers: { "x-auth-token": karimToken } })
+    ).json();
+    const oOrders = await (
+      await fetch(`${ctx.baseUrl}/api/orders`, { headers: { "x-auth-token": ownerToken } })
+    ).json();
+    assert.equal(kOrders.orders.length, 1);
+    assert.equal(kOrders.orders[0].phone, "0551223344");
+    assert.match(kOrders.orders[0].rawText, /Amine/);
+    assert.equal(oOrders.orders.length, 0);
+  } finally {
+    ctx.cleanup();
+  }
+});
+
+test("Instant order notifications: Telegram and Webhook alerts dispatch on public order and /api/alerts/test", async () => {
+  const alertCalls = [];
+  const mockFetch = async (url, options = {}) => {
+    alertCalls.push({ url: String(url), body: JSON.parse(options.body || "{}") });
+    return { ok: true, status: 200, json: async () => ({ ok: true }) };
+  };
+
+  const ctx = setupTestServer({ fetchFn: mockFetch });
+  try {
+    const setupRes = await fetch(`${ctx.baseUrl}/api/auth/setup-admin`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "owner", password: "OwnerPassword123!" }),
+    });
+    const { token: ownerToken } = await setupRes.json();
+
+    // Save Telegram & Custom Webhook alerts
+    const saveAlerts = await fetch(`${ctx.baseUrl}/api/config`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "x-auth-token": ownerToken },
+      body: JSON.stringify({
+        alerts: {
+          telegramBotToken: "123456:TEST_BOT_TOKEN",
+          telegramChatId: "99887766",
+          webhookUrl: "https://hooks.example.test/ayma-orders",
+          browserSoundEnabled: true,
+        },
+      }),
+    });
+    assert.equal(saveAlerts.status, 200);
+
+    // 1. Test Alert Endpoint
+    const testRes = await fetch(`${ctx.baseUrl}/api/alerts/test`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-auth-token": ownerToken },
+      body: JSON.stringify({}),
+    });
+    assert.equal(testRes.status, 200);
+    const testJson = await testRes.json();
+    assert.equal(testJson.ok, true);
+    assert.deepEqual(testJson.channels, ["telegram", "webhook"]);
+    assert.equal(alertCalls.length, 2);
+
+    // 2. Public storefront COD order automatically triggers Telegram + Webhook alerts
+    alertCalls.length = 0;
+    const orderRes = await fetch(`${ctx.baseUrl}/api/public/order`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: "Yassine B.",
+        phone: "0554112233",
+        wilayaCode: 16,
+        commune: "Bab Ezzouar",
+        deliveryType: "desk",
+        paymentMethod: "cod",
+      }),
+    });
+    assert.equal(orderRes.status, 201);
+
+    // Allow microtask/fetch promise tick to resolve
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(alertCalls.length, 2);
+    const tgCall = alertCalls.find((c) => c.url.includes("api.telegram.org"));
+    const whCall = alertCalls.find((c) => c.url.includes("hooks.example.test"));
+    assert.ok(tgCall);
+    assert.equal(tgCall.body.chat_id, "99887766");
+    assert.match(tgCall.body.text, /Yassine B\./);
+    assert.match(tgCall.body.text, /0554112233/);
+    assert.ok(whCall);
+    assert.equal(whCall.body.event, "new_order");
+    assert.equal(whCall.body.order.commune, "Bab Ezzouar");
+  } finally {
+    ctx.cleanup();
+  }
+});
+
 
 
 

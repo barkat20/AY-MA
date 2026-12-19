@@ -1014,6 +1014,9 @@
     tariffs: [],
     orders: [],
     logs: [],
+    knownOrderIds: null,
+    unreadOrdersCount: 0,
+    orderPollTimer: null,
     activeTab: "tab-simulator",
     lang: localStorage.getItem(STORAGE_LANG) || "en",
     theme: localStorage.getItem(STORAGE_THEME) || "light",
@@ -1272,9 +1275,28 @@
       }
     }
 
+    const scopeBanner = $("tenantScopeBanner");
+    if (scopeBanner) {
+      const isTenant = isAuthed && auth.role === "customer";
+      scopeBanner.classList.toggle("hidden", !isTenant);
+      const scopeText = $("tenantScopeText");
+      if (isTenant && scopeText) {
+        const wh = state.status?.scope?.webhookPath || `/webhook/u/${auth.user?.username || ""}`;
+        scopeText.textContent = `Account "${auth.user?.username || ""}" is 100% isolated — enter YOUR OWN API keys below. Dedicated Meta Webhook: ${wh}`;
+      }
+    }
+
     if (!isTabAllowedForRole(state.activeTab)) {
       switchTab(isAuthed ? "tab-overview" : "tab-simulator");
     }
+  }
+
+  function renderUnreadOrdersBadge() {
+    const badge = $("ordersUnreadBadge");
+    if (!badge) return;
+    const count = Number(state.unreadOrdersCount || 0);
+    badge.textContent = count > 99 ? "99+" : String(count);
+    badge.classList.toggle("hidden", count <= 0);
   }
 
   function switchTab(tabId) {
@@ -1305,6 +1327,8 @@
       loadTariffs().catch(() => {});
     }
     if (targetTab === "tab-orders") {
+      state.unreadOrdersCount = 0;
+      renderUnreadOrdersBadge();
       loadOrdersAndLogs().catch(() => {});
     }
     if (targetTab === "tab-users" && state.auth?.role === "admin") {
@@ -1653,7 +1677,8 @@
     // Integrations
     const integ = cfg.integrations || {};
     const baseUrl = integ.publicBaseUrl || state.status?.detectedBaseUrl || window.location.origin;
-    $("webhookCallbackUrl").value = `${baseUrl.replace(/\/+$/, "")}/webhook`;
+    const webhookPath = state.status?.scope?.webhookPath || "/webhook";
+    $("webhookCallbackUrl").value = `${baseUrl.replace(/\/+$/, "")}${webhookPath}`;
     $("integVerifyToken").value = integ.metaVerifyToken || "";
     $("integPublicBaseUrl").value = integ.publicBaseUrl || "";
     $("integAdminSecret").value = integ.adminSecret || "";
@@ -1717,6 +1742,13 @@
     if ($("authBaridiMobWhatsapp")) $("authBaridiMobWhatsapp").value = authCfg.baridiMobWhatsapp || "0652333066";
     if ($("authAdminUsername")) $("authAdminUsername").value = authCfg.adminUsername || "admin";
     if ($("authBaridiMobNote")) $("authBaridiMobNote").value = authCfg.baridiMobNote || "";
+
+    // Order Alerts
+    const alertsCfg = cfg.alerts || {};
+    if ($("alertTelegramToken")) $("alertTelegramToken").value = alertsCfg.telegramBotToken || "";
+    if ($("alertTelegramChatId")) $("alertTelegramChatId").value = alertsCfg.telegramChatId || "";
+    if ($("alertWebhookUrl")) $("alertWebhookUrl").value = alertsCfg.webhookUrl || "";
+    if ($("alertBrowserSound")) $("alertBrowserSound").checked = alertsCfg.browserSoundEnabled !== false;
   }
 
   function renderProducts() {
@@ -2373,6 +2405,17 @@
         const makeAcctBtn = isOwner
           ? `<button type="button" class="btn btn-secondary btn-sm js-make-account" title="Create Client Username &amp; Password">👤</button>`
           : "";
+        const rawPhone = String(o.phone || "").replace(/\D/g, "");
+        const intlPhone = rawPhone.startsWith("0")
+          ? `213${rawPhone.slice(1)}`
+          : rawPhone.startsWith("213")
+          ? rawPhone
+          : rawPhone
+          ? `213${rawPhone}`
+          : "";
+        const waBtn = intlPhone
+          ? `<a href="https://wa.me/${encodeURIComponent(intlPhone)}" target="_blank" rel="noopener" class="btn-wa-sm" title="Chat with buyer on WhatsApp">💬 WA</a>`
+          : "";
         return `
         <tr data-order-id="${escapeHtml(o.id)}">
           <td class="mono">${escapeHtml(timeStr)}</td>
@@ -2395,6 +2438,7 @@
           </td>
           <td>
             <div class="btn-row" style="gap:6px;flex-wrap:nowrap;">
+              ${waBtn}
               ${makeAcctBtn}
               <button type="button" class="btn btn-secondary btn-sm js-track-order" title="Check Live Courier Status">📍 Track</button>
               <button type="button" class="btn btn-secondary btn-sm js-edit-order" title="Edit / Add Tracking Code">✏️</button>
@@ -2597,12 +2641,97 @@
     renderTariffsTable();
   }
 
-  async function loadOrdersAndLogs() {
+  function playNewOrderChime() {
+    try {
+      if (state.config?.alerts?.browserSoundEnabled === false) return;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      const notes = [880, 1174.66];
+      notes.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now + idx * 0.14);
+        gain.gain.setValueAtTime(0.001, now + idx * 0.14);
+        gain.gain.exponentialRampToValueAtTime(0.16, now + idx * 0.14 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.14 + 0.28);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + idx * 0.14);
+        osc.stop(now + idx * 0.14 + 0.3);
+      });
+    } catch {}
+  }
+
+  function checkForNewOrders(nextOrders) {
+    const list = Array.isArray(nextOrders) ? nextOrders : [];
+    if (!(state.knownOrderIds instanceof Set)) {
+      state.knownOrderIds = new Set(list.map((o) => o.id));
+      return;
+    }
+    const fresh = list.filter((o) => o.id && !state.knownOrderIds.has(o.id));
+    for (const o of list) {
+      if (o.id) state.knownOrderIds.add(o.id);
+    }
+    if (fresh.length === 0) return;
+
+    if (state.activeTab !== "tab-orders") {
+      state.unreadOrdersCount = Number(state.unreadOrdersCount || 0) + fresh.length;
+      renderUnreadOrdersBadge();
+    }
+
+    const latest = fresh[0];
+    const summary = `${latest.name || "Customer"} — ${latest.wilaya || latest.phone || latest.productName || "New command"}`;
+    playNewOrderChime();
+    showToast(`🛒 New Command (${fresh.length}): ${summary}`, "success");
+
+    try {
+      if ("Notification" in window && Notification.permission === "granted") {
+        new Notification(`🛒 ${state.config?.brand?.storeName || "AY-MA"} — New Command!`, {
+          body: summary,
+        });
+      }
+    } catch {}
+  }
+
+  function stopOrderPolling() {
+    if (state.orderPollTimer) {
+      clearInterval(state.orderPollTimer);
+      state.orderPollTimer = null;
+    }
+  }
+
+  function startOrderPolling() {
+    stopOrderPolling();
+    if (!state.auth?.authenticated) return;
+    state.orderPollTimer = setInterval(async () => {
+      if (!state.auth?.authenticated || document.hidden) return;
+      try {
+        const res = await apiJson("/api/orders", { silentAuth: true });
+        const nextOrders = res.orders || [];
+        checkForNewOrders(nextOrders);
+        state.orders = nextOrders;
+        if (state.activeTab === "tab-orders") {
+          renderOrdersTable();
+        }
+      } catch {}
+    }, 15000);
+  }
+
+  async function loadOrdersAndLogs({ detectNew = false } = {}) {
     const [ordersRes, logsRes] = await Promise.all([
       apiJson("/api/orders"),
       apiJson("/api/logs"),
     ]);
-    state.orders = ordersRes.orders || [];
+    const nextOrders = ordersRes.orders || [];
+    if (detectNew) {
+      checkForNewOrders(nextOrders);
+    } else {
+      state.knownOrderIds = new Set(nextOrders.map((o) => o.id));
+    }
+    state.orders = nextOrders;
     state.logs = logsRes.logs || [];
     renderOrdersTable();
     renderLogsTable();
@@ -3165,6 +3294,7 @@
     }
     await Promise.all(tasks);
     renderCheckoutForm();
+    startOrderPolling();
   }
 
   async function bootstrapApp() {
@@ -3500,6 +3630,10 @@
     });
 
     $("lockSecretBtn").addEventListener("click", async () => {
+      stopOrderPolling();
+      state.knownOrderIds = null;
+      state.unreadOrdersCount = 0;
+      renderUnreadOrdersBadge();
       localStorage.removeItem(STORAGE_SECRET);
       setAuthToken("");
       await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
@@ -4229,8 +4363,9 @@
     // Integrations
     $("useCurrentHostBtn").addEventListener("click", () => {
       const origin = window.location.origin;
+      const webhookPath = state.status?.scope?.webhookPath || "/webhook";
       $("integPublicBaseUrl").value = origin;
-      $("webhookCallbackUrl").value = `${origin}/webhook`;
+      $("webhookCallbackUrl").value = `${origin}${webhookPath}`;
       showToast("Set to current host (click Save API Settings to persist)");
     });
 
@@ -4607,10 +4742,81 @@
           }),
         });
         $("createUserForm")?.reset();
+        if ($("newUserCanViewInteg")) $("newUserCanViewInteg").checked = true;
         await loadUsers();
-        showToast(`Created login "${res.user?.username}" (PW: ${password})`, "success");
+        showToast(`Created isolated account "${res.user?.username}" (PW: ${password})`, "success");
       } catch (err) {
         showToast(err.message, "error");
+      }
+    });
+
+    // Order Alerts (Telegram, Webhook, Sound & Browser Push)
+    $("enablePushAlertsBtn")?.addEventListener("click", async () => {
+      if (!("Notification" in window)) {
+        showToast("Browser notifications are not supported on this device/browser.", "warning");
+        return;
+      }
+      try {
+        const perm = await Notification.requestPermission();
+        if (perm === "granted") {
+          playNewOrderChime();
+          showToast("Browser order alerts enabled!", "success");
+        } else {
+          showToast("Browser notification permission was denied — use Telegram Alerts instead.", "warning");
+        }
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+
+    $("saveAlertsBtn")?.addEventListener("click", async () => {
+      try {
+        state.config = await apiJson("/api/config", {
+          method: "PUT",
+          body: JSON.stringify({
+            alerts: {
+              telegramBotToken: ($("alertTelegramToken")?.value || "").trim(),
+              telegramChatId: ($("alertTelegramChatId")?.value || "").trim(),
+              webhookUrl: ($("alertWebhookUrl")?.value || "").trim(),
+              browserSoundEnabled: $("alertBrowserSound")?.checked !== false,
+            },
+          }),
+        });
+        populateConfigForms();
+        showToast("Order alert settings saved", "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+
+    $("testAlertsBtn")?.addEventListener("click", async () => {
+      const btn = $("testAlertsBtn");
+      if (btn) btn.disabled = true;
+      try {
+        const res = await apiJson("/api/alerts/test", {
+          method: "POST",
+          body: JSON.stringify({
+            alerts: {
+              telegramBotToken: ($("alertTelegramToken")?.value || "").trim(),
+              telegramChatId: ($("alertTelegramChatId")?.value || "").trim(),
+              webhookUrl: ($("alertWebhookUrl")?.value || "").trim(),
+              browserSoundEnabled: $("alertBrowserSound")?.checked !== false,
+            },
+          }),
+        });
+        playNewOrderChime();
+        if (res.ok) {
+          showToast(`Test alert sent via ${res.channels.join(" & ")}!`, "success");
+        } else {
+          const errs = Object.entries(res.results || {})
+            .map(([k, v]) => `${k}: ${v.error || "failed"}`)
+            .join(" | ");
+          showToast(`Alert failed (${errs})`, "error");
+        }
+      } catch (err) {
+        showToast(err.message, "error");
+      } finally {
+        if (btn) btn.disabled = false;
       }
     });
   }

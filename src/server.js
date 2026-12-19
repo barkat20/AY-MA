@@ -215,7 +215,120 @@ function stripConfigSecrets(cfg, { stripIntegrations = true } = {}) {
       copy.integrations.courierApi.apiToken = "";
     }
   }
+  if (stripIntegrations && copy.alerts) {
+    copy.alerts.telegramBotToken = "";
+    copy.alerts.webhookUrl = "";
+  }
   return copy;
+}
+
+async function notifyNewOrder({
+  order = {},
+  config = {},
+  fetchFn = globalThis.fetch,
+  alertsOverride = null,
+  label = "New Command",
+} = {}) {
+  const alerts =
+    alertsOverride && typeof alertsOverride === "object"
+      ? { ...(config?.alerts || {}), ...alertsOverride }
+      : config?.alerts || {};
+  const botToken = String(alerts.telegramBotToken || "").trim();
+  const chatId = String(alerts.telegramChatId || "").trim();
+  const webhookUrl = String(alerts.webhookUrl || "").trim();
+
+  if (!(botToken && chatId) && !webhookUrl) {
+    return { ok: true, sent: false, channels: [], results: {} };
+  }
+
+  const ref = order.id ? `#${String(order.id).slice(-6)}` : "#TEST";
+  const storeName = config?.brand?.storeName || config?.brand?.agentName || "AY-MA";
+  const currency = order.currency || config?.pricing?.currencyLabel || "DA";
+  const deliveryLabel =
+    order.deliveryType === "desk"
+      ? "Stop Desk (Bureau)"
+      : order.deliveryType === "home"
+      ? "Domicile (Maison)"
+      : order.location || "—";
+  const payLabel =
+    order.paymentMethod === "baridi_mob"
+      ? "BaridiMob"
+      : order.paymentMethod === "cod"
+      ? "COD (À la livraison)"
+      : order.paymentMethod || "DM";
+
+  const lines = [
+    `🛒 ${storeName} — ${label} (${ref})`,
+    order.name ? `👤 Client: ${order.name}` : null,
+    order.phone ? `📞 Tel: ${order.phone}` : null,
+    order.wilaya ? `📍 Wilaya: ${order.wilaya}` : null,
+    order.commune ? `🏘️ Commune: ${order.commune}` : null,
+    `🚚 Delivery: ${deliveryLabel}`,
+    `💳 Payment: ${payLabel}`,
+    order.productName
+      ? `📦 Product: ${order.productName}${Number(order.qty) > 1 ? ` x${order.qty}` : ""}`
+      : null,
+    order.totalPrice || order.price
+      ? `💰 Total: ${order.totalPrice || order.price} ${currency}`
+      : null,
+    order.channel ? `📡 Source: ${String(order.channel).toUpperCase()}` : null,
+  ].filter(Boolean);
+  const text = lines.join("\n");
+
+  const channels = [];
+  const results = {};
+
+  if (botToken && chatId) {
+    channels.push("telegram");
+    try {
+      const tgRes = await fetchFn(
+        `https://api.telegram.org/bot${encodeURIComponent(botToken)}/sendMessage`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ chat_id: chatId, text }),
+          signal: AbortSignal.timeout(6000),
+        }
+      );
+      const tgData = await tgRes.json().catch(() => ({}));
+      results.telegram = {
+        ok: Boolean(tgRes.ok && tgData?.ok !== false),
+        status: tgRes.status,
+        error: tgRes.ok ? null : tgData?.description || `HTTP ${tgRes.status}`,
+      };
+    } catch (err) {
+      results.telegram = { ok: false, error: err.message };
+    }
+  }
+
+  if (/^https?:\/\//i.test(webhookUrl)) {
+    channels.push("webhook");
+    try {
+      const whRes = await fetchFn(webhookUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          event: "new_order",
+          label,
+          storeName,
+          content: text,
+          text,
+          order,
+        }),
+        signal: AbortSignal.timeout(6000),
+      });
+      results.webhook = {
+        ok: Boolean(whRes.ok),
+        status: whRes.status,
+        error: whRes.ok ? null : `HTTP ${whRes.status}`,
+      };
+    } catch (err) {
+      results.webhook = { ok: false, error: err.message };
+    }
+  }
+
+  const anyOk = Object.values(results).some((r) => r?.ok);
+  return { ok: anyOk, sent: channels.length > 0, channels, results, text };
 }
 
 export function createApp({
@@ -330,7 +443,132 @@ export function createApp({
   function getContext() {
     const config = loadConfig(configPath, audioDir);
     const envSettings = getEnvSettings(env, config);
+    envSettings.mediaBasePath = "/media";
     return { config, envSettings };
+  }
+
+  const tenantSafeEnv = {};
+  if (env?.PUBLIC_BASE_URL) tenantSafeEnv.PUBLIC_BASE_URL = env.PUBLIC_BASE_URL;
+  if (env?.RENDER_EXTERNAL_URL) tenantSafeEnv.RENDER_EXTERNAL_URL = env.RENDER_EXTERNAL_URL;
+  if (env?.RAILWAY_PUBLIC_DOMAIN) tenantSafeEnv.RAILWAY_PUBLIC_DOMAIN = env.RAILWAY_PUBLIC_DOMAIN;
+
+  const tenantScopes = new Map();
+  const tenantRootBase = dataDir
+    ? path.join(dataDir, "tenants")
+    : path.join(path.dirname(configPath), "tenants");
+
+  function createBlankTenantConfig(user) {
+    const defaults = cloneDefaultConfig();
+    const storeName = String(user?.displayName || user?.username || "My Store").trim() || "My Store";
+    defaults.brand.storeName = storeName;
+    defaults.brand.contactEmail = "";
+    defaults.integrations = {
+      ...defaults.integrations,
+      publicBaseUrl: "",
+      adminSecret: "",
+      metaVerifyToken: `ayma_${crypto.randomBytes(6).toString("hex")}`,
+      metaAppSecret: "",
+      metaPageId: "",
+      metaPageAccessToken: "",
+      metaIgAccountId: "",
+      metaIgAccessToken: "",
+      metaIgUseInstagramGraph: false,
+      geminiApiKey: "",
+      openaiApiKey: "",
+      azureSpeechKey: "",
+      elevenLabsApiKey: "",
+      courierApi: {
+        ...(defaults.integrations?.courierApi || {}),
+        enabled: false,
+        apiId: "",
+        apiToken: "",
+      },
+    };
+    defaults.alerts = {
+      telegramBotToken: "",
+      telegramChatId: "",
+      webhookUrl: "",
+      browserSoundEnabled: true,
+    };
+    return defaults;
+  }
+
+  function getTenantScope(user) {
+    const userId = String(user?.id || "").trim();
+    if (!userId) return ownerScope;
+    const tDir = path.join(tenantRootBase, userId);
+    const tConfigPath = path.join(tDir, "ayma.json");
+    const tAudioDir = path.join(tDir, "audio");
+    fs.mkdirSync(tAudioDir, { recursive: true });
+    if (!fs.existsSync(tConfigPath)) {
+      const blank = createBlankTenantConfig(user);
+      fs.writeFileSync(tConfigPath, JSON.stringify(blank, null, 2) + "\n", "utf8");
+    }
+    let scope = tenantScopes.get(userId);
+    if (!scope) {
+      const tStore = new ActivityStore({
+        ordersPath: dataDir ? path.join(tDir, "orders.json") : null,
+        logsPath: dataDir ? path.join(tDir, "logs.json") : null,
+      });
+      const mediaBasePath = `/media/t/${encodeURIComponent(userId)}`;
+      const latestUser = () => userStore.findById(userId) || user;
+      scope = {
+        isTenant: true,
+        tenantId: userId,
+        get username() {
+          return latestUser()?.username || user.username;
+        },
+        configPath: tConfigPath,
+        audioDir: tAudioDir,
+        store: tStore,
+        env: tenantSafeEnv,
+        mediaBasePath,
+        get webhookPath() {
+          return `/webhook/u/${encodeURIComponent(latestUser()?.username || user.username)}`;
+        },
+        getContext() {
+          const config = loadConfig(tConfigPath, tAudioDir);
+          const envSettings = getEnvSettings(tenantSafeEnv, config);
+          envSettings.mediaBasePath = mediaBasePath;
+          return { config, envSettings };
+        },
+      };
+      tenantScopes.set(userId, scope);
+    }
+    return scope;
+  }
+
+  const ownerScope = {
+    isTenant: false,
+    tenantId: "owner",
+    username: null,
+    configPath,
+    audioDir,
+    store: activeStore,
+    env,
+    mediaBasePath: "/media",
+    webhookPath: "/webhook",
+    getContext,
+  };
+
+  function getReqScope(req) {
+    if (
+      req?.auth?.authenticated &&
+      req.auth.role === "customer" &&
+      req.auth.user?.id
+    ) {
+      const u = userStore.findById(req.auth.user.id) || req.auth.user;
+      return getTenantScope(u);
+    }
+    return ownerScope;
+  }
+
+  function getTenantScopeByUsername(username) {
+    const clean = String(username || "").trim();
+    if (!clean) return null;
+    const u = userStore.findByUsername(clean);
+    if (!u || u.role !== "customer" || u.active === false) return null;
+    return { user: u, scope: getTenantScope(u) };
   }
 
   function getSigningSecret(config, envSettings) {
@@ -486,7 +724,11 @@ export function createApp({
   }
 
   const storage = multer.diskStorage({
-    destination: (_req, _file, cb) => cb(null, audioDir),
+    destination: (req, _file, cb) => {
+      const targetAudioDir = getReqScope(req).audioDir;
+      fs.mkdirSync(targetAudioDir, { recursive: true });
+      cb(null, targetAudioDir);
+    },
     filename: (_req, file, cb) => {
       const ext = path.extname(file.originalname || "").toLowerCase();
       const base = path
@@ -589,8 +831,8 @@ ${
   });
 
   // Meta Webhook Verification
-  app.get("/webhook", (req, res) => {
-    const { envSettings } = getContext();
+  const handleWebhookVerify = (scope, req, res) => {
+    const { envSettings } = scope.getContext();
     const mode = req.query["hub.mode"];
     const token = req.query["hub.verify_token"];
     const challenge = req.query["hub.challenge"];
@@ -599,22 +841,36 @@ ${
       return res.status(200).send(String(challenge || ""));
     }
     return res.status(403).send("Forbidden: webhook verification failed");
-  });
+  };
 
-  // Meta Webhook Incoming Events
-  app.post("/webhook", async (req, res) => {
-    const { config, envSettings } = getContext();
+  const dispatchCapturedOrderAlerts = (outcomes, targetConfig) => {
+    if (!Array.isArray(outcomes)) return;
+    for (const out of outcomes) {
+      if (out?.action === "ignored_order_message" && (out.savedOrder || out.extractedOrder)) {
+        const orderObj = out.savedOrder || {
+          ...out.extractedOrder,
+          channel: out.channel,
+          senderId: out.senderId,
+          rawText: out.incomingText,
+        };
+        notifyNewOrder({ order: orderObj, config: targetConfig, fetchFn }).catch(() => {});
+      }
+    }
+  };
+
+  const handleWebhookIncoming = async (scope, req, res) => {
+    const { config, envSettings } = scope.getContext();
     const signature = req.headers["x-hub-signature-256"];
 
     if (!verifyMetaSignature(req.rawBody, signature, envSettings.appSecret)) {
-      activeStore.addLog({
+      scope.store.addLog({
         action: "rejected_invalid_signature",
         reason: "X-Hub-Signature-256 mismatch",
       });
       return res.status(403).json({ error: "Invalid webhook signature" });
     }
 
-    const voiceSource = resolveVoiceSource(config, envSettings, audioDir);
+    const voiceSource = resolveVoiceSource(config, envSettings, scope.audioDir);
 
     if (req.headers["x-ayma-sync"] === "true" || req.headers["x-masoode-sync"] === "true") {
       const outcomes = await processWebhookPayload({
@@ -622,10 +878,11 @@ ${
         config,
         envSettings,
         voiceSource,
-        audioDir,
-        store: activeStore,
+        audioDir: scope.audioDir,
+        store: scope.store,
         fetchFn,
       });
+      dispatchCapturedOrderAlerts(outcomes, config);
       return res.status(200).json({ status: "ok", outcomes });
     }
 
@@ -635,15 +892,40 @@ ${
       config,
       envSettings,
       voiceSource,
-      audioDir,
-      store: activeStore,
+      audioDir: scope.audioDir,
+      store: scope.store,
       fetchFn,
-    }).catch((err) => {
-      activeStore.addLog({
-        action: "webhook_processing_error",
-        error: err.message,
+    })
+      .then((outcomes) => dispatchCapturedOrderAlerts(outcomes, config))
+      .catch((err) => {
+        scope.store.addLog({
+          action: "webhook_processing_error",
+          error: err.message,
+        });
       });
-    });
+  };
+
+  // Meta Webhook Verification (Owner)
+  app.get("/webhook", (req, res) => handleWebhookVerify(ownerScope, req, res));
+
+  // Meta Webhook Incoming Events (Owner)
+  app.post("/webhook", (req, res) => handleWebhookIncoming(ownerScope, req, res));
+
+  // Meta Webhook Verification & Events (Isolated Client Tenant)
+  app.get("/webhook/u/:username", (req, res) => {
+    const resolved = getTenantScopeByUsername(req.params.username);
+    if (!resolved) {
+      return res.status(404).send("Unknown or paused tenant webhook");
+    }
+    return handleWebhookVerify(resolved.scope, req, res);
+  });
+
+  app.post("/webhook/u/:username", (req, res) => {
+    const resolved = getTenantScopeByUsername(req.params.username);
+    if (!resolved) {
+      return res.status(404).json({ error: "Unknown or paused tenant webhook" });
+    }
+    return handleWebhookIncoming(resolved.scope, req, res);
   });
 
   // Public media endpoints (static + generated TTS voice notes)
@@ -670,6 +952,24 @@ ${
     }
     return res.sendFile(fullPath);
   };
+
+  app.get("/media/t/:tenantId/generated/:filename", (req, res) => {
+    const user = userStore.findById(req.params.tenantId);
+    if (!user || user.role !== "customer") {
+      return res.status(404).json({ error: "Tenant media not found" });
+    }
+    const scope = getTenantScope(user);
+    return serveAudioFile(path.join(scope.audioDir, "generated"), req.params.filename, res);
+  });
+
+  app.get("/media/t/:tenantId/:filename", (req, res) => {
+    const user = userStore.findById(req.params.tenantId);
+    if (!user || user.role !== "customer") {
+      return res.status(404).json({ error: "Tenant media not found" });
+    }
+    const scope = getTenantScope(user);
+    return serveAudioFile(scope.audioDir, req.params.filename, res);
+  });
 
   app.get("/media/generated/:filename", (req, res) => {
     return serveAudioFile(path.join(audioDir, "generated"), req.params.filename, res);
@@ -875,14 +1175,27 @@ ${
         phone: req.body?.phone,
         notes: req.body?.notes,
         role: "customer",
-        canViewIntegrations: Boolean(req.body?.canViewIntegrations),
+        canViewIntegrations:
+          req.body?.canViewIntegrations === undefined
+            ? true
+            : Boolean(req.body.canViewIntegrations),
         active: req.body?.active !== false,
       });
+      // Immediately provision blank isolated workspace (empty API keys, separate orders/logs/audio)
+      const tenantScope = getTenantScope(created);
       activeStore.addLog({
         action: "user_created",
-        reason: `Created client account "${created.username}" (${created.displayName})`,
+        reason: `Created isolated client account "${created.username}" (${created.displayName}) — webhook: ${tenantScope.webhookPath}`,
       });
-      res.status(201).json({ ok: true, user: created });
+      res.status(201).json({
+        ok: true,
+        user: created,
+        tenant: {
+          tenantId: tenantScope.tenantId,
+          webhookPath: tenantScope.webhookPath,
+          mediaBasePath: tenantScope.mediaBasePath,
+        },
+      });
     } catch (err) {
       res.status(400).json({ error: err.message });
     }
@@ -901,6 +1214,13 @@ ${
   app.delete("/api/users/:id", requireOwnerAdmin, (req, res) => {
     const ok = userStore.deleteUser(req.params.id);
     if (!ok) return res.status(404).json({ error: "User not found" });
+    tenantScopes.delete(req.params.id);
+    try {
+      fs.rmSync(path.join(tenantRootBase, path.basename(req.params.id)), {
+        recursive: true,
+        force: true,
+      });
+    } catch {}
     res.json({ ok: true });
   });
 
@@ -1067,6 +1387,10 @@ ${
       reason: `New ${paymentMethod === "baridi_mob" ? "BaridiMob" : "COD"} order from ${name} (${wilayaLabel} / ${commune}, ${deliveryType}) — ${totalPrice} ${currency}`,
     });
 
+    notifyNewOrder({ order, config, fetchFn, label: "New Storefront Command" }).catch(
+      () => {}
+    );
+
     const rawWa = String(config.auth?.baridiMobWhatsapp || "0652333066").replace(/\D/g, "");
     const intlWa = rawWa.startsWith("0")
       ? `213${rawWa.slice(1)}`
@@ -1111,8 +1435,9 @@ ${
 
   // Admin API: Status & Readiness
   app.get("/api/status", requireAdminIfConfigured, (req, res) => {
-    const { config, envSettings } = getContext();
-    const voice = resolveVoiceSource(config, envSettings, audioDir);
+    const scope = getReqScope(req);
+    const { config, envSettings } = scope.getContext();
+    const voice = resolveVoiceSource(config, envSettings, scope.audioDir);
     const detectedBaseUrl = `${req.protocol}://${req.get("host")}`;
     const ttsProviders = resolveAvailableTtsProviders(envSettings);
     const vgEnabled = config.messaging?.voiceGenerator?.enabled === true;
@@ -1136,6 +1461,13 @@ ${
       enabled: config.enabled !== false,
       agentName: config.brand.agentName,
       storeName: config.brand.storeName,
+      scope: {
+        isTenant: scope.isTenant,
+        tenantId: scope.tenantId,
+        username: scope.username,
+        webhookPath: scope.webhookPath,
+        mediaBasePath: scope.mediaBasePath,
+      },
       voice:
         vgEnabled && Object.values(ttsProviders).some(Boolean)
           ? { ...voice, ready: true, mode: "ai_voice_generator" }
@@ -1146,9 +1478,9 @@ ${
         activeProvider: config.messaging?.voiceGenerator?.provider || "auto",
         voiceId: config.messaging?.voiceGenerator?.voiceId || "ar-DZ-AminaNeural",
       },
-      availableAudioFiles: listAudioFiles(audioDir),
+      availableAudioFiles: listAudioFiles(scope.audioDir),
       detectedBaseUrl,
-      stats: activeStore.getStats(),
+      stats: scope.store.getStats(),
       integrations: {
         facebookTokenConfigured: Boolean(envSettings.pageAccessToken),
         instagramTokenConfigured: Boolean(envSettings.igAccessToken),
@@ -1174,56 +1506,103 @@ ${
 
   // Admin API: Config CRUD + Export / Import / Reset
   app.get("/api/config", requireAdminIfConfigured, (req, res) => {
-    const cfg = loadConfig(configPath, audioDir);
-    const locked = hasAuthLock(cfg, getEnvSettings(env, cfg));
+    const scope = getReqScope(req);
+    const { config: ownerCfg, envSettings: ownerEnv } = getContext();
+    const locked = hasAuthLock(ownerCfg, ownerEnv);
+    const cfg = loadConfig(scope.configPath, scope.audioDir);
     const canSeeKeys =
       !locked || req.auth?.role === "admin" || req.auth?.canViewIntegrations;
     res.json(stripConfigSecrets(cfg, { stripIntegrations: !canSeeKeys }));
   });
 
   app.put("/api/config", requireAdminIfConfigured, (req, res) => {
-    const current = loadConfig(configPath, audioDir);
-    const envSettings = getEnvSettings(env, current);
-    const locked = hasAuthLock(current, envSettings);
+    const scope = getReqScope(req);
+    const { config: ownerCfg, envSettings: ownerEnv } = getContext();
+    const locked = hasAuthLock(ownerCfg, ownerEnv);
     const patch = { ...(req.body || {}) };
-    if (locked && req.auth?.role !== "admin") {
+    if (scope.isTenant || (locked && req.auth?.role !== "admin")) {
       delete patch.auth;
       if (!req.auth?.canViewIntegrations) {
         delete patch.integrations;
+        delete patch.alerts;
       }
     }
-    const updated = saveConfig(patch, configPath, audioDir);
+    const updated = saveConfig(patch, scope.configPath, scope.audioDir);
     const canSeeKeys =
       !locked || req.auth?.role === "admin" || req.auth?.canViewIntegrations;
     res.json(stripConfigSecrets(updated, { stripIntegrations: !canSeeKeys }));
   });
 
-  app.get("/api/config/export", requireOwnerAdmin, (req, res) => {
-    const cfg = loadConfig(configPath, audioDir);
+  app.post("/api/alerts/test", requireAdminIfConfigured, async (req, res) => {
+    const scope = getReqScope(req);
+    const { config } = scope.getContext();
+    const alertsOverride =
+      req.body?.alerts && typeof req.body.alerts === "object" ? req.body.alerts : null;
+    const sampleOrder = {
+      id: "ord_test_alert",
+      name: "Karim Test",
+      phone: "0550123456",
+      wilaya: "16 - Alger (الجزائر)",
+      commune: "Hydra",
+      deliveryType: "desk",
+      paymentMethod: "cod",
+      productName: getDefaultProduct(config)?.name || "AY-MA Pro",
+      qty: 1,
+      totalPrice: Number(getDefaultProduct(config)?.price || 9900) + 500,
+      currency: config.pricing?.currencyLabel || "DA",
+      channel: "test",
+    };
+    const result = await notifyNewOrder({
+      order: sampleOrder,
+      config,
+      fetchFn,
+      alertsOverride,
+      label: "Test Order Alert",
+    });
+    if (!result.sent) {
+      return res.status(400).json({
+        ok: false,
+        error: "Enter a Telegram Bot Token + Chat ID or a Webhook URL first.",
+      });
+    }
+    res.json(result);
+  });
+
+  app.get("/api/config/export", requireIntegrationsAccess, (req, res) => {
+    const scope = getReqScope(req);
+    const cfg = loadConfig(scope.configPath, scope.audioDir);
     const includeSecrets = req.query.includeSecrets === "true";
     res.setHeader("Content-Disposition", 'attachment; filename="ay-ma-config.json"');
     res.json(stripConfigSecrets(cfg, { stripIntegrations: !includeSecrets }));
   });
 
-  app.post("/api/config/import", requireOwnerAdmin, (req, res) => {
+  app.post("/api/config/import", requireIntegrationsAccess, (req, res) => {
+    const scope = getReqScope(req);
     const body = req.body;
     if (!body || typeof body !== "object" || Array.isArray(body)) {
       return res.status(400).json({ error: "Invalid configuration JSON" });
     }
-    const updated = saveConfig(body, configPath, audioDir);
-    activeStore.addLog({
+    const cleanImport = { ...body };
+    if (scope.isTenant || req.auth?.role !== "admin") {
+      delete cleanImport.auth;
+    }
+    const updated = saveConfig(cleanImport, scope.configPath, scope.audioDir);
+    scope.store.addLog({
       action: "config_imported",
       reason: "Configuration imported from JSON backup",
     });
     res.json({ ok: true, config: stripConfigSecrets(updated, { stripIntegrations: false }) });
   });
 
-  app.post("/api/config/reset", requireOwnerAdmin, (_req, res) => {
-    const defaults = cloneDefaultConfig();
-    fs.mkdirSync(path.dirname(configPath), { recursive: true });
-    fs.writeFileSync(configPath, JSON.stringify(defaults, null, 2) + "\n", "utf8");
-    const fresh = loadConfig(configPath, audioDir);
-    activeStore.addLog({
+  app.post("/api/config/reset", requireIntegrationsAccess, (req, res) => {
+    const scope = getReqScope(req);
+    const defaults = scope.isTenant
+      ? createBlankTenantConfig(req.auth?.user || { username: scope.username })
+      : cloneDefaultConfig();
+    fs.mkdirSync(path.dirname(scope.configPath), { recursive: true });
+    fs.writeFileSync(scope.configPath, JSON.stringify(defaults, null, 2) + "\n", "utf8");
+    const fresh = loadConfig(scope.configPath, scope.audioDir);
+    scope.store.addLog({
       action: "config_reset",
       reason: "Configuration reset to clean defaults",
     });
@@ -1232,19 +1611,20 @@ ${
 
   // Admin API: Toggle Agent On/Off
   app.post("/api/toggle", requireAdminIfConfigured, (req, res) => {
-    const current = loadConfig(configPath, audioDir);
+    const scope = getReqScope(req);
+    const current = loadConfig(scope.configPath, scope.audioDir);
     const nextEnabled =
       typeof req.body?.enabled === "boolean"
         ? req.body.enabled
         : current.enabled === false;
-    const updated = saveConfig({ enabled: nextEnabled }, configPath, audioDir);
-    activeStore.addLog({
+    const updated = saveConfig({ enabled: nextEnabled }, scope.configPath, scope.audioDir);
+    scope.store.addLog({
       action: nextEnabled ? "agent_started" : "agent_stopped",
       reason: nextEnabled
         ? `${updated.brand.agentName} started from dashboard`
         : `${updated.brand.agentName} stopped/paused from dashboard`,
     });
-    res.json({ ok: true, enabled: updated.enabled, config: updated });
+    res.json({ ok: true, enabled: updated.enabled, config: stripConfigSecrets(updated, { stripIntegrations: false }) });
   });
 
   // Courier API Presets & Live Test
@@ -1253,7 +1633,8 @@ ${
   });
 
   app.post("/api/integrations/courier/test", requireIntegrationsAccess, async (req, res) => {
-    const { config } = getContext();
+    const scope = getReqScope(req);
+    const { config } = scope.getContext();
     const overrideCourier =
       req.body?.courierApi && typeof req.body.courierApi === "object"
         ? { ...(config.integrations?.courierApi || {}), ...req.body.courierApi }
@@ -1262,7 +1643,7 @@ ${
       ...config,
       integrations: { ...config.integrations, courierApi: overrideCourier },
     };
-    const envSettings = getEnvSettings(env, tempCfg);
+    const envSettings = getEnvSettings(scope.env, tempCfg);
     const startedAt = Date.now();
     const result = await testCourierConnection({
       config: tempCfg,
@@ -1275,12 +1656,13 @@ ${
   // Admin API: Test Integrations Live (Facebook, Instagram, Gemini, OpenAI, Courier)
   app.post("/api/integrations/test", requireIntegrationsAccess, async (req, res) => {
     const target = String(req.body?.target || "").toLowerCase();
-    const { config } = getContext();
+    const scope = getReqScope(req);
+    const { config } = scope.getContext();
     const overrideInteg =
       req.body?.integrations && typeof req.body.integrations === "object"
         ? { ...config.integrations, ...req.body.integrations }
         : config.integrations;
-    const envSettings = getEnvSettings(env, { ...config, integrations: overrideInteg });
+    const envSettings = getEnvSettings(scope.env, { ...config, integrations: overrideInteg });
 
     const startedAt = Date.now();
     if (target === "courier") {
@@ -1519,7 +1901,7 @@ ${
 
   // Admin API: Fetch live available Gemini models for user's API key
   app.post("/api/integrations/gemini/models", requireIntegrationsAccess, async (req, res) => {
-    const { envSettings } = getContext();
+    const { envSettings } = getReqScope(req).getContext();
     const apiKey = String(req.body?.geminiApiKey || envSettings.geminiApiKey || "").trim();
     if (!apiKey) {
       return res.status(400).json({ ok: false, error: "Enter your Gemini API Key first" });
@@ -1591,8 +1973,8 @@ ${
   });
 
   // Admin API: Voice Generator Catalog & Preview Synthesis
-  app.get("/api/voice/catalog", requireAdminIfConfigured, (_req, res) => {
-    const { envSettings } = getContext();
+  app.get("/api/voice/catalog", requireAdminIfConfigured, (req, res) => {
+    const { envSettings } = getReqScope(req).getContext();
     res.json({
       providers: resolveAvailableTtsProviders(envSettings),
       catalog: VOICE_CATALOG,
@@ -1600,7 +1982,8 @@ ${
   });
 
   app.post("/api/voice/generate", requireAdminIfConfigured, async (req, res) => {
-    const { config, envSettings } = getContext();
+    const scope = getReqScope(req);
+    const { config, envSettings } = scope.getContext();
     const body = req.body || {};
     const product =
       (body.productId && (config.products || []).find((p) => p.id === body.productId)) ||
@@ -1624,7 +2007,7 @@ ${
           useAiDarijaRewrite: body.useAiDarijaRewrite,
           forceRegenerate: body.forceRegenerate === true,
         },
-        audioDir,
+        audioDir: scope.audioDir,
         fetchFn,
       });
       if (!result.ok) {
@@ -1637,13 +2020,14 @@ ${
   });
 
   // Admin API: Voice Library (List, Upload, Delete)
-  app.get("/api/voice", requireAdminIfConfigured, (_req, res) => {
-    const { config, envSettings } = getContext();
+  app.get("/api/voice", requireAdminIfConfigured, (req, res) => {
+    const scope = getReqScope(req);
+    const { config, envSettings } = scope.getContext();
     res.json({
-      files: listAudioFiles(audioDir),
+      files: listAudioFiles(scope.audioDir),
       activeFile: config.messaging.voiceFile,
       voiceUrl: config.messaging.voiceUrl,
-      voice: resolveVoiceSource(config, envSettings, audioDir),
+      voice: resolveVoiceSource(config, envSettings, scope.audioDir),
     });
   });
 
@@ -1662,51 +2046,56 @@ ${
       if (!req.file) {
         return res.status(400).json({ error: "No audio file uploaded (field name: voice)" });
       }
+      const scope = getReqScope(req);
       const setActive = req.query.setActive !== "false";
       const updated = setActive
         ? saveConfig(
             { messaging: { voiceFile: req.file.filename, voiceUrl: "" } },
-            configPath,
-            audioDir
+            scope.configPath,
+            scope.audioDir
           )
-        : loadConfig(configPath, audioDir);
-      const envSettings = getEnvSettings(env, updated);
-      const voice = resolveVoiceSource(updated, envSettings, audioDir);
-      activeStore.addLog({
+        : loadConfig(scope.configPath, scope.audioDir);
+      const envSettings = getEnvSettings(scope.env, updated);
+      envSettings.mediaBasePath = scope.mediaBasePath;
+      const voice = resolveVoiceSource(updated, envSettings, scope.audioDir);
+      scope.store.addLog({
         action: "voice_uploaded",
         filename: req.file.filename,
       });
       return res.json({
         ok: true,
         filename: req.file.filename,
-        availableAudioFiles: listAudioFiles(audioDir),
+        availableAudioFiles: listAudioFiles(scope.audioDir),
         voice,
-        config: updated,
+        config: stripConfigSecrets(updated, { stripIntegrations: false }),
       });
     }
   );
 
   app.delete("/api/voice/:filename", requireAdminIfConfigured, (req, res) => {
+    const scope = getReqScope(req);
     const safeName = path.basename(req.params.filename || "");
-    const deleted = deleteAudioFile(safeName, audioDir);
+    const deleted = deleteAudioFile(safeName, scope.audioDir);
     if (!deleted) {
       return res.status(404).json({ error: "Audio file not found" });
     }
-    const current = loadConfig(configPath, audioDir);
+    const current = loadConfig(scope.configPath, scope.audioDir);
     if (current.messaging.voiceFile === safeName) {
-      saveConfig({ messaging: { voiceFile: "" } }, configPath, audioDir);
+      saveConfig({ messaging: { voiceFile: "" } }, scope.configPath, scope.audioDir);
     }
-    res.json({ ok: true, availableAudioFiles: listAudioFiles(audioDir) });
+    res.json({ ok: true, availableAudioFiles: listAudioFiles(scope.audioDir) });
   });
 
   // Admin API: Dynamic Products Catalog
-  app.get("/api/products", requireAdminIfConfigured, (_req, res) => {
-    const cfg = loadConfig(configPath, audioDir);
+  app.get("/api/products", requireAdminIfConfigured, (req, res) => {
+    const scope = getReqScope(req);
+    const cfg = loadConfig(scope.configPath, scope.audioDir);
     res.json({ products: cfg.products, pricing: cfg.pricing });
   });
 
   app.post("/api/products", requireAdminIfConfigured, (req, res) => {
-    const cfg = loadConfig(configPath, audioDir);
+    const scope = getReqScope(req);
+    const cfg = loadConfig(scope.configPath, scope.audioDir);
     const body = req.body || {};
     const id = `prod_${Date.now().toString(36)}_${crypto.randomBytes(2).toString("hex")}`;
     const newProd = {
@@ -1726,12 +2115,13 @@ ${
       newProd.isDefault ? { ...p, isDefault: false } : p
     );
     nextProducts.push(newProd);
-    const updated = saveConfig({ products: nextProducts }, configPath, audioDir);
+    const updated = saveConfig({ products: nextProducts }, scope.configPath, scope.audioDir);
     res.json({ ok: true, product: updated.products.find((p) => p.id === id), products: updated.products });
   });
 
   app.put("/api/products/:id", requireAdminIfConfigured, (req, res) => {
-    const cfg = loadConfig(configPath, audioDir);
+    const scope = getReqScope(req);
+    const cfg = loadConfig(scope.configPath, scope.audioDir);
     const targetId = req.params.id;
     const idx = cfg.products.findIndex((p) => p.id === targetId);
     if (idx === -1) {
@@ -1745,7 +2135,7 @@ ${
       }
       return makeDefault ? { ...p, isDefault: false } : p;
     });
-    const updated = saveConfig({ products: nextProducts }, configPath, audioDir);
+    const updated = saveConfig({ products: nextProducts }, scope.configPath, scope.audioDir);
     res.json({
       ok: true,
       product: updated.products.find((p) => p.id === targetId),
@@ -1754,7 +2144,8 @@ ${
   });
 
   app.delete("/api/products/:id", requireAdminIfConfigured, (req, res) => {
-    const cfg = loadConfig(configPath, audioDir);
+    const scope = getReqScope(req);
+    const cfg = loadConfig(scope.configPath, scope.audioDir);
     if (cfg.products.length <= 1) {
       return res.status(400).json({ error: "Cannot delete the last remaining product" });
     }
@@ -1762,13 +2153,14 @@ ${
     if (nextProducts.length === cfg.products.length) {
       return res.status(404).json({ error: "Product not found" });
     }
-    const updated = saveConfig({ products: nextProducts }, configPath, audioDir);
+    const updated = saveConfig({ products: nextProducts }, scope.configPath, scope.audioDir);
     res.json({ ok: true, products: updated.products });
   });
 
   // Admin API: Delivery Tariffs & Dynamic Zones
-  app.get("/api/tariffs", requireAdminIfConfigured, (_req, res) => {
-    const config = loadConfig(configPath, audioDir);
+  app.get("/api/tariffs", requireAdminIfConfigured, (req, res) => {
+    const scope = getReqScope(req);
+    const config = loadConfig(scope.configPath, scope.audioDir);
     const zones = getEffectiveZones(config);
     res.json({
       delivery: config.delivery,
@@ -1799,9 +2191,10 @@ ${
   });
 
   app.put("/api/tariffs", requireAdminIfConfigured, (req, res) => {
+    const scope = getReqScope(req);
     const body = req.body || {};
     const codeNum = Number(body.code);
-    const config = loadConfig(configPath, audioDir);
+    const config = loadConfig(scope.configPath, scope.audioDir);
     const existingZone = getWilayaByCode(codeNum, config);
     if (!existingZone) {
       return res.status(400).json({ error: "Unknown delivery zone code." });
@@ -1838,8 +2231,8 @@ ${
 
     const updatedConfig = saveConfig(
       { delivery: { overrides: nextOverrides } },
-      configPath,
-      audioDir
+      scope.configPath,
+      scope.audioDir
     );
     const updatedZone = getWilayaByCode(existingZone.code, updatedConfig);
     const base = getBaseWilayaByCode(existingZone.code);
@@ -1862,12 +2255,13 @@ ${
   });
 
   app.post("/api/tariffs/bulk", requireAdminIfConfigured, (req, res) => {
+    const scope = getReqScope(req);
     const body = req.body || {};
-    const config = loadConfig(configPath, audioDir);
+    const config = loadConfig(scope.configPath, scope.audioDir);
     const zones = getEffectiveZones(config);
 
     if (body.action === "reset_all") {
-      saveConfig({ delivery: { overrides: {} } }, configPath, audioDir);
+      saveConfig({ delivery: { overrides: {} } }, scope.configPath, scope.audioDir);
       return res.json({ ok: true, message: "All zone tariffs reset to defaults" });
     }
 
@@ -1904,13 +2298,14 @@ ${
       };
     }
 
-    saveConfig({ delivery: { overrides: nextOverrides } }, configPath, audioDir);
+    saveConfig({ delivery: { overrides: nextOverrides } }, scope.configPath, scope.audioDir);
     res.json({ ok: true, count: zones.length });
   });
 
   app.post("/api/tariffs/zones", requireAdminIfConfigured, (req, res) => {
+    const scope = getReqScope(req);
     const body = req.body || {};
-    const config = loadConfig(configPath, audioDir);
+    const config = loadConfig(scope.configPath, scope.audioDir);
     const existing = getEffectiveZones(config);
     const maxCode = existing.reduce((m, z) => Math.max(m, z.code), 58);
     const code = Number(body.code) || maxCode + 1;
@@ -1929,13 +2324,14 @@ ${
       available: body.available !== false,
       aliases: body.aliases || [],
     });
-    saveConfig({ delivery: { customZones } }, configPath, audioDir);
+    saveConfig({ delivery: { customZones } }, scope.configPath, scope.audioDir);
     res.json({ ok: true, code });
   });
 
   app.delete("/api/tariffs/zones/:code", requireAdminIfConfigured, (req, res) => {
+    const scope = getReqScope(req);
     const code = Number(req.params.code);
-    const config = loadConfig(configPath, audioDir);
+    const config = loadConfig(scope.configPath, scope.audioDir);
     const nextCustom = (config.delivery.customZones || []).filter(
       (z) => Number(z.code) !== code
     );
@@ -1943,30 +2339,31 @@ ${
     delete nextOverrides[String(code)];
     saveConfig(
       { delivery: { customZones: nextCustom, overrides: nextOverrides } },
-      configPath,
-      audioDir
+      scope.configPath,
+      scope.audioDir
     );
     res.json({ ok: true });
   });
 
   // Admin API: Activity Logs
-  app.get("/api/logs", requireAdminIfConfigured, (_req, res) => {
-    res.json({ logs: activeStore.getLogs() });
+  app.get("/api/logs", requireAdminIfConfigured, (req, res) => {
+    res.json({ logs: getReqScope(req).store.getLogs() });
   });
 
-  app.delete("/api/logs", requireAdminIfConfigured, (_req, res) => {
-    activeStore.clearLogs();
+  app.delete("/api/logs", requireAdminIfConfigured, (req, res) => {
+    getReqScope(req).store.clearLogs();
     res.json({ ok: true });
   });
 
   // Admin API: Customer Orders & Live Courier Tracking
-  app.get("/api/orders", requireAdminIfConfigured, (_req, res) => {
-    res.json({ orders: activeStore.getOrders() });
+  app.get("/api/orders", requireAdminIfConfigured, (req, res) => {
+    res.json({ orders: getReqScope(req).store.getOrders() });
   });
 
   app.post("/api/orders", requireAdminIfConfigured, async (req, res) => {
+    const scope = getReqScope(req);
     const body = req.body || {};
-    const { config, envSettings } = getContext();
+    const { config, envSettings } = scope.getContext();
     const products = Array.isArray(config.products) ? config.products : [];
     const matchedProd =
       products.find((p) => p.id && p.id === body.productId) ||
@@ -1979,7 +2376,7 @@ ${
       getDefaultProduct(config);
 
     const trackingNumber = String(body.trackingNumber || "").trim();
-    const created = activeStore.addOrder({
+    const created = scope.store.addOrder({
       channel: String(body.channel || "dashboard"),
       senderId: String(body.senderId || "simulator"),
       name: String(body.name || "").trim(),
@@ -2016,7 +2413,7 @@ ${
       });
       if (courierResult.ok) {
         order =
-          activeStore.updateOrder(order.id, {
+          scope.store.updateOrder(order.id, {
             status: courierResult.statusKey,
             etaText: courierResult.etaText || order.etaText,
             courierTracking: courierResult,
@@ -2041,6 +2438,7 @@ ${
   });
 
   app.patch("/api/orders/:id", requireAdminIfConfigured, (req, res) => {
+    const scope = getReqScope(req);
     const body = req.body || {};
     const patch = {};
     const fields = [
@@ -2063,8 +2461,8 @@ ${
     }
     const updated =
       Object.keys(patch).length === 1 && patch.status !== undefined
-        ? activeStore.updateOrderStatus(req.params.id, patch.status)
-        : activeStore.updateOrder(req.params.id, patch);
+        ? scope.store.updateOrderStatus(req.params.id, patch.status)
+        : scope.store.updateOrder(req.params.id, patch);
     if (!updated) {
       return res.status(400).json({ error: "Invalid order ID or status" });
     }
@@ -2072,8 +2470,9 @@ ${
   });
 
   app.post("/api/orders/:id/track", requireAdminIfConfigured, async (req, res) => {
-    const { config, envSettings } = getContext();
-    const existing = activeStore.getOrders().find((o) => o.id === req.params.id);
+    const scope = getReqScope(req);
+    const { config, envSettings } = scope.getContext();
+    const existing = scope.store.getOrders().find((o) => o.id === req.params.id);
     if (!existing) {
       return res.status(404).json({ error: "Order not found" });
     }
@@ -2082,7 +2481,7 @@ ${
     ).trim();
     const targetOrder =
       trackingNumber && trackingNumber !== existing.trackingNumber
-        ? activeStore.updateOrder(existing.id, { trackingNumber })
+        ? scope.store.updateOrder(existing.id, { trackingNumber })
         : existing;
 
     const courierResult = await fetchCourierTracking({
@@ -2095,7 +2494,7 @@ ${
 
     const syncedStatus = courierResult.ok ? courierResult.statusKey : targetOrder.status;
     const updatedOrder =
-      activeStore.updateOrder(targetOrder.id, {
+      scope.store.updateOrder(targetOrder.id, {
         status: syncedStatus,
         etaText: courierResult.etaText || targetOrder.etaText || "",
         courierTracking: courierResult,
@@ -2126,7 +2525,7 @@ ${
       });
       notified = Boolean(notifyResult?.ok);
       if (notified) {
-        activeStore.addConversationTurn(
+        scope.store.addConversationTurn(
           updatedOrder.channel,
           updatedOrder.senderId,
           config.brand.agentName || "AY-MA",
@@ -2135,7 +2534,7 @@ ${
       }
     }
 
-    activeStore.addLog({
+    scope.store.addLog({
       channel: updatedOrder.channel || "dashboard",
       senderId: updatedOrder.senderId || updatedOrder.id,
       action: "order_tracked",
@@ -2155,12 +2554,13 @@ ${
   });
 
   app.get("/api/tracking/:trackingNumber", requireAdminIfConfigured, async (req, res) => {
-    const { config, envSettings } = getContext();
+    const scope = getReqScope(req);
+    const { config, envSettings } = scope.getContext();
     const trackingNumber = String(req.params.trackingNumber || "").trim();
     if (!trackingNumber) {
       return res.status(400).json({ error: "Tracking number is required" });
     }
-    const order = activeStore.findOrderForTracking({ trackingNumber });
+    const order = scope.store.findOrderForTracking({ trackingNumber });
     const courierResult = await fetchCourierTracking({
       trackingNumber,
       order,
@@ -2171,7 +2571,7 @@ ${
     let updatedOrder = order;
     if (order && courierResult.ok) {
       updatedOrder =
-        activeStore.updateOrder(order.id, {
+        scope.store.updateOrder(order.id, {
           status: courierResult.statusKey,
           etaText: courierResult.etaText || order.etaText || "",
           courierTracking: courierResult,
@@ -2193,13 +2593,13 @@ ${
   });
 
   app.delete("/api/orders/:id", requireAdminIfConfigured, (req, res) => {
-    const ok = activeStore.deleteOrder(req.params.id);
+    const ok = getReqScope(req).store.deleteOrder(req.params.id);
     if (!ok) return res.status(404).json({ error: "Order not found" });
     res.json({ ok: true });
   });
 
-  app.get("/api/orders/export.csv", requireAdminIfConfigured, (_req, res) => {
-    const orders = activeStore.getOrders();
+  app.get("/api/orders/export.csv", requireAdminIfConfigured, (req, res) => {
+    const orders = getReqScope(req).store.getOrders();
     const header = [
       "ID",
       "Timestamp",
@@ -2245,12 +2645,12 @@ ${
 
   // Comment Scanning
   let lastScanError = "";
-  const scanRecentComments = async ({ maxAgeMinutes = 15, logErrors = true } = {}) => {
-    const { config, envSettings } = getContext();
+  const scanRecentComments = async ({ scope = ownerScope, maxAgeMinutes = 15, logErrors = true } = {}) => {
+    const { config, envSettings } = scope.getContext();
     if (config.enabled === false || config.messaging.replyToComments === false) {
       return { ok: true, skipped: true, scanned: 0, outcomes: [] };
     }
-    const voiceSource = resolveVoiceSource(config, envSettings, audioDir);
+    const voiceSource = resolveVoiceSource(config, envSettings, scope.audioDir);
 
     const outcomes = [];
     let scanned = 0;
@@ -2267,7 +2667,7 @@ ${
         errors.push(`facebook: ${fbRes.error}`);
         if (logErrors || fbRes.error !== lastScanError) {
           lastScanError = fbRes.error || "";
-          activeStore.addLog({
+          scope.store.addLog({
             channel: "facebook",
             action: "comment_scan_error",
             reason: fbRes.error,
@@ -2278,8 +2678,8 @@ ${
         scanned += fbRes.comments.length;
         for (const commentEvent of fbRes.comments) {
           if (
-            activeStore.isBotSentCommentId(commentEvent.commentId) ||
-            activeStore.hasSeenMessage(`comment:${commentEvent.commentId}`)
+            scope.store.isBotSentCommentId(commentEvent.commentId) ||
+            scope.store.hasSeenMessage(`comment:${commentEvent.commentId}`)
           ) {
             continue;
           }
@@ -2288,8 +2688,8 @@ ${
             config,
             envSettings,
             voiceSource,
-            audioDir,
-            store: activeStore,
+            audioDir: scope.audioDir,
+            store: scope.store,
             fetchFn,
           });
           outcomes.push(result);
@@ -2300,16 +2700,17 @@ ${
     return { ok: errors.length === 0, errors, scanned, outcomes };
   };
 
-  app.get("/api/comments/diagnostics", requireAdminIfConfigured, async (_req, res) => {
-    const { envSettings } = getContext();
+  app.get("/api/comments/diagnostics", requireAdminIfConfigured, async (req, res) => {
+    const { envSettings } = getReqScope(req).getContext();
     const fb = await getFacebookPageSubscriptions({ envSettings, fetchFn });
     res.json({ facebook: fb });
   });
 
-  app.post("/api/comments/subscribe", requireAdminIfConfigured, async (_req, res) => {
-    const { envSettings } = getContext();
+  app.post("/api/comments/subscribe", requireAdminIfConfigured, async (req, res) => {
+    const scope = getReqScope(req);
+    const { envSettings } = scope.getContext();
     const result = await subscribeFacebookPageWebhook({ envSettings, fetchFn });
-    activeStore.addLog({
+    scope.store.addLog({
       channel: "facebook",
       action: result.feedSubscribed
         ? "subscribed_page_feed"
@@ -2322,8 +2723,10 @@ ${
   });
 
   app.post("/api/comments/scan", requireAdminIfConfigured, async (req, res) => {
+    const scope = getReqScope(req);
     const maxAgeMinutes = Number(req.body?.maxAgeMinutes ?? 60);
     const result = await scanRecentComments({
+      scope,
       maxAgeMinutes: Number.isFinite(maxAgeMinutes) ? maxAgeMinutes : 60,
       logErrors: true,
     });
@@ -2332,17 +2735,19 @@ ${
 
   // Live Chat Simulator
   app.post("/api/simulate/reset", requireDemoOrAuth, (req, res) => {
+    const scope = getReqScope(req);
     const channel = req.body?.channel;
     if (channel) {
-      activeStore.clearConversation(channel, "simulator");
+      scope.store.clearConversation(channel, "simulator");
     } else {
-      activeStore.clearConversation("instagram", "simulator");
-      activeStore.clearConversation("facebook", "simulator");
+      scope.store.clearConversation("instagram", "simulator");
+      scope.store.clearConversation("facebook", "simulator");
     }
     res.json({ ok: true });
   });
 
   async function runSimulatorTextPipeline({
+    scope = ownerScope,
     text = "",
     channel = "instagram",
     senderGender = "",
@@ -2351,7 +2756,9 @@ ${
     isIncomingVoice = false,
     preAnalyzedTurn = null,
   }) {
-    const { config, envSettings } = getContext();
+    const { config, envSettings } = scope.getContext();
+    const tStore = scope.store;
+    const tAudioDir = scope.audioDir;
     const agentName = config.brand.agentName || "AY-MA";
 
     if (config.enabled === false) {
@@ -2366,8 +2773,8 @@ ${
       };
     }
 
-    activeStore.resetVoiceUnclearCount(channel, "simulator");
-    activeStore.addConversationTurn(
+    tStore.resetVoiceUnclearCount(channel, "simulator");
+    tStore.addConversationTurn(
       channel,
       "simulator",
       "customer",
@@ -2375,9 +2782,9 @@ ${
     );
 
     if (isOrderMessage(text, config)) {
-      activeStore.clearAwaitingWilaya(channel, "simulator");
-      activeStore.markOrderInProgress(channel, "simulator");
-      activeStore.addLog({
+      tStore.clearAwaitingWilaya(channel, "simulator");
+      tStore.markOrderInProgress(channel, "simulator");
+      tStore.addLog({
         channel,
         senderId: "simulator",
         incomingText: text,
@@ -2395,9 +2802,9 @@ ${
       };
     }
 
-    const awaitingWilaya = activeStore.isAwaitingWilaya(channel, "simulator");
-    const knownWilaya = activeStore.getKnownWilaya(channel, "simulator");
-    const history = activeStore.getConversationHistory(channel, "simulator");
+    const awaitingWilaya = tStore.isAwaitingWilaya(channel, "simulator");
+    const knownWilaya = tStore.getKnownWilaya(channel, "simulator");
+    const history = tStore.getConversationHistory(channel, "simulator");
     const alreadyGreeted = history.some(
       (h) => !["customer", "user"].includes(String(h?.role || "").toLowerCase())
     );
@@ -2419,8 +2826,8 @@ ${
     const memWilaya =
       getWilayaByCode(turn.detectedWilayaCode || turn.wilayaCode, config) ||
       findWilayaInText(text, { allowBareCode: awaitingWilaya, config });
-    if (memWilaya && activeStore?.setKnownWilaya) {
-      activeStore.setKnownWilaya(channel, "simulator", memWilaya);
+    if (memWilaya && tStore?.setKnownWilaya) {
+      tStore.setKnownWilaya(channel, "simulator", memWilaya);
     }
 
     const matchedProduct =
@@ -2500,9 +2907,9 @@ ${
           customScript: voiceScript,
           config: simConfig,
           envSettings,
-          staticVoiceSource: resolveVoiceSource(simConfig, envSettings, audioDir, matchedProduct),
+          staticVoiceSource: resolveVoiceSource(simConfig, envSettings, tAudioDir, matchedProduct),
           matchedProduct,
-          audioDir,
+          audioDir: tAudioDir,
           fetchFn,
           voiceOverrides: {
             ...voiceOverrides,
@@ -2521,7 +2928,9 @@ ${
           filename: voice.filename,
           previewUrl:
             voice.previewUrl ||
-            (voice.filename ? `/media/${encodeURIComponent(voice.filename)}` : voice.url),
+            (voice.filename
+              ? `${scope.mediaBasePath}/${encodeURIComponent(voice.filename)}`
+              : voice.url),
         };
       }
 
@@ -2551,7 +2960,7 @@ ${
         (r) => r.id === turn.matchedRuleId
       );
       if (matchedRule) {
-        activeStore.clearAwaitingWilaya(channel, "simulator");
+        tStore.clearAwaitingWilaya(channel, "simulator");
         const replyText = turn.adaptedReply || turn.smartReply || "";
         const voiceScript = turn.adaptedVoiceScript || replyText;
         const replySteps = await buildSimReplySteps({
@@ -2560,13 +2969,13 @@ ${
           replyText,
           voiceScript,
         });
-        activeStore.addConversationTurn(
+        tStore.addConversationTurn(
           channel,
           "simulator",
           agentName,
           replyText || `[Voice rule: ${matchedRule.name}]`
         );
-        activeStore.addLog({
+        tStore.addLog({
           channel,
           senderId: "simulator",
           incomingText: text,
@@ -2591,8 +3000,8 @@ ${
     }
 
     if (turn.intent === "track_order") {
-      activeStore.clearAwaitingWilaya(channel, "simulator");
-      const order = activeStore.findOrderForTracking({
+      tStore.clearAwaitingWilaya(channel, "simulator");
+      const order = tStore.findOrderForTracking({
         trackingNumber: turn.trackingNumber || "",
         senderId: "simulator",
         channel,
@@ -2608,7 +3017,7 @@ ${
           fetchFn,
         });
         if (order && courierResult.ok) {
-          activeStore.updateOrder(order.id, {
+          tStore.updateOrder(order.id, {
             status: courierResult.statusKey,
             etaText: courierResult.etaText || order.etaText || "",
             courierTracking: courierResult,
@@ -2640,8 +3049,8 @@ ${
         });
       }
 
-      activeStore.addConversationTurn(channel, "simulator", agentName, replyText);
-      activeStore.addLog({
+      tStore.addConversationTurn(channel, "simulator", agentName, replyText);
+      tStore.addLog({
         channel,
         senderId: "simulator",
         incomingText: text,
@@ -2669,16 +3078,16 @@ ${
         getWilayaByCode(turn.wilayaCode, config) ||
         findWilayaInText(text, { allowBareCode: awaitingWilaya, config });
       if (wilaya) {
-        activeStore.clearAwaitingWilaya(channel, "simulator");
-        activeStore.setKnownWilaya(channel, "simulator", wilaya);
+        tStore.clearAwaitingWilaya(channel, "simulator");
+        tStore.setKnownWilaya(channel, "simulator", wilaya);
         const replyText = formatWilayaReply(wilaya, config);
         const replySteps = await buildSimReplySteps({
           intent: "send_delivery_tariff",
           replyText,
           voiceScript: turn.adaptedVoiceScript || replyText,
         });
-        activeStore.addConversationTurn(channel, "simulator", agentName, replyText);
-        activeStore.addLog({
+        tStore.addConversationTurn(channel, "simulator", agentName, replyText);
+        tStore.addLog({
           channel,
           senderId: "simulator",
           incomingText: text,
@@ -2715,14 +3124,14 @@ ${
           fetchFn,
         }));
       const askText = formatAskWilayaPrompt(simGender, config);
-      activeStore.setAwaitingWilaya(channel, "simulator");
+      tStore.setAwaitingWilaya(channel, "simulator");
       const replySteps = await buildSimReplySteps({
         intent: "ask_wilaya",
         replyText: askText,
         voiceScript: askText,
       });
-      activeStore.addConversationTurn(channel, "simulator", agentName, askText);
-      activeStore.addLog({
+      tStore.addConversationTurn(channel, "simulator", agentName, askText);
+      tStore.addLog({
         channel,
         senderId: "simulator",
         incomingText: text,
@@ -2743,14 +3152,14 @@ ${
     }
 
     if (turn.intent === "answer_smart" && turn.smartReply) {
-      activeStore.clearAwaitingWilaya(channel, "simulator");
+      tStore.clearAwaitingWilaya(channel, "simulator");
       const replySteps = await buildSimReplySteps({
         intent: "answer_smart",
         replyText: turn.smartReply,
         voiceScript: turn.adaptedVoiceScript || turn.smartReply,
       });
-      activeStore.addConversationTurn(channel, "simulator", agentName, turn.smartReply);
-      activeStore.addLog({
+      tStore.addConversationTurn(channel, "simulator", agentName, turn.smartReply);
+      tStore.addLog({
         channel,
         senderId: "simulator",
         incomingText: text,
@@ -2776,8 +3185,8 @@ ${
         replyText: turn.generalReply,
         voiceScript: turn.adaptedVoiceScript || turn.generalReply,
       });
-      activeStore.addConversationTurn(channel, "simulator", agentName, turn.generalReply);
-      activeStore.addLog({
+      tStore.addConversationTurn(channel, "simulator", agentName, turn.generalReply);
+      tStore.addLog({
         channel,
         senderId: "simulator",
         incomingText: text,
@@ -2807,7 +3216,7 @@ ${
         intent: "send_voice_and_price",
         replyText,
       });
-      activeStore.addConversationTurn(
+      tStore.addConversationTurn(
         channel,
         "simulator",
         agentName,
@@ -2815,8 +3224,8 @@ ${
       );
     }
 
-    activeStore.clearAwaitingWilaya(channel, "simulator");
-    activeStore.addLog({
+    tStore.clearAwaitingWilaya(channel, "simulator");
+    tStore.addLog({
       channel,
       senderId: "simulator",
       incomingText: text,
@@ -2841,12 +3250,14 @@ ${
   }
 
   app.post("/api/simulate", simLimiter, requireDemoOrAuth, async (req, res) => {
+    const scope = getReqScope(req);
     const { text = "", channel = "instagram", senderGender = "", voiceMode = "default" } =
       req.body || {};
     if (!text || typeof text !== "string" || !text.trim()) {
       return res.status(400).json({ error: "Message text is required" });
     }
     const result = await runSimulatorTextPipeline({
+      scope,
       text,
       channel,
       senderGender,
@@ -2861,10 +3272,13 @@ ${
     requireDemoOrAuth,
     simVoiceUpload.single("audio"),
     async (req, res) => {
+      const scope = getReqScope(req);
+      const tStore = scope.store;
+      const tAudioDir = scope.audioDir;
       const channel = String(req.body?.channel || "instagram");
       const senderGender = String(req.body?.senderGender || "");
       const voiceMode = String(req.body?.voiceMode || "default");
-      const { config, envSettings } = getContext();
+      const { config, envSettings } = scope.getContext();
       const agentName = config.brand.agentName || "AY-MA";
 
       if (config.enabled === false) {
@@ -2898,8 +3312,8 @@ ${
         return res.status(400).json({ error: "Audio file is required" });
       }
 
-      const history = activeStore.getConversationHistory(channel, "simulator");
-      const knownWilaya = activeStore.getKnownWilaya(channel, "simulator");
+      const history = tStore.getConversationHistory(channel, "simulator");
+      const knownWilaya = tStore.getKnownWilaya(channel, "simulator");
       const alreadyGreeted = history.some(
         (h) => !["customer", "user"].includes(String(h?.role || "").toLowerCase())
       );
@@ -2929,7 +3343,7 @@ ${
 
       if (listenerResult.isError) {
         const errDetail = listenerResult.unclearPart || "Voice listener timeout or API error";
-        activeStore.addLog({
+        tStore.addLog({
           channel,
           senderId: "simulator",
           incomingText: "[voice_note]",
@@ -2962,9 +3376,9 @@ ${
           senderId: "simulator",
           config,
           envSettings,
-          staticVoiceSource: resolveVoiceSource(config, envSettings, audioDir),
-          audioDir,
-          store: activeStore,
+          staticVoiceSource: resolveVoiceSource(config, envSettings, tAudioDir),
+          audioDir: tAudioDir,
+          store: tStore,
           fetchFn,
           simulateOnly: true,
         });
@@ -2984,6 +3398,7 @@ ${
       }
 
       const result = await runSimulatorTextPipeline({
+        scope,
         text: listenerResult.transcript,
         channel,
         senderGender,
