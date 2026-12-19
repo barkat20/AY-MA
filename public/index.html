@@ -48,6 +48,10 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
           <span data-i18n="nav.simulator">Chat Simulator</span>
         </button>
+        <button class="nav-item" type="button" data-tab="tab-checkout" id="navCheckoutBtn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+          <span data-i18n="nav.checkout">Order / Commander</span>
+        </button>
         <button class="nav-item" type="button" data-tab="tab-products">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><circle cx="7" cy="7" r="1.5"/></svg>
           <span data-i18n="nav.products">Products &amp; Pricing</span>
@@ -60,13 +64,17 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="1" y="3" width="15" height="13" rx="1.5"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
           <span data-i18n="nav.delivery">Delivery &amp; Tariffs</span>
         </button>
-        <button class="nav-item" type="button" data-tab="tab-integrations">
+        <button class="nav-item hidden" type="button" data-tab="tab-integrations" id="navIntegrationsBtn">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
           <span data-i18n="nav.integrations">APIs &amp; Integrations</span>
         </button>
         <button class="nav-item" type="button" data-tab="tab-orders">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
           <span data-i18n="nav.orders">Orders &amp; Logs</span>
+        </button>
+        <button class="nav-item hidden" type="button" data-tab="tab-users" id="navUsersBtn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span data-i18n="nav.users">Clients &amp; Auth</span>
         </button>
         <button class="nav-item" type="button" data-tab="tab-brand">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -75,14 +83,16 @@
       </nav>
 
       <div class="sidebar-footer">
+        <div id="sidebarAuthPill" class="field-hint" style="margin-bottom:6px;font-weight:600;">Demo Visitor</div>
         <div class="sidebar-links">
           <a href="/privacy" target="_blank" rel="noopener" data-i18n="common.privacyPolicy">Privacy Policy</a>
           <span>&middot;</span>
           <a href="/data-deletion" target="_blank" rel="noopener" data-i18n="common.dataDeletion">Data Deletion</a>
         </div>
+        <button id="sidebarSignInBtn" class="btn btn-primary btn-sm" type="button">🔐 Sign In</button>
         <button id="lockSecretBtn" class="btn btn-ghost btn-sm hidden" type="button">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-          <span data-i18n="common.lockSession">Lock Console</span>
+          <span>Sign Out</span>
         </button>
       </div>
     </aside>
@@ -99,7 +109,7 @@
         </div>
 
         <div class="topbar-right">
-          <div class="readiness-pills" aria-label="Channel readiness">
+          <div id="topbarReadinessPills" class="readiness-pills" aria-label="Channel readiness">
             <span id="badgeVoice" class="mini-badge" title="Voice status">
               <span class="dot"></span>
               <span data-i18n="badge.voice">Voice</span>
@@ -118,7 +128,7 @@
             </span>
           </div>
 
-          <div class="agent-control-group">
+          <div id="topbarAgentControl" class="agent-control-group">
             <span id="agentStatusPill" class="status-pill is-running">
               <span class="pulse-dot"></span>
               <span id="agentStatusText" data-i18n="status.running">Running</span>
@@ -128,6 +138,9 @@
               <span id="agentToggleLabel" data-i18n="action.pauseAgent">Pause</span>
             </button>
           </div>
+
+          <button id="topbarOrderBtn" class="btn btn-primary btn-sm" type="button">🛒 Order Now</button>
+          <button id="topbarAuthBtn" class="btn btn-secondary btn-sm" type="button">🔐 Sign In</button>
 
           <div id="langSwitcher" class="segmented" role="group" aria-label="UI Language">
             <button type="button" data-lang="en" class="active">EN</button>
@@ -269,6 +282,17 @@
                   </select>
                 </label>
                 <button id="simResetBtn" class="btn btn-secondary btn-sm" type="button" data-i18n="sim.reset">Reset Conversation</button>
+              </div>
+            </div>
+
+            <div id="guestOrderBanner" class="demo-order-banner hidden">
+              <div>
+                <strong>🚀 Test AY-MA Live!</strong>
+                <span class="field-hint" style="display:inline;margin-left:6px;">Try sending a text or voice message below. Ready to get your store account?</span>
+              </div>
+              <div class="btn-row">
+                <button id="demoGoCheckoutBtn" type="button" class="btn btn-primary btn-sm">🛒 Order Now (COD / BaridiMob)</button>
+                <button id="demoGoSignInBtn" type="button" class="btn btn-secondary btn-sm">🔐 Sign In</button>
               </div>
             </div>
 
@@ -1398,6 +1422,234 @@
             </div>
           </div>
         </section>
+
+        <!-- 9. PUBLIC ORDER / CHECKOUT TAB (COD & BaridiMob) -->
+        <section id="tab-checkout" class="tab-panel">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">🛒 Order / Commander AY-MA</h2>
+                <p class="card-desc">Liked the simulator? Fill in your delivery details below to order. Choose Cash on Delivery (COD) or BaridiMob.</p>
+              </div>
+              <button id="checkoutBackToSimBtn" class="btn btn-secondary btn-sm" type="button">💬 Back to Simulator</button>
+            </div>
+
+            <form id="publicCheckoutForm" class="form-grid" style="max-width:760px;">
+              <div class="form-grid cols-2">
+                <label class="field">
+                  <span class="field-label">Product / Offer</span>
+                  <select id="checkoutProductId" class="input"></select>
+                </label>
+                <label class="field">
+                  <span class="field-label">Quantity</span>
+                  <input id="checkoutQty" type="number" min="1" max="99" class="input" value="1" />
+                </label>
+              </div>
+
+              <div class="form-grid cols-2">
+                <label class="field">
+                  <span class="field-label">Full Name (الاسم الكامل)</span>
+                  <input id="checkoutName" type="text" class="input" required placeholder="e.g. Mohamed Benali" />
+                </label>
+                <label class="field">
+                  <span class="field-label">Phone Number (رقم الهاتف)</span>
+                  <input id="checkoutPhone" type="tel" class="input mono" required placeholder="0550 12 34 56" />
+                </label>
+              </div>
+
+              <div class="form-grid cols-2">
+                <label class="field">
+                  <span class="field-label">Wilaya (الولاية)</span>
+                  <select id="checkoutWilaya" class="input" required></select>
+                </label>
+                <label class="field">
+                  <span class="field-label">Commune (البلدية)</span>
+                  <input id="checkoutCommune" type="text" class="input" required dir="auto" placeholder="e.g. Bab Ezzouar / Oran Centre" />
+                </label>
+              </div>
+
+              <div class="field">
+                <span class="field-label">Delivery Type (التوصيل — للمنزل أو للمكتب)</span>
+                <div class="choice-pills-grid cols-2" id="checkoutDeliveryPills">
+                  <label class="choice-card active">
+                    <input type="radio" name="checkoutDeliveryType" value="home" checked />
+                    <div>
+                      <strong>🏠 Home Delivery (توصيل للمنزل)</strong>
+                      <div id="checkoutHomeFeeHint" class="field-hint">—</div>
+                    </div>
+                  </label>
+                  <label class="choice-card">
+                    <input type="radio" name="checkoutDeliveryType" value="desk" />
+                    <div>
+                      <strong>🏢 Office / Stop Desk (توصيل للمكتب)</strong>
+                      <div id="checkoutDeskFeeHint" class="field-hint">—</div>
+                    </div>
+                  </label>
+                </div>
+              </div>
+
+              <div class="field">
+                <span class="field-label">Payment Method (طريقة الدفع)</span>
+                <div class="choice-pills-grid cols-2" id="checkoutPaymentPills">
+                  <label class="choice-card active">
+                    <input type="radio" name="checkoutPaymentMethod" value="cod" checked />
+                    <div>
+                      <strong>💵 Cash on Delivery (COD)</strong>
+                      <div class="field-hint">الدفع نقداً عند استلام الطلب</div>
+                    </div>
+                  </label>
+                  <label class="choice-card">
+                    <input type="radio" name="checkoutPaymentMethod" value="baridi_mob" />
+                    <div>
+                      <strong>💳 BaridiMob (بريدي موب)</strong>
+                      <div class="field-hint">Send WhatsApp to <span id="checkoutWaInline">0652333066</span> for payment info</div>
+                    </div>
+                  </label>
+                </div>
+              </div>
+
+              <div id="baridiMobInfoBanner" class="baridimob-box hidden">
+                <div>
+                  <strong>💳 Paiement BaridiMob (بريدي موب)</strong>
+                  <p id="baridiMobNoteText" class="card-desc" style="margin:4px 0 0;">Pour payer par BaridiMob, envoyez un message WhatsApp au <strong>0652333066</strong> pour recevoir les informations de paiement et obtenir votre compte.</p>
+                </div>
+              </div>
+
+              <div class="checkout-summary-box">
+                <div class="summary-row">
+                  <span>Product Subtotal:</span>
+                  <strong id="checkoutSubtotalText">0 DA</strong>
+                </div>
+                <div class="summary-row">
+                  <span>Delivery Fee (<span id="checkoutCourierText">DHD Livraison</span>):</span>
+                  <strong id="checkoutDeliveryFeeText">0 DA</strong>
+                </div>
+                <div class="summary-row summary-total">
+                  <span>Total to Pay:</span>
+                  <strong id="checkoutTotalText">0 DA</strong>
+                </div>
+              </div>
+
+              <div class="btn-row">
+                <button id="checkoutSubmitBtn" type="submit" class="btn btn-primary">✅ Confirm Order / تأكيد الطلب</button>
+              </div>
+            </form>
+
+            <div id="checkoutSuccessBox" class="checkout-success-box hidden">
+              <h3>🎉 Order Confirmed! (<span id="checkoutSuccessRef">#</span>)</h3>
+              <p id="checkoutSuccessDetails" class="card-desc"></p>
+              <div id="checkoutBaridiActionWrap" class="hidden" style="margin-top:12px;">
+                <p class="card-desc" style="margin-bottom:8px;">📲 Click below to send your order on WhatsApp and receive your <strong>BaridiMob</strong> payment details + your Username &amp; Password:</p>
+                <a id="checkoutWhatsappLink" href="#" target="_blank" rel="noopener" class="btn btn-wa">💬 Send WhatsApp Message to <span id="checkoutSuccessWaNum">0652333066</span></a>
+              </div>
+              <div class="btn-row" style="margin-top:12px;">
+                <button id="checkoutAnotherBtn" type="button" class="btn btn-secondary btn-sm">Place Another Order</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 10. ADMIN CLIENTS & AUTH TAB (Owner Only) -->
+        <section id="tab-users" class="tab-panel">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">🔐 Access Control &amp; Checkout Settings</h2>
+                <p class="card-desc">Hide APIs &amp; Integrations from clients and public visitors, allow guests to test the Simulator, and set your BaridiMob WhatsApp number.</p>
+              </div>
+              <button id="saveAuthSettingsBtn" class="btn btn-primary" type="button">Save Auth &amp; Checkout Settings</button>
+            </div>
+            <div class="switches-pair" style="margin-bottom:14px;">
+              <label class="field switch-field">
+                <div>
+                  <span class="field-label">Hide APIs &amp; Integrations from Guests &amp; Clients</span>
+                  <span class="field-hint">Only you (Owner Admin) see your Gemini, Meta, Voice &amp; Courier API keys</span>
+                </div>
+                <input id="authHideIntegrations" type="checkbox" class="switch" checked />
+              </label>
+              <label class="field switch-field">
+                <div>
+                  <span class="field-label">Allow Visitors to Test Simulator &amp; Order</span>
+                  <span class="field-hint">Visitors can try the Simulator and submit COD / BaridiMob orders before signing in</span>
+                </div>
+                <input id="authPublicDemo" type="checkbox" class="switch" checked />
+              </label>
+            </div>
+            <div class="form-grid cols-2">
+              <label class="field">
+                <span class="field-label">BaridiMob WhatsApp Number</span>
+                <input id="authBaridiMobWhatsapp" type="text" class="input mono" placeholder="0652333066" />
+              </label>
+              <label class="field">
+                <span class="field-label">Owner Admin Username</span>
+                <input id="authAdminUsername" type="text" class="input mono" placeholder="admin" />
+              </label>
+            </div>
+            <label class="field">
+              <span class="field-label">BaridiMob Checkout Instructions</span>
+              <input id="authBaridiMobNote" type="text" class="input" dir="auto" placeholder="Send a WhatsApp message to 0652333066 to receive BaridiMob info." />
+            </label>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h2 class="card-title">👥 Create Client Account (Username &amp; Password)</h2>
+                <p class="card-desc">Create login credentials to send to customers who ordered via COD or BaridiMob.</p>
+              </div>
+            </div>
+            <form id="createUserForm" class="form-grid">
+              <div class="form-grid cols-4">
+                <label class="field">
+                  <span class="field-label">Username</span>
+                  <input id="newUserUsername" type="text" class="input mono" required placeholder="karim_store" />
+                </label>
+                <label class="field">
+                  <span class="field-label">Password</span>
+                  <input id="newUserPassword" type="text" class="input mono" required placeholder="Pass1234" />
+                </label>
+                <label class="field">
+                  <span class="field-label">Customer / Store Name</span>
+                  <input id="newUserDisplayName" type="text" class="input" placeholder="Karim Boutique" />
+                </label>
+                <label class="field">
+                  <span class="field-label">Phone / WhatsApp</span>
+                  <input id="newUserPhone" type="text" class="input mono" placeholder="0550..." />
+                </label>
+              </div>
+              <div class="form-grid cols-2">
+                <label class="field">
+                  <span class="field-label">Notes (Plan / Wilaya / Payment)</span>
+                  <input id="newUserNotes" type="text" class="input" placeholder="Paid BaridiMob - Alger" />
+                </label>
+                <label class="field switch-field" style="align-self:end;">
+                  <span class="field-label">Allow Client to see APIs &amp; Integrations</span>
+                  <input id="newUserCanViewInteg" type="checkbox" class="switch" />
+                </label>
+              </div>
+              <div class="btn-row">
+                <button type="submit" class="btn btn-primary">+ Create Username &amp; Password</button>
+              </div>
+            </form>
+
+            <div class="table-wrap" style="margin-top:16px;">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Username</th>
+                    <th>Client / Store</th>
+                    <th>Phone</th>
+                    <th>APIs Tab</th>
+                    <th>Status</th>
+                    <th>Last Login</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="usersTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
       </main>
     </div>
   </div>
@@ -1604,24 +1856,38 @@
     </div>
   </div>
 
-  <!-- Admin Secret Unlock Modal -->
+  <!-- Account Sign-In & Owner Setup Modal -->
   <div id="unlockModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="unlockModalTitle">
     <div class="modal-card modal-sm">
-      <div class="unlock-hero">
+      <div class="modal-header" style="border-bottom:none;padding-bottom:0;">
+        <span></span>
+        <button id="closeUnlockModalBtn" class="icon-btn" type="button" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="unlock-hero" style="padding-top:4px;">
         <img src="/logo.svg" alt="AY-MA" class="unlock-logo" />
-        <h2 id="unlockModalTitle" class="modal-title" data-i18n="unlock.title">Console Protected</h2>
-        <p class="card-desc" data-i18n="unlock.desc">Enter your ADMIN_SECRET passphrase to unlock the AY-MA dashboard.</p>
+        <h2 id="unlockModalTitle" class="modal-title">Sign In to AY-MA</h2>
+        <p id="unlockModalDesc" class="card-desc">Enter your username and password (or Owner admin password).</p>
       </div>
       <form id="unlockForm" class="modal-body form-grid">
+        <label class="field" id="loginUsernameWrap">
+          <span class="field-label">Username</span>
+          <input id="loginUsernameInput" type="text" class="input mono" autocomplete="username" placeholder="e.g. admin or your username" />
+        </label>
         <div class="field">
-          <span class="field-label" data-i18n="unlock.label">Admin Secret</span>
+          <span class="field-label" data-i18n="unlock.label">Password / Admin Secret</span>
           <div class="input-with-eye">
             <input id="unlockSecretInput" type="password" class="input mono" required autocomplete="current-password" />
             <button type="button" class="eye-btn" data-toggle-eye="unlockSecretInput" aria-label="Toggle visibility"></button>
           </div>
           <span id="unlockError" class="field-error hidden"></span>
         </div>
-        <button type="submit" class="btn btn-primary btn-block" data-i18n="unlock.submit">Unlock Dashboard</button>
+        <button id="unlockSubmitBtn" type="submit" class="btn btn-primary btn-block">Sign In</button>
+        <div id="firstTimeAdminSetupBox" class="hidden" style="margin-top:8px;padding-top:10px;border-top:1px solid var(--border);text-align:center;">
+          <p class="field-hint" style="margin-bottom:8px;">First time as Owner? Set your Admin password to lock APIs &amp; create customer accounts:</p>
+          <button id="switchToAdminSetupBtn" type="button" class="btn btn-secondary btn-sm btn-block">🛡️ Create Owner Admin Password</button>
+        </div>
       </form>
     </div>
   </div>

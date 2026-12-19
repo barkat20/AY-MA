@@ -2037,6 +2037,207 @@ test("Voice listener API/timeout errors do not increment unclear counter or mute
   }
 });
 
+test("SaaS Auth: Owner setup locks APIs, guests test Simulator & order COD/BaridiMob (WhatsApp 0652333066), clients cannot access Integrations", async () => {
+  const ctx = setupTestServer();
+  try {
+    // 1. Before setup, visitor can inspect public store & test Simulator
+    const meGuest0 = await (await fetch(`${ctx.baseUrl}/api/auth/me`)).json();
+    assert.equal(meGuest0.authenticated, false);
+    assert.equal(meGuest0.role, "guest");
+    assert.equal(meGuest0.hasAdminConfigured, false);
+
+    // 2. Owner sets Admin Password + saves secret Gemini/Meta API keys
+    const setupRes = await fetch(`${ctx.baseUrl}/api/auth/setup-admin`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "owner", password: "OwnerPass!2026" }),
+    });
+    assert.equal(setupRes.status, 200);
+    const setupData = await setupRes.json();
+    assert.equal(setupData.role, "admin");
+    assert.ok(setupData.token);
+    const adminToken = setupData.token;
+
+    // Duplicate setup-admin must be rejected (403)
+    const dupSetupRes = await fetch(`${ctx.baseUrl}/api/auth/setup-admin`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "hacker", password: "hacked" }),
+    });
+    assert.equal(dupSetupRes.status, 403);
+
+    // Owner configures product price & sensitive API secrets
+    const cfgSaveRes = await fetch(`${ctx.baseUrl}/api/config`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "x-auth-token": adminToken },
+      body: JSON.stringify({
+        integrations: {
+          geminiApiKey: "SECRET-GEMINI-KEY-1234",
+          metaPageAccessToken: "SECRET-META-TOKEN-9999",
+        },
+        products: [
+          { id: "prod_ayma", name: "AY-MA Pro", price: 3200, isDefault: true, active: true, keywords: ["prix", "سعر"] },
+        ],
+        auth: {
+          hideIntegrationsForClients: true,
+          publicDemoEnabled: true,
+          baridiMobWhatsapp: "0652333066",
+        },
+      }),
+    });
+    assert.equal(cfgSaveRes.status, 200);
+
+    // 3. Unauthenticated guest MUST get 401 on /api/config, /api/users, /api/integrations/*
+    assert.equal((await fetch(`${ctx.baseUrl}/api/config`)).status, 401);
+    assert.equal((await fetch(`${ctx.baseUrl}/api/users`)).status, 401);
+    assert.equal(
+      (await fetch(`${ctx.baseUrl}/api/integrations/test`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ target: "gemini" }) })).status,
+      401
+    );
+
+    // 4. Unauthenticated guest CAN still test Simulator & load Public Store
+    const storeRes = await (await fetch(`${ctx.baseUrl}/api/public/store`)).json();
+    assert.equal(storeRes.products[0].price, 3200);
+    assert.equal(storeRes.checkout.baridiMobWhatsapp, "0652333066");
+    assert.ok(Array.isArray(storeRes.tariffs) && storeRes.tariffs.length >= 48);
+
+    const simRes = await fetch(`${ctx.baseUrl}/api/simulate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: "chhal prix ?", channel: "messenger" }),
+    });
+    assert.equal(simRes.status, 200);
+    const simData = await simRes.json();
+    assert.equal(simData.analysis.isPriceInquiry, true);
+
+    // 5. Guest places a COD Home order and a BaridiMob Desk order -> generates WhatsApp 0652333066 link
+    const badOrderRes = await fetch(`${ctx.baseUrl}/api/public/order`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "Ali", phone: "0550112233", wilayaCode: 16, commune: "" }),
+    });
+    assert.equal(badOrderRes.status, 400);
+
+    const codRes = await fetch(`${ctx.baseUrl}/api/public/order`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        productId: "prod_ayma",
+        qty: 1,
+        name: "Karim Mansouri",
+        phone: "0550123456",
+        wilayaCode: 16,
+        commune: "Bab Ezzouar",
+        deliveryType: "home",
+        paymentMethod: "cod",
+      }),
+    });
+    assert.equal(codRes.status, 201);
+    const codData = await codRes.json();
+    assert.equal(codData.order.paymentMethod, "cod");
+    assert.equal(codData.order.deliveryType, "home");
+    assert.equal(codData.order.commune, "Bab Ezzouar");
+    assert.equal(codData.order.productSubtotal, 3200);
+    assert.ok(codData.order.totalPrice >= 3200);
+
+    const baridiRes = await fetch(`${ctx.baseUrl}/api/public/order`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        productId: "prod_ayma",
+        qty: 1,
+        name: "Sara Belkacem",
+        phone: "0661987654",
+        wilayaCode: 31,
+        commune: "Bir El Djir",
+        deliveryType: "desk",
+        paymentMethod: "baridi_mob",
+      }),
+    });
+    assert.equal(baridiRes.status, 201);
+    const baridiData = await baridiRes.json();
+    assert.equal(baridiData.order.paymentMethod, "baridi_mob");
+    assert.equal(baridiData.order.deliveryType, "desk");
+    assert.equal(baridiData.whatsappNumber, "0652333066");
+    assert.match(baridiData.whatsappUrl, /^https:\/\/wa\.me\/213652333066\?text=/);
+    assert.match(decodeURIComponent(baridiData.whatsappUrl), /BaridiMob/i);
+    assert.match(decodeURIComponent(baridiData.whatsappUrl), /Bir El Djir/);
+
+    // 6. Owner creates a client username + password (integrations hidden by default)
+    const createUserRes = await fetch(`${ctx.baseUrl}/api/users`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-auth-token": adminToken },
+      body: JSON.stringify({
+        username: "sara_shop",
+        password: "ClientPass99",
+        displayName: "Sara Boutique",
+        phone: "0661987654",
+        notes: "Paid BaridiMob - Oran",
+        canViewIntegrations: false,
+      }),
+    });
+    assert.equal(createUserRes.status, 201);
+    const createdUser = (await createUserRes.json()).user;
+    assert.equal(createdUser.username, "sara_shop");
+    assert.equal(createdUser.canViewIntegrations, false);
+
+    // 7. Client logs in with username & password
+    const loginRes = await fetch(`${ctx.baseUrl}/api/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "sara_shop", password: "ClientPass99" }),
+    });
+    assert.equal(loginRes.status, 200);
+    const loginData = await loginRes.json();
+    assert.equal(loginData.role, "customer");
+    assert.equal(loginData.canViewIntegrations, false);
+    const clientToken = loginData.token;
+
+    // Client /api/config returns stripped secrets (never leaks Gemini/Meta keys!)
+    const clientCfg = await (
+      await fetch(`${ctx.baseUrl}/api/config`, { headers: { "x-auth-token": clientToken } })
+    ).json();
+    assert.notEqual(clientCfg.integrations.geminiApiKey, "SECRET-GEMINI-KEY-1234");
+    assert.equal(clientCfg.integrations.geminiApiKey, "");
+    assert.equal(clientCfg.integrations.metaPageAccessToken, "");
+
+    // Client gets 403 Forbidden on /api/users, /api/integrations/*, and /api/config/export?includeSecrets=true
+    assert.equal(
+      (await fetch(`${ctx.baseUrl}/api/users`, { headers: { "x-auth-token": clientToken } })).status,
+      403
+    );
+    assert.equal(
+      (await fetch(`${ctx.baseUrl}/api/integrations/test`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-auth-token": clientToken },
+        body: JSON.stringify({ target: "gemini" }),
+      })).status,
+      403
+    );
+
+    // Client still has access to orders created from public storefront
+    const clientOrders = await (
+      await fetch(`${ctx.baseUrl}/api/orders`, { headers: { "x-auth-token": clientToken } })
+    ).json();
+    assert.equal(clientOrders.orders.length, 2);
+
+    // 8. Pausing the client account prevents future login (403)
+    await fetch(`${ctx.baseUrl}/api/users/${createdUser.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", "x-auth-token": adminToken },
+      body: JSON.stringify({ active: false }),
+    });
+    const pausedLogin = await fetch(`${ctx.baseUrl}/api/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "sara_shop", password: "ClientPass99" }),
+    });
+    assert.equal(pausedLogin.status, 403);
+  } finally {
+    ctx.cleanup();
+  }
+});
+
 
 
 

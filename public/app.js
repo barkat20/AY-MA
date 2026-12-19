@@ -2,6 +2,7 @@
   "use strict";
 
   const STORAGE_SECRET = "ayma_admin_secret";
+  const STORAGE_AUTH_TOKEN = "ayma_auth_token";
   const STORAGE_LANG = "ayma_ui_lang";
   const STORAGE_THEME = "ayma_theme";
 
@@ -983,6 +984,18 @@
   };
 
   const state = {
+    auth: {
+      authenticated: false,
+      role: "guest",
+      canViewIntegrations: false,
+      publicDemoEnabled: true,
+      hasAdminConfigured: false,
+      authEnforced: false,
+      user: null,
+    },
+    publicStore: null,
+    users: [],
+    authSetupMode: false,
     status: null,
     config: null,
     voiceCatalog: null,
@@ -991,7 +1004,7 @@
     tariffs: [],
     orders: [],
     logs: [],
-    activeTab: "tab-overview",
+    activeTab: "tab-simulator",
     lang: localStorage.getItem(STORAGE_LANG) || "en",
     theme: localStorage.getItem(STORAGE_THEME) || "light",
     simMessages: [],
@@ -1022,6 +1035,18 @@
     return localStorage.getItem(STORAGE_SECRET) || "";
   }
 
+  function getAuthToken() {
+    return localStorage.getItem(STORAGE_AUTH_TOKEN) || "";
+  }
+
+  function setAuthToken(token) {
+    if (token) {
+      localStorage.setItem(STORAGE_AUTH_TOKEN, token);
+    } else {
+      localStorage.removeItem(STORAGE_AUTH_TOKEN);
+    }
+  }
+
   function showToast(message, type = "info") {
     const container = $("toastContainer");
     const el = document.createElement("div");
@@ -1033,7 +1058,29 @@
     }, 3800);
   }
 
-  function openUnlockModal(errorMsg = "") {
+  function openUnlockModal(errorMsg = "", { setupMode = false } = {}) {
+    state.authSetupMode = Boolean(setupMode);
+    const titleEl = $("unlockModalTitle");
+    const descEl = $("unlockModalDesc");
+    const submitEl = $("unlockSubmitBtn");
+    const setupBox = $("firstTimeAdminSetupBox");
+    const userInp = $("loginUsernameInput");
+
+    if (state.authSetupMode) {
+      if (titleEl) titleEl.textContent = "🛡️ Create Owner Admin Password";
+      if (descEl) descEl.textContent = "Set your Owner Admin password to protect API keys and create customer logins.";
+      if (submitEl) submitEl.textContent = "Create Admin Password";
+      if (userInp && !userInp.value.trim()) userInp.value = "admin";
+      if (setupBox) setupBox.classList.add("hidden");
+    } else {
+      if (titleEl) titleEl.textContent = "Sign In to AY-MA";
+      if (descEl) descEl.textContent = "Enter your username and password (or Owner admin secret).";
+      if (submitEl) submitEl.textContent = "Sign In";
+      if (setupBox) {
+        setupBox.classList.toggle("hidden", Boolean(state.auth?.hasAdminConfigured));
+      }
+    }
+
     $("unlockModal").classList.remove("hidden");
     const errEl = $("unlockError");
     if (errorMsg) {
@@ -1042,10 +1089,17 @@
     } else {
       errEl.classList.add("hidden");
     }
-    setTimeout(() => $("unlockSecretInput").focus(), 50);
+    setTimeout(() => {
+      if (userInp && !userInp.value.trim()) {
+        userInp.focus();
+      } else {
+        $("unlockSecretInput").focus();
+      }
+    }, 50);
   }
 
   function closeUnlockModal() {
+    state.authSetupMode = false;
     $("unlockModal").classList.add("hidden");
     $("unlockError").classList.add("hidden");
     $("unlockSecretInput").value = "";
@@ -1066,8 +1120,13 @@
   async function apiFetch(url, options = {}) {
     const headers = new Headers(options.headers || {});
     const secret = getAdminSecret();
+    const token = getAuthToken();
     if (secret) {
       headers.set("x-admin-secret", secret);
+    }
+    if (token) {
+      headers.set("x-auth-token", token);
+      headers.set("Authorization", `Bearer ${token}`);
     }
     const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
     if (!isFormData && options.body && !headers.has("Content-Type")) {
@@ -1075,7 +1134,9 @@
     }
     const res = await fetch(url, { ...options, headers });
     if (res.status === 401) {
-      openUnlockModal(secret ? "Invalid ADMIN_SECRET. Please try again." : "");
+      if (!options.silentAuth) {
+        openUnlockModal((secret || token) ? "Invalid or expired credentials. Please sign in." : "");
+      }
       throw new Error("Unauthorized (401)");
     }
     return res;
@@ -1145,13 +1206,75 @@
     document.documentElement.style.setProperty("--brand-accent-soft", `rgba(${r}, ${g}, ${b}, 0.12)`);
   }
 
+  function isTabAllowedForRole(tabId) {
+    const auth = state.auth || {};
+    if (!auth.authenticated || auth.role === "guest") {
+      return tabId === "tab-simulator" || tabId === "tab-checkout";
+    }
+    if (auth.role === "admin") {
+      return true;
+    }
+    if (tabId === "tab-users") return false;
+    if (tabId === "tab-integrations") return Boolean(auth.canViewIntegrations);
+    return true;
+  }
+
+  function applyAuthVisibility() {
+    const auth = state.auth || {};
+    const isAuthed = Boolean(auth.authenticated);
+    const isAdmin = auth.role === "admin";
+    const canSeeInteg = isAdmin || (isAuthed && Boolean(auth.canViewIntegrations));
+
+    document.querySelectorAll(".nav-item[data-tab]").forEach((btn) => {
+      const tab = btn.dataset.tab;
+      let visible = false;
+      if (!isAuthed) {
+        visible = tab === "tab-simulator" || tab === "tab-checkout";
+      } else if (tab === "tab-users") {
+        visible = isAdmin;
+      } else if (tab === "tab-integrations") {
+        visible = canSeeInteg;
+      } else {
+        visible = true;
+      }
+      btn.classList.toggle("hidden", !visible);
+    });
+
+    if ($("topbarReadinessPills")) $("topbarReadinessPills").classList.toggle("hidden", !isAuthed);
+    if ($("topbarAgentControl")) $("topbarAgentControl").classList.toggle("hidden", !isAuthed);
+    if ($("lockSecretBtn")) $("lockSecretBtn").classList.toggle("hidden", !isAuthed);
+    if ($("topbarAuthBtn")) $("topbarAuthBtn").classList.toggle("hidden", isAuthed);
+    if ($("sidebarSignInBtn")) $("sidebarSignInBtn").classList.toggle("hidden", isAuthed);
+    if ($("topbarOrderBtn")) $("topbarOrderBtn").classList.remove("hidden");
+    if ($("guestOrderBanner")) $("guestOrderBanner").classList.toggle("hidden", isAuthed);
+
+    const pill = $("sidebarAuthPill");
+    if (pill) {
+      if (!isAuthed) {
+        pill.textContent = "Demo Visitor · Free Test";
+      } else if (isAdmin) {
+        pill.textContent = `🛡️ Owner Admin (${auth.user?.username || "admin"})`;
+      } else {
+        pill.textContent = `👤 Client: ${auth.user?.displayName || auth.user?.username || "Account"}`;
+      }
+    }
+
+    if (!isTabAllowedForRole(state.activeTab)) {
+      switchTab(isAuthed ? "tab-overview" : "tab-simulator");
+    }
+  }
+
   function switchTab(tabId) {
-    state.activeTab = tabId;
+    let targetTab = tabId;
+    if (!isTabAllowedForRole(targetTab)) {
+      targetTab = state.auth?.authenticated ? "tab-overview" : "tab-simulator";
+    }
+    state.activeTab = targetTab;
     document.querySelectorAll(".tab-panel").forEach((p) => {
-      p.classList.toggle("active", p.id === tabId);
+      p.classList.toggle("active", p.id === targetTab);
     });
     document.querySelectorAll(".nav-item").forEach((btn) => {
-      const isMatch = btn.dataset.tab === tabId;
+      const isMatch = btn.dataset.tab === targetTab;
       btn.classList.toggle("active", isMatch);
       if (isMatch) {
         const span = btn.querySelector("[data-i18n]");
@@ -1159,11 +1282,17 @@
       }
     });
     closeMobileSidebar();
-    if (tabId === "tab-delivery" && state.tariffs.length === 0) {
+    if (targetTab === "tab-checkout") {
+      updateCheckoutSummary();
+    }
+    if (targetTab === "tab-delivery" && state.tariffs.length === 0) {
       loadTariffs().catch(() => {});
     }
-    if (tabId === "tab-orders") {
+    if (targetTab === "tab-orders") {
       loadOrdersAndLogs().catch(() => {});
+    }
+    if (targetTab === "tab-users" && state.auth?.role === "admin") {
+      loadUsers().catch(() => {});
     }
   }
 
@@ -1564,6 +1693,14 @@
     $("brandUiLanguage").value = brand.uiLanguage || "en";
     $("brandPrivacyText").value = brand.privacyPolicyText || "";
     $("brandDataDeletionText").value = brand.dataDeletionText || "";
+
+    // Auth & Public Checkout settings (Owner Admin)
+    const authCfg = cfg.auth || {};
+    if ($("authHideIntegrations")) $("authHideIntegrations").checked = authCfg.hideIntegrationsForClients !== false;
+    if ($("authPublicDemo")) $("authPublicDemo").checked = authCfg.publicDemoEnabled !== false;
+    if ($("authBaridiMobWhatsapp")) $("authBaridiMobWhatsapp").value = authCfg.baridiMobWhatsapp || "0652333066";
+    if ($("authAdminUsername")) $("authAdminUsername").value = authCfg.adminUsername || "admin";
+    if ($("authBaridiMobNote")) $("authBaridiMobNote").value = authCfg.baridiMobNote || "";
   }
 
   function renderProducts() {
@@ -2186,7 +2323,9 @@
         o.name,
         o.phone,
         o.wilaya,
+        o.commune,
         o.location,
+        o.paymentMethod,
         o.productName,
         o.rawText,
       ]
@@ -2201,17 +2340,27 @@
       return;
     }
 
+    const isOwner = state.auth?.role === "admin";
     tbody.innerHTML = filtered
       .map((o) => {
         const st = o.status || "new";
         const timeStr = o.timestamp ? new Date(o.timestamp).toLocaleString() : "";
         const ch = (o.channel || "dm").toUpperCase();
-        const loc = [o.wilaya, o.location].filter(Boolean).join(" — ") || "—";
+        const payLabel =
+          o.paymentMethod === "baridi_mob"
+            ? '<span class="pill-badge is-warn">BaridiMob</span>'
+            : o.paymentMethod === "cod"
+            ? '<span class="pill-badge is-ok">COD</span>'
+            : "";
+        const loc = [o.wilaya, o.location || o.commune].filter(Boolean).join(" — ") || "—";
         const trackLabel = o.trackingNumber ? escapeHtml(o.trackingNumber) : "—";
+        const makeAcctBtn = isOwner
+          ? `<button type="button" class="btn btn-secondary btn-sm js-make-account" title="Create Client Username &amp; Password">👤</button>`
+          : "";
         return `
         <tr data-order-id="${escapeHtml(o.id)}">
           <td class="mono">${escapeHtml(timeStr)}</td>
-          <td><span class="pill-badge">${escapeHtml(ch)}</span></td>
+          <td><span class="pill-badge">${escapeHtml(ch)}</span> ${payLabel}</td>
           <td class="mono">${trackLabel}</td>
           <td>${escapeHtml(o.name || "—")}</td>
           <td class="mono">${escapeHtml(o.phone || "—")}</td>
@@ -2230,6 +2379,7 @@
           </td>
           <td>
             <div class="btn-row" style="gap:6px;flex-wrap:nowrap;">
+              ${makeAcctBtn}
               <button type="button" class="btn btn-secondary btn-sm js-track-order" title="Check Live Courier Status">📍 Track</button>
               <button type="button" class="btn btn-secondary btn-sm js-edit-order" title="Edit / Add Tracking Code">✏️</button>
               <button type="button" class="btn btn-danger-outline btn-sm js-del-order">${escapeHtml(t("common.delete"))}</button>
@@ -2242,6 +2392,25 @@
     tbody.querySelectorAll("tr[data-order-id]").forEach((row) => {
       const id = row.dataset.orderId;
       const orderObj = state.orders.find((o) => o.id === id);
+      row.querySelector(".js-make-account")?.addEventListener("click", () => {
+        if (!orderObj) return;
+        const suggestedUser = String(orderObj.name || "client")
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "_")
+          .replace(/^_+|_+$/g, "")
+          .slice(0, 14) || "client";
+        const suffix = String(orderObj.phone || "").replace(/\D/g, "").slice(-4) || Math.floor(100 + Math.random() * 900);
+        if ($("newUserUsername")) $("newUserUsername").value = `${suggestedUser}_${suffix}`;
+        if ($("newUserPassword")) $("newUserPassword").value = `ayma${suffix}`;
+        if ($("newUserDisplayName")) $("newUserDisplayName").value = orderObj.name || "";
+        if ($("newUserPhone")) $("newUserPhone").value = orderObj.phone || "";
+        if ($("newUserNotes")) {
+          $("newUserNotes").value = `${orderObj.paymentMethod === "baridi_mob" ? "BaridiMob" : "COD"} - ${orderObj.wilaya || ""}`.trim();
+        }
+        switchTab("tab-users");
+        $("newUserUsername")?.focus();
+        showToast("Pre-filled client account from order!", "info");
+      });
       row.querySelector(".js-order-status")?.addEventListener("change", async (e) => {
         try {
           await apiJson(`/api/orders/${encodeURIComponent(id)}`, {
@@ -2597,6 +2766,275 @@
     }
   }
 
+  function renderCheckoutForm() {
+    const store = state.publicStore || {};
+    const products = (store.products && store.products.length ? store.products : state.config?.products) || [];
+    const activeProducts = products.filter((p) => p.active !== false);
+    const tariffs = (store.tariffs && store.tariffs.length ? store.tariffs : state.tariffs) || [];
+    const currency = store.pricing?.currencyLabel || state.config?.pricing?.currencyLabel || "DA";
+
+    const prodSel = $("checkoutProductId");
+    if (prodSel) {
+      const prev = prodSel.value;
+      if (activeProducts.length === 0) {
+        prodSel.innerHTML = `<option value="">AY-MA Product — ${state.config?.pricing?.defaultPrice || 0} ${escapeHtml(currency)}</option>`;
+      } else {
+        prodSel.innerHTML = activeProducts
+          .map(
+            (p) =>
+              `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} — ${escapeHtml(p.price)} ${escapeHtml(currency)}</option>`
+          )
+          .join("");
+        const matchPrev = activeProducts.find((p) => p.id === prev);
+        const defProd = activeProducts.find((p) => p.isDefault) || activeProducts[0];
+        prodSel.value = (matchPrev || defProd).id;
+      }
+    }
+
+    const wilayaSel = $("checkoutWilaya");
+    if (wilayaSel && tariffs.length > 0) {
+      const prevW = wilayaSel.value;
+      const sorted = [...tariffs].sort((a, b) => Number(a.code) - Number(b.code));
+      wilayaSel.innerHTML = sorted
+        .map((z) => {
+          const codePad = String(z.code).padStart(2, "0");
+          const label = z.nameFr
+            ? `${codePad} - ${z.nameFr}${z.nameAr ? ` (${z.nameAr})` : ""}`
+            : `${codePad} - ${z.nameAr}`;
+          return `<option value="${escapeHtml(String(z.code))}">${escapeHtml(label)}</option>`;
+        })
+        .join("");
+      const matchW = prevW && sorted.find((z) => String(z.code) === String(prevW));
+      const algerW = sorted.find((z) => Number(z.code) === 16) || sorted[0];
+      wilayaSel.value = String((matchW || algerW).code);
+    }
+
+    const waNum = store.checkout?.baridiMobWhatsapp || state.config?.auth?.baridiMobWhatsapp || "0652333066";
+    if ($("checkoutWaInline")) $("checkoutWaInline").textContent = waNum;
+    if ($("checkoutSuccessWaNum")) $("checkoutSuccessWaNum").textContent = waNum;
+    if ($("baridiMobNoteText") && store.checkout?.baridiMobNote) {
+      $("baridiMobNoteText").textContent = store.checkout.baridiMobNote;
+    }
+    if ($("checkoutCourierText")) {
+      $("checkoutCourierText").textContent =
+        store.delivery?.courierName || state.config?.delivery?.courierName || "DHD Livraison";
+    }
+
+    updateCheckoutSummary();
+  }
+
+  function updateCheckoutSummary() {
+    const store = state.publicStore || {};
+    const products = (store.products && store.products.length ? store.products : state.config?.products) || [];
+    const tariffs = (store.tariffs && store.tariffs.length ? store.tariffs : state.tariffs) || [];
+    const currency = store.pricing?.currencyLabel || state.config?.pricing?.currencyLabel || "DA";
+    const deskUnavail = store.delivery?.deskUnavailableLabel || state.config?.delivery?.deskUnavailableLabel || "غير متوفر";
+    const deliveryEnabled = store.delivery?.enabled ?? state.config?.delivery?.enabled ?? true;
+
+    const prodId = $("checkoutProductId")?.value || "";
+    const prod = products.find((p) => p.id === prodId) || products.find((p) => p.isDefault) || products[0];
+    const unitPrice = Number(prod?.price ?? store.pricing?.defaultPrice ?? state.config?.pricing?.defaultPrice ?? 0);
+    const qtyRaw = Number($("checkoutQty")?.value || 1);
+    const qty = qtyRaw > 0 ? Math.min(99, Math.round(qtyRaw)) : 1;
+
+    const wilayaCode = Number($("checkoutWilaya")?.value || 16);
+    const zone = tariffs.find((z) => Number(z.code) === wilayaCode) || tariffs[0] || null;
+
+    const homeFee = zone && deliveryEnabled ? Number(zone.homePrice || 0) : 0;
+    const deskAvailable = zone && zone.deskPrice !== null && zone.deskPrice !== undefined;
+    const deskFee = deskAvailable && deliveryEnabled ? Number(zone.deskPrice || 0) : null;
+
+    if ($("checkoutHomeFeeHint")) {
+      $("checkoutHomeFeeHint").textContent = deliveryEnabled ? `${homeFee} ${currency}` : `0 ${currency}`;
+    }
+    if ($("checkoutDeskFeeHint")) {
+      $("checkoutDeskFeeHint").textContent = deskAvailable ? `${deskFee} ${currency}` : deskUnavail;
+    }
+
+    const deskRadio = document.querySelector('input[name="checkoutDeliveryType"][value="desk"]');
+    const homeRadio = document.querySelector('input[name="checkoutDeliveryType"][value="home"]');
+    if (deskRadio) {
+      deskRadio.disabled = !deskAvailable;
+      if (!deskAvailable && deskRadio.checked && homeRadio) {
+        homeRadio.checked = true;
+      }
+    }
+
+    document.querySelectorAll("#checkoutDeliveryPills .choice-card").forEach((card) => {
+      const inp = card.querySelector("input");
+      card.classList.toggle("active", Boolean(inp && inp.checked));
+    });
+
+    const payMethod = document.querySelector('input[name="checkoutPaymentMethod"]:checked')?.value || "cod";
+    document.querySelectorAll("#checkoutPaymentPills .choice-card").forEach((card) => {
+      const inp = card.querySelector("input");
+      card.classList.toggle("active", Boolean(inp && inp.checked));
+    });
+    if ($("baridiMobInfoBanner")) {
+      $("baridiMobInfoBanner").classList.toggle("hidden", payMethod !== "baridi_mob");
+    }
+
+    const delType = document.querySelector('input[name="checkoutDeliveryType"]:checked')?.value === "desk" ? "desk" : "home";
+    const subtotal = unitPrice * qty;
+    const activeDelFee = !deliveryEnabled ? 0 : delType === "desk" && deskFee !== null ? deskFee : homeFee;
+    const total = subtotal + activeDelFee;
+
+    if ($("checkoutSubtotalText")) $("checkoutSubtotalText").textContent = `${subtotal} ${currency}`;
+    if ($("checkoutDeliveryFeeText")) $("checkoutDeliveryFeeText").textContent = `${activeDelFee} ${currency}`;
+    if ($("checkoutTotalText")) $("checkoutTotalText").textContent = `${total} ${currency}`;
+  }
+
+  async function loadPublicStore() {
+    const store = await apiJson("/api/public/store", { silentAuth: true });
+    state.publicStore = store;
+    if (store.brand?.primaryColor) {
+      applyBrandColor(store.brand.primaryColor);
+    }
+    const brandNameEl = $("sidebarBrandName");
+    const brandSubEl = $("sidebarBrandSub");
+    if (brandNameEl && store.brand?.agentName) {
+      brandNameEl.textContent = store.brand.agentName;
+    }
+    if (brandSubEl && store.brand?.storeName) {
+      brandSubEl.textContent = store.brand.storeName;
+    }
+    renderCheckoutForm();
+    return store;
+  }
+
+  function renderUsersTable() {
+    const tbody = $("usersTableBody");
+    if (!tbody) return;
+    if (!state.users || state.users.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="7" class="card-desc">No client accounts created yet. Use the form above after receiving an order!</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = state.users
+      .map((u) => {
+        const lastLoginStr = u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString() : "Never";
+        const integBadge = u.canViewIntegrations
+          ? '<span class="pill-badge is-ok">Visible</span>'
+          : '<span class="pill-badge">Hidden</span>';
+        const statusBadge =
+          u.active !== false
+            ? '<span class="pill-badge is-ok">Active</span>'
+            : '<span class="pill-badge is-warn">Paused</span>';
+        return `
+        <tr data-user-id="${escapeHtml(u.id)}">
+          <td class="mono"><strong>${escapeHtml(u.username)}</strong></td>
+          <td>
+            <div>${escapeHtml(u.displayName || u.username)}</div>
+            ${u.notes ? `<div class="field-hint">${escapeHtml(u.notes)}</div>` : ""}
+          </td>
+          <td class="mono">${escapeHtml(u.phone || "—")}</td>
+          <td>
+            <button type="button" class="btn btn-secondary btn-sm js-toggle-user-integ" title="Toggle APIs &amp; Integrations visibility">${integBadge}</button>
+          </td>
+          <td>${statusBadge}</td>
+          <td class="mono">${escapeHtml(lastLoginStr)}</td>
+          <td>
+            <div class="btn-row" style="gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-secondary btn-sm js-toggle-user-active">${u.active !== false ? "Pause" : "Activate"}</button>
+              <button type="button" class="btn btn-secondary btn-sm js-open-reset-pw">🔑 Reset PW</button>
+              <button type="button" class="btn btn-danger-outline btn-sm js-del-user">${escapeHtml(t("common.delete"))}</button>
+            </div>
+            <div class="btn-row js-reset-pw-wrap hidden" style="margin-top:6px;">
+              <input type="text" class="input input-sm mono js-reset-pw-input" placeholder="New password (min 4 chars)" style="min-width:160px;" />
+              <button type="button" class="btn btn-primary btn-sm js-save-reset-pw">Save</button>
+              <button type="button" class="btn btn-ghost btn-sm js-cancel-reset-pw">✕</button>
+            </div>
+          </td>
+        </tr>`;
+      })
+      .join("");
+
+    tbody.querySelectorAll("tr[data-user-id]").forEach((row) => {
+      const id = row.dataset.userId;
+      const u = state.users.find((x) => x.id === id);
+      if (!u) return;
+
+      row.querySelector(".js-toggle-user-integ")?.addEventListener("click", async () => {
+        try {
+          await apiJson(`/api/users/${encodeURIComponent(id)}`, {
+            method: "PATCH",
+            body: JSON.stringify({ canViewIntegrations: !u.canViewIntegrations }),
+          });
+          await loadUsers();
+          showToast("Client APIs visibility updated", "success");
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      });
+
+      row.querySelector(".js-toggle-user-active")?.addEventListener("click", async () => {
+        try {
+          await apiJson(`/api/users/${encodeURIComponent(id)}`, {
+            method: "PATCH",
+            body: JSON.stringify({ active: u.active === false }),
+          });
+          await loadUsers();
+          showToast(`Account "${u.username}" ${u.active === false ? "activated" : "paused"}`, "success");
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      });
+
+      const resetWrap = row.querySelector(".js-reset-pw-wrap");
+      const resetInp = row.querySelector(".js-reset-pw-input");
+      row.querySelector(".js-open-reset-pw")?.addEventListener("click", () => {
+        if (!resetWrap) return;
+        resetWrap.classList.remove("hidden");
+        resetInp?.focus();
+      });
+      row.querySelector(".js-cancel-reset-pw")?.addEventListener("click", () => {
+        if (resetWrap) resetWrap.classList.add("hidden");
+        if (resetInp) resetInp.value = "";
+      });
+      row.querySelector(".js-save-reset-pw")?.addEventListener("click", async () => {
+        const nextPw = String(resetInp?.value || "").trim();
+        if (nextPw.length < 4) {
+          showToast("Password must be at least 4 characters", "error");
+          return;
+        }
+        try {
+          await apiJson(`/api/users/${encodeURIComponent(id)}`, {
+            method: "PATCH",
+            body: JSON.stringify({ password: nextPw }),
+          });
+          if (resetWrap) resetWrap.classList.add("hidden");
+          if (resetInp) resetInp.value = "";
+          showToast(`Password updated for "${u.username}"`, "success");
+        } catch (err) {
+          showToast(err.message, "error");
+        }
+      });
+
+      row.querySelector(".js-del-user")?.addEventListener("click", () => {
+        openConfirm({
+          title: t("common.delete"),
+          message: `Delete client account "${u.username}"?`,
+          onConfirm: async () => {
+            try {
+              await apiJson(`/api/users/${encodeURIComponent(id)}`, { method: "DELETE" });
+              await loadUsers();
+              showToast(`Deleted "${u.username}"`, "success");
+            } catch (err) {
+              showToast(err.message, "error");
+            }
+          },
+        });
+      });
+    });
+  }
+
+  async function loadUsers() {
+    if (state.auth?.role !== "admin") return;
+    const res = await apiJson("/api/users", { silentAuth: true });
+    state.users = res.users || [];
+    renderUsersTable();
+  }
+
   async function loadAll() {
     const [status, config, voiceCatalog] = await Promise.all([
       apiJson("/api/status"),
@@ -2619,11 +3057,46 @@
     renderVoiceList();
     applyLanguage(state.lang);
 
-    if (config.integrations?.geminiApiKey) {
+    if (state.auth?.canViewIntegrations && config.integrations?.geminiApiKey) {
       fetchGeminiModelsForKey({ silent: true });
     }
 
-    await Promise.all([loadTariffs(), loadOrdersAndLogs()]);
+    const tasks = [loadTariffs(), loadOrdersAndLogs()];
+    if (state.auth?.role === "admin") {
+      tasks.push(loadUsers().catch(() => {}));
+    }
+    await Promise.all(tasks);
+    renderCheckoutForm();
+  }
+
+  async function bootstrapApp() {
+    const me = await apiJson("/api/auth/me", { silentAuth: true }).catch(() => ({
+      authenticated: false,
+      role: "guest",
+      canViewIntegrations: false,
+      publicDemoEnabled: true,
+      hasAdminConfigured: false,
+      authEnforced: false,
+      user: null,
+    }));
+    state.auth = me;
+
+    await loadPublicStore().catch(() => {});
+    applyAuthVisibility();
+
+    if (me.authenticated) {
+      await loadAll();
+      if (!isTabAllowedForRole(state.activeTab)) {
+        switchTab("tab-overview");
+      }
+    } else {
+      if (state.activeTab !== "tab-checkout") {
+        switchTab("tab-simulator");
+      }
+      if (me.publicDemoEnabled === false) {
+        openUnlockModal("");
+      }
+    }
   }
 
   function readIntegrationsForm() {
@@ -2865,25 +3338,73 @@
       applyTheme(state.theme === "dark" ? "light" : "dark");
     });
 
-    // Unlock & Lock
+    // Sign In, Setup Owner Admin & Sign Out
+    $("sidebarSignInBtn")?.addEventListener("click", () => openUnlockModal("", { setupMode: false }));
+    $("topbarAuthBtn")?.addEventListener("click", () => openUnlockModal("", { setupMode: false }));
+    $("demoGoSignInBtn")?.addEventListener("click", () => openUnlockModal("", { setupMode: false }));
+    $("closeUnlockModalBtn")?.addEventListener("click", closeUnlockModal);
+    $("switchToAdminSetupBtn")?.addEventListener("click", () => openUnlockModal("", { setupMode: true }));
+
+    $("topbarOrderBtn")?.addEventListener("click", () => switchTab("tab-checkout"));
+    $("demoGoCheckoutBtn")?.addEventListener("click", () => switchTab("tab-checkout"));
+    $("checkoutBackToSimBtn")?.addEventListener("click", () => switchTab("tab-simulator"));
+
     $("unlockForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const secret = $("unlockSecretInput").value.trim();
-      if (!secret) return;
-      localStorage.setItem(STORAGE_SECRET, secret);
+      const username = ($("loginUsernameInput")?.value || "").trim();
+      const secretOrPw = $("unlockSecretInput").value.trim();
+      if (!secretOrPw) return;
+
       try {
-        await loadAll();
-        closeUnlockModal();
-        showToast("Dashboard unlocked", "success");
-      } catch {
-        localStorage.removeItem(STORAGE_SECRET);
-        openUnlockModal("Invalid ADMIN_SECRET. Please check and try again.");
+        if (state.authSetupMode) {
+          const res = await apiJson("/api/auth/setup-admin", {
+            method: "POST",
+            silentAuth: true,
+            body: JSON.stringify({ username: username || "admin", password: secretOrPw }),
+          });
+          localStorage.removeItem(STORAGE_SECRET);
+          setAuthToken(res.token);
+          closeUnlockModal();
+          state.activeTab = "tab-overview";
+          await bootstrapApp();
+          switchTab("tab-overview");
+          showToast("Owner Admin account created & APIs secured!", "success");
+        } else {
+          const res = await apiJson("/api/auth/login", {
+            method: "POST",
+            silentAuth: true,
+            body: JSON.stringify({ username, password: secretOrPw }),
+          });
+          localStorage.removeItem(STORAGE_SECRET);
+          setAuthToken(res.token);
+          closeUnlockModal();
+          state.activeTab = "tab-overview";
+          await bootstrapApp();
+          switchTab("tab-overview");
+          const who = res.user?.displayName || res.user?.username || (res.role === "admin" ? "Owner Admin" : "Client");
+          showToast(`Welcome, ${who}!`, "success");
+        }
+      } catch (err) {
+        const msg = err?.message && !String(err.message).includes("401")
+          ? err.message
+          : "Invalid username or password. Please try again.";
+        openUnlockModal(msg, { setupMode: state.authSetupMode });
       }
     });
 
-    $("lockSecretBtn").addEventListener("click", () => {
+    $("lockSecretBtn").addEventListener("click", async () => {
       localStorage.removeItem(STORAGE_SECRET);
-      openUnlockModal("");
+      setAuthToken("");
+      await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+      state.config = null;
+      state.status = null;
+      state.orders = [];
+      state.logs = [];
+      state.users = [];
+      state.activeTab = "tab-simulator";
+      await bootstrapApp();
+      switchTab("tab-simulator");
+      showToast("Signed out — back to Public Simulator", "info");
     });
 
     // Confirm modal
@@ -3863,6 +4384,128 @@
         showToast(err.message, "error");
       }
     });
+
+    // Public Storefront Order / Checkout (COD & BaridiMob)
+    $("checkoutProductId")?.addEventListener("change", updateCheckoutSummary);
+    $("checkoutQty")?.addEventListener("input", updateCheckoutSummary);
+    $("checkoutWilaya")?.addEventListener("change", updateCheckoutSummary);
+    document.querySelectorAll('input[name="checkoutDeliveryType"], input[name="checkoutPaymentMethod"]').forEach((inp) => {
+      inp.addEventListener("change", updateCheckoutSummary);
+    });
+
+    $("publicCheckoutForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = $("checkoutSubmitBtn");
+      if (btn) btn.disabled = true;
+      try {
+        const deliveryType =
+          document.querySelector('input[name="checkoutDeliveryType"]:checked')?.value === "desk"
+            ? "desk"
+            : "home";
+        const paymentMethod =
+          document.querySelector('input[name="checkoutPaymentMethod"]:checked')?.value === "baridi_mob"
+            ? "baridi_mob"
+            : "cod";
+        const payload = {
+          productId: $("checkoutProductId")?.value || "",
+          qty: Number($("checkoutQty")?.value || 1),
+          name: ($("checkoutName")?.value || "").trim(),
+          phone: ($("checkoutPhone")?.value || "").trim(),
+          wilayaCode: Number($("checkoutWilaya")?.value || 0),
+          commune: ($("checkoutCommune")?.value || "").trim(),
+          deliveryType,
+          paymentMethod,
+        };
+        const res = await apiJson("/api/public/order", {
+          method: "POST",
+          silentAuth: true,
+          body: JSON.stringify(payload),
+        });
+        const ord = res.order || {};
+        $("publicCheckoutForm")?.classList.add("hidden");
+        $("checkoutSuccessBox")?.classList.remove("hidden");
+        if ($("checkoutSuccessRef")) $("checkoutSuccessRef").textContent = ord.reference || "#";
+        if ($("checkoutSuccessDetails")) {
+          const delLabel = ord.deliveryType === "desk" ? "Stop Desk" : "Home Delivery";
+          const payLabel = ord.paymentMethod === "baridi_mob" ? "BaridiMob" : "Cash on Delivery (COD)";
+          $("checkoutSuccessDetails").textContent =
+            `${ord.productName} ×${ord.qty} | ${ord.name} (${ord.phone}) | ${ord.wilaya} — ${ord.commune} (${delLabel}) | ${payLabel} | Total: ${ord.totalPrice} ${ord.currency}`;
+        }
+        const baridiWrap = $("checkoutBaridiActionWrap");
+        if (baridiWrap) {
+          baridiWrap.classList.toggle("hidden", ord.paymentMethod !== "baridi_mob");
+        }
+        if ($("checkoutWhatsappLink") && res.whatsappUrl) {
+          $("checkoutWhatsappLink").href = res.whatsappUrl;
+        }
+        if ($("checkoutSuccessWaNum") && res.whatsappNumber) {
+          $("checkoutSuccessWaNum").textContent = res.whatsappNumber;
+        }
+        if (state.auth?.authenticated) {
+          loadOrdersAndLogs().catch(() => {});
+          refreshStatusOnly().catch(() => {});
+        }
+        showToast("Order submitted!", "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
+
+    $("checkoutAnotherBtn")?.addEventListener("click", () => {
+      $("checkoutSuccessBox")?.classList.add("hidden");
+      $("publicCheckoutForm")?.classList.remove("hidden");
+      $("publicCheckoutForm")?.reset();
+      renderCheckoutForm();
+    });
+
+    // Owner Admin: Auth & Client Accounts
+    $("saveAuthSettingsBtn")?.addEventListener("click", async () => {
+      try {
+        state.config = await apiJson("/api/config", {
+          method: "PUT",
+          body: JSON.stringify({
+            auth: {
+              hideIntegrationsForClients: $("authHideIntegrations")?.checked !== false,
+              publicDemoEnabled: $("authPublicDemo")?.checked !== false,
+              baridiMobWhatsapp: $("authBaridiMobWhatsapp")?.value.trim() || "0652333066",
+              adminUsername: $("authAdminUsername")?.value.trim() || "admin",
+              baridiMobNote: $("authBaridiMobNote")?.value.trim() || "",
+            },
+          }),
+        });
+        await loadPublicStore().catch(() => {});
+        populateConfigForms();
+        showToast("Auth & checkout settings saved", "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+
+    $("createUserForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const username = ($("newUserUsername")?.value || "").trim();
+      const password = ($("newUserPassword")?.value || "").trim();
+      try {
+        const res = await apiJson("/api/users", {
+          method: "POST",
+          body: JSON.stringify({
+            username,
+            password,
+            displayName: ($("newUserDisplayName")?.value || "").trim(),
+            phone: ($("newUserPhone")?.value || "").trim(),
+            notes: ($("newUserNotes")?.value || "").trim(),
+            canViewIntegrations: Boolean($("newUserCanViewInteg")?.checked),
+          }),
+        });
+        $("createUserForm")?.reset();
+        await loadUsers();
+        showToast(`Created login "${res.user?.username}" (PW: ${password})`, "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
   }
 
   async function init() {
@@ -3873,7 +4516,7 @@
     applyLanguage(state.lang);
 
     try {
-      await loadAll();
+      await bootstrapApp();
     } catch (err) {
       if (!String(err.message).includes("401")) {
         showToast(`Failed to load dashboard: ${err.message}`, "error");

@@ -69,6 +69,13 @@ import {
   resolveVoiceForReply,
   verifyMetaSignature,
 } from "./webhookHandler.js";
+import {
+  UserStore,
+  hashPassword,
+  signSessionToken,
+  verifyPassword,
+  verifySessionToken,
+} from "./auth.js";
 
 function escapeHtml(str) {
   return String(str ?? "").replace(/[&<>"']/g, (m) => ({
@@ -88,6 +95,29 @@ function csvCell(val) {
   return s;
 }
 
+function stripConfigSecrets(cfg, { stripIntegrations = true } = {}) {
+  const copy = JSON.parse(JSON.stringify(cfg || {}));
+  if (copy.auth) {
+    copy.auth.adminPasswordHash = "";
+    copy.auth.sessionSecret = "";
+  }
+  if (stripIntegrations && copy.integrations) {
+    copy.integrations.adminSecret = "";
+    copy.integrations.metaAppSecret = "";
+    copy.integrations.metaPageAccessToken = "";
+    copy.integrations.metaIgAccessToken = "";
+    copy.integrations.geminiApiKey = "";
+    copy.integrations.openaiApiKey = "";
+    copy.integrations.azureSpeechKey = "";
+    copy.integrations.elevenLabsApiKey = "";
+    if (copy.integrations.courierApi) {
+      copy.integrations.courierApi.apiId = "";
+      copy.integrations.courierApi.apiToken = "";
+    }
+  }
+  return copy;
+}
+
 export function createApp({
   configPath = CONFIG_PATH,
   audioDir = AUDIO_DIR,
@@ -103,6 +133,10 @@ export function createApp({
       ordersPath: dataDir ? path.join(dataDir, "orders.json") : null,
       logsPath: dataDir ? path.join(dataDir, "logs.json") : null,
     });
+  const userStore = new UserStore({
+    usersPath: dataDir ? path.join(dataDir, "users.json") : null,
+  });
+  const fallbackSigningSecret = crypto.randomBytes(32).toString("hex");
 
   const app = express();
 
@@ -121,16 +155,136 @@ export function createApp({
     return { config, envSettings };
   }
 
-  function requireAdminIfConfigured(req, res, next) {
-    const { envSettings } = getContext();
-    if (!envSettings.adminSecret) return next();
-    const headerSecret =
-      req.headers["x-admin-secret"] ||
-      (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
-    if (headerSecret === envSettings.adminSecret) {
-      return next();
+  function getSigningSecret(config, envSettings) {
+    return (
+      envSettings.adminSecret ||
+      config.auth?.sessionSecret ||
+      fallbackSigningSecret
+    );
+  }
+
+  function hasAuthLock(config, envSettings) {
+    return Boolean(
+      envSettings.adminSecret ||
+        config.auth?.adminPasswordHash ||
+        userStore.listUsers().length > 0
+    );
+  }
+
+  function resolveAuth(req) {
+    const { config, envSettings } = getContext();
+    const headerSecret = String(req.headers["x-admin-secret"] || "").trim();
+    const bearer = String(req.headers.authorization || "")
+      .replace(/^Bearer\s+/i, "")
+      .trim();
+    const token = String(req.headers["x-auth-token"] || "").trim() || bearer;
+
+    if (
+      envSettings.adminSecret &&
+      (headerSecret === envSettings.adminSecret || bearer === envSettings.adminSecret)
+    ) {
+      return {
+        authenticated: true,
+        role: "admin",
+        canViewIntegrations: true,
+        user: {
+          id: "admin",
+          username: config.auth?.adminUsername || "admin",
+          displayName: "Owner (Admin)",
+          role: "admin",
+          canViewIntegrations: true,
+        },
+      };
     }
-    return res.status(401).json({ error: "Unauthorized: invalid ADMIN_SECRET" });
+
+    if (token) {
+      const decoded = verifySessionToken(
+        token,
+        getSigningSecret(config, envSettings)
+      );
+      if (decoded?.role === "admin") {
+        return {
+          authenticated: true,
+          role: "admin",
+          canViewIntegrations: true,
+          user: {
+            id: "admin",
+            username: decoded.username || config.auth?.adminUsername || "admin",
+            displayName: "Owner (Admin)",
+            role: "admin",
+            canViewIntegrations: true,
+          },
+        };
+      }
+      if (decoded?.userId) {
+        const u = userStore.findById(decoded.userId);
+        if (u && u.active !== false) {
+          const allowInteg =
+            u.role === "admin" ||
+            (config.auth?.hideIntegrationsForClients === false
+              ? true
+              : Boolean(u.canViewIntegrations));
+          return {
+            authenticated: true,
+            role: u.role === "admin" ? "admin" : "customer",
+            canViewIntegrations: allowInteg,
+            user: {
+              ...userStore.sanitizeUser(u),
+              canViewIntegrations: allowInteg,
+            },
+          };
+        }
+      }
+    }
+
+    return {
+      authenticated: false,
+      role: "guest",
+      canViewIntegrations: false,
+      user: null,
+    };
+  }
+
+  app.use((req, _res, next) => {
+    req.auth = resolveAuth(req);
+    next();
+  });
+
+  function requireAdminIfConfigured(req, res, next) {
+    const { config, envSettings } = getContext();
+    if (!hasAuthLock(config, envSettings)) return next();
+    if (req.auth?.authenticated) return next();
+    return res.status(401).json({ error: "Authentication required" });
+  }
+
+  function requireOwnerAdmin(req, res, next) {
+    const { config, envSettings } = getContext();
+    if (!hasAuthLock(config, envSettings)) return next();
+    if (!req.auth?.authenticated) {
+      return res.status(401).json({ error: "Authentication required" });
+    }
+    if (req.auth.role === "admin") return next();
+    return res.status(403).json({ error: "Forbidden: Owner admin access required" });
+  }
+
+  function requireIntegrationsAccess(req, res, next) {
+    const { config, envSettings } = getContext();
+    if (!hasAuthLock(config, envSettings)) return next();
+    if (!req.auth?.authenticated) {
+      return res.status(401).json({ error: "Authentication required" });
+    }
+    if (req.auth.role === "admin" || req.auth.canViewIntegrations) return next();
+    return res
+      .status(403)
+      .json({ error: "Forbidden: APIs & Integrations is hidden for your account" });
+  }
+
+  function requireDemoOrAuth(req, res, next) {
+    const { config, envSettings } = getContext();
+    if (!hasAuthLock(config, envSettings)) return next();
+    if (config.auth?.publicDemoEnabled !== false) return next();
+    if (req.auth?.authenticated) return next();
+    return res.status(401).json({ error: "Please sign in to use the simulator" });
   }
 
   const storage = multer.diskStorage({
@@ -327,6 +481,387 @@ ${
     return serveAudioFile(audioDir, req.params.filename, res);
   });
 
+  // Public & Authenticated User Info
+  app.get("/api/auth/me", (req, res) => {
+    const { config, envSettings } = getContext();
+    const locked = hasAuthLock(config, envSettings);
+    res.json({
+      authenticated: req.auth?.authenticated || false,
+      role: req.auth?.role || "guest",
+      user: req.auth?.user || null,
+      canViewIntegrations: locked ? Boolean(req.auth?.canViewIntegrations) : true,
+      hasAdminConfigured: Boolean(
+        envSettings.adminSecret || config.auth?.adminPasswordHash
+      ),
+      authEnforced: locked,
+      publicDemoEnabled: config.auth?.publicDemoEnabled !== false,
+      hideIntegrationsForClients: config.auth?.hideIntegrationsForClients !== false,
+      baridiMobWhatsapp: config.auth?.baridiMobWhatsapp || "0652333066",
+      baridiMobNote: config.auth?.baridiMobNote || "",
+    });
+  });
+
+  // First-time Owner Admin Password Setup (only when no admin password or ADMIN_SECRET exists yet)
+  app.post("/api/auth/setup-admin", (req, res) => {
+    const { config, envSettings } = getContext();
+    if (envSettings.adminSecret || config.auth?.adminPasswordHash) {
+      return res.status(403).json({
+        error: "Owner admin account is already configured. Please Sign In.",
+      });
+    }
+    const username = String(req.body?.username || "admin").trim() || "admin";
+    const password = String(req.body?.password || "").trim();
+    if (password.length < 4) {
+      return res
+        .status(400)
+        .json({ error: "Admin password must be at least 4 characters" });
+    }
+    const sessionSecret =
+      config.auth?.sessionSecret || crypto.randomBytes(32).toString("hex");
+    const updated = saveConfig(
+      {
+        auth: {
+          adminUsername: username,
+          adminPasswordHash: hashPassword(password),
+          sessionSecret,
+        },
+      },
+      configPath,
+      audioDir
+    );
+    const token = signSessionToken(
+      { role: "admin", username: updated.auth.adminUsername },
+      sessionSecret
+    );
+    activeStore.addLog({
+      action: "admin_setup",
+      reason: `Owner admin account "${updated.auth.adminUsername}" configured`,
+    });
+    res.json({
+      ok: true,
+      token,
+      role: "admin",
+      canViewIntegrations: true,
+      user: {
+        id: "admin",
+        username: updated.auth.adminUsername,
+        displayName: "Owner (Admin)",
+        role: "admin",
+        canViewIntegrations: true,
+      },
+    });
+  });
+
+  // Sign In (Owner Admin OR Client User)
+  app.post("/api/auth/login", (req, res) => {
+    const { config, envSettings } = getContext();
+    const username = String(req.body?.username || "").trim();
+    const password = String(req.body?.password || "").trim();
+    const secret = String(req.body?.secret || "").trim();
+    const candidatePass = secret || password;
+
+    if (!candidatePass) {
+      return res.status(400).json({ error: "Username and password are required" });
+    }
+
+    const sessionSecret = getSigningSecret(config, envSettings);
+    const adminUser = String(config.auth?.adminUsername || "admin").trim();
+
+    // 1. Check Owner Admin (via ADMIN_SECRET passphrase OR adminPasswordHash)
+    const isAdminPassMatch =
+      (envSettings.adminSecret && candidatePass === envSettings.adminSecret) ||
+      (config.auth?.adminPasswordHash &&
+        (!username || username.toLowerCase() === adminUser.toLowerCase()) &&
+        verifyPassword(candidatePass, config.auth.adminPasswordHash));
+
+    if (isAdminPassMatch) {
+      if (!config.auth?.sessionSecret && !envSettings.adminSecret) {
+        saveConfig(
+          { auth: { sessionSecret } },
+          configPath,
+          audioDir
+        );
+      }
+      const token = signSessionToken(
+        { role: "admin", username: adminUser },
+        sessionSecret
+      );
+      return res.json({
+        ok: true,
+        token,
+        role: "admin",
+        canViewIntegrations: true,
+        user: {
+          id: "admin",
+          username: adminUser,
+          displayName: "Owner (Admin)",
+          role: "admin",
+          canViewIntegrations: true,
+        },
+      });
+    }
+
+    // 2. Check Customer / Client Account
+    if (username) {
+      const u = userStore.findByUsername(username);
+      if (u && verifyPassword(candidatePass, u.passwordHash)) {
+        if (u.active === false) {
+          return res
+            .status(403)
+            .json({ error: "Account is currently paused. Contact administrator." });
+        }
+        if (!config.auth?.sessionSecret && !envSettings.adminSecret) {
+          saveConfig({ auth: { sessionSecret } }, configPath, audioDir);
+        }
+        userStore.markLogin(u.id);
+        const allowInteg =
+          u.role === "admin" ||
+          (config.auth?.hideIntegrationsForClients === false
+            ? true
+            : Boolean(u.canViewIntegrations));
+        const token = signSessionToken(
+          { userId: u.id, username: u.username, role: u.role },
+          sessionSecret
+        );
+        return res.json({
+          ok: true,
+          token,
+          role: u.role === "admin" ? "admin" : "customer",
+          canViewIntegrations: allowInteg,
+          user: {
+            ...userStore.sanitizeUser(u),
+            canViewIntegrations: allowInteg,
+          },
+        });
+      }
+    }
+
+    return res.status(401).json({ error: "Invalid username or password" });
+  });
+
+  app.post("/api/auth/logout", (_req, res) => {
+    res.json({ ok: true });
+  });
+
+  // Owner Admin: Client Accounts CRUD
+  app.get("/api/users", requireOwnerAdmin, (_req, res) => {
+    res.json({ users: userStore.listUsers() });
+  });
+
+  app.post("/api/users", requireOwnerAdmin, (req, res) => {
+    try {
+      const created = userStore.createUser({
+        username: req.body?.username,
+        password: req.body?.password,
+        displayName: req.body?.displayName,
+        phone: req.body?.phone,
+        notes: req.body?.notes,
+        role: "customer",
+        canViewIntegrations: Boolean(req.body?.canViewIntegrations),
+        active: req.body?.active !== false,
+      });
+      activeStore.addLog({
+        action: "user_created",
+        reason: `Created client account "${created.username}" (${created.displayName})`,
+      });
+      res.status(201).json({ ok: true, user: created });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  app.patch("/api/users/:id", requireOwnerAdmin, (req, res) => {
+    try {
+      const updated = userStore.updateUser(req.params.id, req.body || {});
+      if (!updated) return res.status(404).json({ error: "User not found" });
+      res.json({ ok: true, user: updated });
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  app.delete("/api/users/:id", requireOwnerAdmin, (req, res) => {
+    const ok = userStore.deleteUser(req.params.id);
+    if (!ok) return res.status(404).json({ error: "User not found" });
+    res.json({ ok: true });
+  });
+
+  // Public Storefront & Demo Checkout (Safe — no API keys or private orders exposed)
+  app.get("/api/public/store", (_req, res) => {
+    const { config, envSettings } = getContext();
+    const voice = resolveVoiceSource(config, envSettings, audioDir);
+    const ttsProviders = resolveAvailableTtsProviders(envSettings);
+    const vgEnabled = config.messaging?.voiceGenerator?.enabled === true;
+    const activeProducts = (config.products || [])
+      .filter((p) => p.active !== false)
+      .map((p) => ({
+        id: p.id,
+        name: p.name,
+        price: p.price,
+        variants: p.variants || "",
+        description: p.description || "",
+        imageUrl: p.imageUrl || "",
+        isDefault: Boolean(p.isDefault),
+      }));
+
+    res.json({
+      enabled: config.enabled !== false,
+      brand: {
+        agentName: config.brand?.agentName || "AY-MA",
+        storeName: config.brand?.storeName || "AY-MA",
+        storeTagline: config.brand?.storeTagline || "",
+        contactEmail: config.brand?.contactEmail || "",
+        primaryColor: config.brand?.primaryColor || "#0ea5e9",
+        uiLanguage: config.brand?.uiLanguage || "en",
+      },
+      pricing: config.pricing,
+      products: activeProducts,
+      delivery: {
+        enabled: config.delivery?.enabled !== false,
+        courierName: config.delivery?.courierName || "DHD Livraison",
+        deskUnavailableLabel: config.delivery?.deskUnavailableLabel || "غير متوفر",
+      },
+      tariffs: getEffectiveZones(config).filter((z) => z.available !== false),
+      checkout: {
+        baridiMobWhatsapp: config.auth?.baridiMobWhatsapp || "0652333066",
+        baridiMobNote: config.auth?.baridiMobNote || "",
+      },
+      voiceReady:
+        voice.ready || (vgEnabled && Object.values(ttsProviders).some(Boolean)),
+    });
+  });
+
+  app.post("/api/public/order", (req, res) => {
+    const body = req.body || {};
+    const { config } = getContext();
+    const name = String(body.name || "").trim();
+    const phone = String(body.phone || "").trim();
+    const commune = String(body.commune || "").trim();
+    const wilayaCode = Number(body.wilayaCode);
+    const wilayaInput = String(body.wilaya || "").trim();
+    const deliveryType = body.deliveryType === "desk" ? "desk" : "home";
+    const paymentMethod = body.paymentMethod === "baridi_mob" ? "baridi_mob" : "cod";
+    const qty = Number(body.qty) > 0 ? Math.min(99, Math.round(Number(body.qty))) : 1;
+
+    if (!name || name.length < 2) {
+      return res.status(400).json({ error: "Please enter your full name" });
+    }
+    if (!phone || phone.replace(/\D/g, "").length < 8) {
+      return res.status(400).json({ error: "Please enter a valid phone number" });
+    }
+    if (!commune) {
+      return res.status(400).json({ error: "Please enter your commune" });
+    }
+
+    const zones = getEffectiveZones(config);
+    const zone =
+      (Number.isInteger(wilayaCode) && zones.find((z) => Number(z.code) === wilayaCode)) ||
+      (wilayaInput ? findWilayaInText(wilayaInput, { allowBareCode: true, config }) : null);
+    if (!zone) {
+      return res.status(400).json({ error: "Please select your wilaya" });
+    }
+
+    if (deliveryType === "desk" && (zone.deskPrice === null || zone.deskPrice === undefined)) {
+      return res.status(400).json({
+        error: `Stop Desk delivery is not available in ${zone.nameFr || zone.nameAr}. Please choose Home Delivery.`,
+      });
+    }
+
+    const products = Array.isArray(config.products) ? config.products : [];
+    const prod =
+      products.find((p) => p.id && p.id === body.productId) ||
+      getDefaultProduct(config);
+    const unitPrice = Number(prod?.price ?? config.pricing?.defaultPrice ?? 0);
+    const productSubtotal = unitPrice * qty;
+    const deliveryFee =
+      config.delivery?.enabled === false
+        ? 0
+        : Number(deliveryType === "desk" ? zone.deskPrice : zone.homePrice) || 0;
+    const totalPrice = productSubtotal + deliveryFee;
+    const currency = config.pricing?.currencyLabel || "DA";
+    const wilayaLabel = zone.nameFr
+      ? `${String(zone.code).padStart(2, "0")} - ${zone.nameFr} (${zone.nameAr})`
+      : zone.nameAr;
+
+    const order = activeStore.addOrder({
+      channel: "storefront",
+      source: "public_checkout",
+      senderId: `guest_${phone.replace(/\D/g, "")}`,
+      name,
+      phone,
+      wilaya: wilayaLabel,
+      wilayaCode: zone.code,
+      commune,
+      location: `${commune} · ${deliveryType === "desk" ? "Stop Desk" : "Domicile / Home"}`,
+      deliveryType,
+      paymentMethod,
+      productId: prod?.id || "",
+      productName: prod?.name || "AY-MA Product",
+      variant: prod?.variants || "Standard",
+      qty,
+      price: unitPrice,
+      deliveryFee,
+      totalPrice,
+      imageUrl: prod?.imageUrl || "",
+      status: "new",
+      rawText: `${name} | ${phone} | ${wilayaLabel} - ${commune} | ${deliveryType.toUpperCase()} | ${
+        paymentMethod === "baridi_mob" ? "BaridiMob" : "COD"
+      } | Total: ${totalPrice} ${currency}`,
+    });
+
+    activeStore.addLog({
+      channel: "storefront",
+      senderId: phone,
+      product: prod?.name || null,
+      action:
+        paymentMethod === "baridi_mob"
+          ? "storefront_order_baridimob"
+          : "storefront_order_cod",
+      reason: `New ${paymentMethod === "baridi_mob" ? "BaridiMob" : "COD"} order from ${name} (${wilayaLabel} / ${commune}, ${deliveryType}) — ${totalPrice} ${currency}`,
+    });
+
+    const rawWa = String(config.auth?.baridiMobWhatsapp || "0652333066").replace(/\D/g, "");
+    const intlWa = rawWa.startsWith("0")
+      ? `213${rawWa.slice(1)}`
+      : rawWa.startsWith("213")
+      ? rawWa
+      : `213${rawWa}`;
+    const waText = [
+      `Salam! Je veux commander ${prod?.name || "AY-MA"} avec paiement BaridiMob :`,
+      `- Commande: #${order.id.slice(-6)}`,
+      `- Nom: ${name}`,
+      `- Téléphone: ${phone}`,
+      `- Wilaya: ${zone.nameFr || zone.nameAr}`,
+      `- Commune: ${commune}`,
+      `- Livraison: ${deliveryType === "desk" ? "Stop Desk (Bureau)" : "Domicile (Maison)"}`,
+      `- Total: ${totalPrice} ${currency}`,
+      `Merci de m'envoyer les informations BaridiMob.`,
+    ].join("\n");
+    const whatsappUrl = `https://wa.me/${intlWa}?text=${encodeURIComponent(waText)}`;
+
+    res.status(201).json({
+      ok: true,
+      order: {
+        id: order.id,
+        reference: `#${order.id.slice(-6)}`,
+        name: order.name,
+        phone: order.phone,
+        wilaya: order.wilaya,
+        commune: order.commune,
+        deliveryType: order.deliveryType,
+        paymentMethod: order.paymentMethod,
+        productName: order.productName,
+        qty: order.qty,
+        productSubtotal,
+        deliveryFee,
+        totalPrice,
+        currency,
+      },
+      whatsappNumber: config.auth?.baridiMobWhatsapp || "0652333066",
+      whatsappUrl,
+    });
+  });
+
   // Admin API: Status & Readiness
   app.get("/api/status", requireAdminIfConfigured, (req, res) => {
     const { config, envSettings } = getContext();
@@ -382,45 +917,48 @@ ${
             (envSettings.courierApi?.apiToken ||
               envSettings.courierApi?.trackingUrlTemplate)
         ),
-        adminSecretConfigured: Boolean(envSettings.adminSecret),
+        adminSecretConfigured: Boolean(
+          envSettings.adminSecret || config.auth?.adminPasswordHash
+        ),
         aiProvider: aiLabel,
       },
     });
   });
 
   // Admin API: Config CRUD + Export / Import / Reset
-  app.get("/api/config", requireAdminIfConfigured, (_req, res) => {
-    res.json(loadConfig(configPath, audioDir));
+  app.get("/api/config", requireAdminIfConfigured, (req, res) => {
+    const cfg = loadConfig(configPath, audioDir);
+    const locked = hasAuthLock(cfg, getEnvSettings(env, cfg));
+    const canSeeKeys =
+      !locked || req.auth?.role === "admin" || req.auth?.canViewIntegrations;
+    res.json(stripConfigSecrets(cfg, { stripIntegrations: !canSeeKeys }));
   });
 
   app.put("/api/config", requireAdminIfConfigured, (req, res) => {
-    const updated = saveConfig(req.body || {}, configPath, audioDir);
-    res.json(updated);
-  });
-
-  app.get("/api/config/export", requireAdminIfConfigured, (req, res) => {
-    const cfg = loadConfig(configPath, audioDir);
-    const includeSecrets = req.query.includeSecrets === "true";
-    const exported = JSON.parse(JSON.stringify(cfg));
-    if (!includeSecrets && exported.integrations) {
-      exported.integrations.adminSecret = "";
-      exported.integrations.metaAppSecret = "";
-      exported.integrations.metaPageAccessToken = "";
-      exported.integrations.metaIgAccessToken = "";
-      exported.integrations.geminiApiKey = "";
-      exported.integrations.openaiApiKey = "";
-      exported.integrations.azureSpeechKey = "";
-      exported.integrations.elevenLabsApiKey = "";
-      if (exported.integrations.courierApi) {
-        exported.integrations.courierApi.apiId = "";
-        exported.integrations.courierApi.apiToken = "";
+    const current = loadConfig(configPath, audioDir);
+    const envSettings = getEnvSettings(env, current);
+    const locked = hasAuthLock(current, envSettings);
+    const patch = { ...(req.body || {}) };
+    if (locked && req.auth?.role !== "admin") {
+      delete patch.auth;
+      if (!req.auth?.canViewIntegrations) {
+        delete patch.integrations;
       }
     }
-    res.setHeader("Content-Disposition", 'attachment; filename="ay-ma-config.json"');
-    res.json(exported);
+    const updated = saveConfig(patch, configPath, audioDir);
+    const canSeeKeys =
+      !locked || req.auth?.role === "admin" || req.auth?.canViewIntegrations;
+    res.json(stripConfigSecrets(updated, { stripIntegrations: !canSeeKeys }));
   });
 
-  app.post("/api/config/import", requireAdminIfConfigured, (req, res) => {
+  app.get("/api/config/export", requireOwnerAdmin, (req, res) => {
+    const cfg = loadConfig(configPath, audioDir);
+    const includeSecrets = req.query.includeSecrets === "true";
+    res.setHeader("Content-Disposition", 'attachment; filename="ay-ma-config.json"');
+    res.json(stripConfigSecrets(cfg, { stripIntegrations: !includeSecrets }));
+  });
+
+  app.post("/api/config/import", requireOwnerAdmin, (req, res) => {
     const body = req.body;
     if (!body || typeof body !== "object" || Array.isArray(body)) {
       return res.status(400).json({ error: "Invalid configuration JSON" });
@@ -430,10 +968,10 @@ ${
       action: "config_imported",
       reason: "Configuration imported from JSON backup",
     });
-    res.json({ ok: true, config: updated });
+    res.json({ ok: true, config: stripConfigSecrets(updated, { stripIntegrations: false }) });
   });
 
-  app.post("/api/config/reset", requireAdminIfConfigured, (_req, res) => {
+  app.post("/api/config/reset", requireOwnerAdmin, (_req, res) => {
     const defaults = cloneDefaultConfig();
     fs.mkdirSync(path.dirname(configPath), { recursive: true });
     fs.writeFileSync(configPath, JSON.stringify(defaults, null, 2) + "\n", "utf8");
@@ -442,7 +980,7 @@ ${
       action: "config_reset",
       reason: "Configuration reset to clean defaults",
     });
-    res.json({ ok: true, config: fresh });
+    res.json({ ok: true, config: stripConfigSecrets(fresh, { stripIntegrations: false }) });
   });
 
   // Admin API: Toggle Agent On/Off
@@ -463,11 +1001,11 @@ ${
   });
 
   // Courier API Presets & Live Test
-  app.get("/api/courier/presets", requireAdminIfConfigured, (_req, res) => {
+  app.get("/api/courier/presets", requireIntegrationsAccess, (_req, res) => {
     res.json({ presets: Object.values(COURIER_PRESETS) });
   });
 
-  app.post("/api/integrations/courier/test", requireAdminIfConfigured, async (req, res) => {
+  app.post("/api/integrations/courier/test", requireIntegrationsAccess, async (req, res) => {
     const { config } = getContext();
     const overrideCourier =
       req.body?.courierApi && typeof req.body.courierApi === "object"
@@ -488,7 +1026,7 @@ ${
   });
 
   // Admin API: Test Integrations Live (Facebook, Instagram, Gemini, OpenAI, Courier)
-  app.post("/api/integrations/test", requireAdminIfConfigured, async (req, res) => {
+  app.post("/api/integrations/test", requireIntegrationsAccess, async (req, res) => {
     const target = String(req.body?.target || "").toLowerCase();
     const { config } = getContext();
     const overrideInteg =
@@ -733,7 +1271,7 @@ ${
   });
 
   // Admin API: Fetch live available Gemini models for user's API key
-  app.post("/api/integrations/gemini/models", requireAdminIfConfigured, async (req, res) => {
+  app.post("/api/integrations/gemini/models", requireIntegrationsAccess, async (req, res) => {
     const { envSettings } = getContext();
     const apiKey = String(req.body?.geminiApiKey || envSettings.geminiApiKey || "").trim();
     if (!apiKey) {
@@ -1424,8 +1962,12 @@ ${
       "Name",
       "Phone",
       "Wilaya",
+      "Commune",
+      "DeliveryType",
+      "PaymentMethod",
       "Location",
       "Product",
+      "TotalPrice",
       "RawText",
     ];
     const rows = orders.map((o) =>
@@ -1438,8 +1980,12 @@ ${
         o.name || "",
         o.phone || "",
         o.wilaya || "",
+        o.commune || "",
+        o.deliveryType || "",
+        o.paymentMethod || "",
         o.location || "",
         o.productName || "",
+        o.totalPrice || o.price || "",
         o.rawText || "",
       ]
         .map(csvCell)
@@ -1538,7 +2084,7 @@ ${
   });
 
   // Live Chat Simulator
-  app.post("/api/simulate/reset", requireAdminIfConfigured, (req, res) => {
+  app.post("/api/simulate/reset", requireDemoOrAuth, (req, res) => {
     const channel = req.body?.channel;
     if (channel) {
       activeStore.clearConversation(channel, "simulator");
@@ -2047,7 +2593,7 @@ ${
     };
   }
 
-  app.post("/api/simulate", requireAdminIfConfigured, async (req, res) => {
+  app.post("/api/simulate", requireDemoOrAuth, async (req, res) => {
     const { text = "", channel = "instagram", senderGender = "", voiceMode = "default" } =
       req.body || {};
     if (!text || typeof text !== "string" || !text.trim()) {
@@ -2064,7 +2610,7 @@ ${
 
   app.post(
     "/api/simulate/voice",
-    requireAdminIfConfigured,
+    requireDemoOrAuth,
     simVoiceUpload.single("audio"),
     async (req, res) => {
       const channel = String(req.body?.channel || "instagram");

@@ -163,6 +163,16 @@ export const DEFAULT_CONFIG = {
     facebook: true,
     instagram: true,
   },
+  auth: {
+    publicDemoEnabled: true,
+    hideIntegrationsForClients: true,
+    adminUsername: "admin",
+    adminPasswordHash: "",
+    sessionSecret: "",
+    baridiMobWhatsapp: "0652333066",
+    baridiMobNote:
+      "Pour payer par BaridiMob, envoyez un message WhatsApp au 0652333066 pour recevoir les informations de paiement.",
+  },
 };
 
 export function cloneDefaultConfig() {
@@ -658,6 +668,19 @@ export function normalizeConfig(raw = {}, audioDir = AUDIO_DIR) {
     instagram: raw.channels?.instagram !== false,
   };
 
+  const rawAuth = raw.auth && typeof raw.auth === "object" ? raw.auth : {};
+  const auth = {
+    publicDemoEnabled: rawAuth.publicDemoEnabled !== false,
+    hideIntegrationsForClients: rawAuth.hideIntegrationsForClients !== false,
+    adminUsername: String(rawAuth.adminUsername || "admin").trim() || "admin",
+    adminPasswordHash: String(rawAuth.adminPasswordHash || "").trim(),
+    sessionSecret: String(rawAuth.sessionSecret || "").trim(),
+    baridiMobWhatsapp:
+      String(rawAuth.baridiMobWhatsapp || "0652333066").trim() || "0652333066",
+    baridiMobNote:
+      String(rawAuth.baridiMobNote || "").trim() || base.auth.baridiMobNote,
+  };
+
   return {
     enabled: raw.enabled !== false,
     brand,
@@ -667,6 +690,7 @@ export function normalizeConfig(raw = {}, audioDir = AUDIO_DIR) {
     messaging,
     delivery,
     channels,
+    auth,
   };
 }
 
@@ -770,6 +794,10 @@ export function saveConfig(patch, configPath = CONFIG_PATH, audioDir = AUDIO_DIR
     channels: {
       ...current.channels,
       ...(patch.channels && typeof patch.channels === "object" ? patch.channels : {}),
+    },
+    auth: {
+      ...(current.auth || {}),
+      ...(patch.auth && typeof patch.auth === "object" ? patch.auth : {}),
     },
   };
 
