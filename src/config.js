@@ -24,9 +24,9 @@ export const DEFAULT_CONFIG = {
   enabled: true,
   brand: {
     agentName: "AY-MA",
-    storeName: "My Store",
-    storeTagline: "Smart Automated Sales Assistant",
-    contactEmail: "support@example.com",
+    storeName: "AY-MA",
+    storeTagline: "Assistant Commercial IA & Voix Darija pour E-Commerce Algérien",
+    contactEmail: "support@ay-ma.dz",
     primaryColor: "#0ea5e9",
     uiLanguage: "en",
     privacyPolicyText: "",
@@ -68,22 +68,67 @@ export const DEFAULT_CONFIG = {
     currencyLabel: "DA",
     currencyArabic: "دج",
     enableAlfDisplay: true,
-    defaultPrice: 2500,
+    defaultPrice: 3900,
   },
   products: [
     {
       id: "prod_default",
-      name: "Flagship Product",
-      price: 2500,
-      variants: "Standard",
-      description: "Main store item with nationwide cash-on-delivery.",
-      keywords: ["product", "item", "المنتج", "produit"],
+      name: "AY-MA Standard (1 Mois)",
+      price: 3900,
+      variants: "1 Boutique · Messenger & Instagram + Voix Darija + 58 Wilayas",
+      description:
+        "المساعد التجاري الذكي AY-MA يرد أوتوماتيكياً 24/7 على تعليقات ورسائل فيسبوك وإنستغرام بالدارجة الجزائرية (نص + رسائل صوتية بصوت رجل أو امرأة)، يسمع ويفهم فوكالات الزبائن، يحسب أسعار التوصيل لـ 58 ولاية و1541 بلدية، ويتتبع الطلبيات مع DHD وYalidine وZR Express.",
+      keywords: [
+        "ay-ma",
+        "ayma",
+        "product",
+        "item",
+        "standard",
+        "mensuel",
+        "المنتج",
+        "البرنامج",
+        "التطبيق",
+        "اشتراك",
+        "produit",
+        "abonnement",
+        "licence",
+      ],
       priceReplyText: "",
       voiceFile: "",
       voiceUrl: "",
       imageUrl: "",
       active: true,
       isDefault: true,
+    },
+    {
+      id: "prod_ayma_pro",
+      name: "AY-MA Pro (Pack 3 Mois)",
+      price: 9900,
+      variants: "3 Mois · Full AI Manager + Suivi DHD / Yalidine + Règles illimitées",
+      description:
+        "اشتراك 3 أشهر بسعر اقتصادي (3300 دج/شهر فقط) مع كامل مميزات الذكاء الاصطناعي، تحليل المحادثة الكامل، الرد الصوتي بالدارجة الجزائرية، ربط شركات التوصيل، واستخراج الطلبيات CSV.",
+      keywords: ["pro", "3 mois", "trimestre", "pack pro", "برو", "3 أشهر"],
+      priceReplyText: "",
+      voiceFile: "",
+      voiceUrl: "",
+      imageUrl: "",
+      active: true,
+      isDefault: false,
+    },
+    {
+      id: "prod_ayma_vip",
+      name: "AY-MA VIP (Annuel + Installation)",
+      price: 29000,
+      variants: "12 Mois · White-Label + Configuration & Support VIP",
+      description:
+        "باقة سنة كاملة مع تنصيب شامل، تخصيص الهوية والشعار (White-Label)، ربط فيسبوك وإنستغرام والذكاء الاصطناعي وشركة التوصيل مع دعم فني مباشر.",
+      keywords: ["vip", "annuel", "year", "سنة", "سنوي", "عام"],
+      priceReplyText: "",
+      voiceFile: "",
+      voiceUrl: "",
+      imageUrl: "",
+      active: true,
+      isDefault: false,
     },
   ],
   messaging: {
@@ -113,11 +158,24 @@ export const DEFAULT_CONFIG = {
     commentPollingEnabled: true,
     commentPollIntervalSeconds: 45,
     smartFaqReplies: true,
-    storeKnowledge:
-      "المتجر: {storeName}\nالمنتج: {productName}\nالسعر: {price} {currency}\nالتوصيل: متوفر لجميع الولايات (للمكتب أو للمنزل)، والدفع عند الاستلام.",
+    storeKnowledge: [
+      "المنتج: AY-MA — نظام ذكاء اصطناعي متكامل لأتمتة المبيعات والرد على الزبائن في الجزائر (Facebook Messenger & Instagram DM).",
+      "الأسعار في السوق الجزائري:",
+      "• باقة AY-MA Standard (شهر واحد): 3900 دج (390 ألف) — تشمل الرد التلقائي 24/7 + الصوت الجزائري + حساب توصيل 58 ولاية.",
+      "• باقة AY-MA Pro (3 أشهر): 9900 دج (990 ألف) — كل المميزات + Full AI Manager + تتبع شركات التوصيل.",
+      "• باقة AY-MA VIP (سنة كاملة + تنصيب): 29000 دج — تخصيص كامل باسم وشعار متجرك + دعم مباشر.",
+      "أهم المميزات:",
+      "1) الرد الذكي على رسائل وتعليقات فيسبوك وإنستغرام بالدارجة الجزائرية، العربية، الفرنسية والإنجليزية.",
+      "2) مولد الصوت بالدارجة الجزائرية (صوت أنثوي وذكوري طبيعي 100%) مع نطق صحيح للأسعار.",
+      "3) فهم الرسائل الصوتية للزبائن (Voice Listener): يسمع الفوكال ويجاوب مباشرة، وإذا ما فهمش يطلب التوضيح بلطف.",
+      "4) معرفة أسعار التوصيل أوتوماتيكياً لـ 58 ولاية و1541 بلدية (للمنزل أو مكتب DHD Stop Desk).",
+      "5) ربط وتتبع الطلبيات مباشرة مع DHD Livraison / Ecotrack وYalidine وZR Express وMaystro، وتسجيل الطلبيات مع التصدير CSV.",
+      "6) لوحة تحكم سريعة تعمل على الهاتف والحاسوب، وإمكانية إنشاء حسابات للعملاء مع حماية وإخفاء مفاتيح API.",
+      "طرق الدفع والطلب: الدفع عند الاستلام (COD) عبر 58 ولاية، أو عبر BaridiMob بالتواصل مباشرة على واتساب 0652333066.",
+    ].join("\n"),
     replyToGeneralMessages: false,
     generalReplyText:
-      "Hello! Thanks for messaging {storeName}. Ask about our prices or delivery anytime!",
+      "Hello! Thanks for messaging AY-MA. Ask about our features, Algerian plans (3900 DA), or delivery anytime!",
     aiSystemPrompt: "",
     customPriceKeywords: [],
     customOrderKeywords: [],
@@ -169,9 +227,10 @@ export const DEFAULT_CONFIG = {
     adminUsername: "admin",
     adminPasswordHash: "",
     sessionSecret: "",
+    adminTokenVersion: 1,
     baridiMobWhatsapp: "0652333066",
     baridiMobNote:
-      "Pour payer par BaridiMob, envoyez un message WhatsApp au 0652333066 pour recevoir les informations de paiement.",
+      "Pour payer par BaridiMob, cliquez ci-dessous pour envoyer un message WhatsApp au 0652333066 — rien d'autre à remplir.",
   },
 };
 
@@ -675,6 +734,11 @@ export function normalizeConfig(raw = {}, audioDir = AUDIO_DIR) {
     adminUsername: String(rawAuth.adminUsername || "admin").trim() || "admin",
     adminPasswordHash: String(rawAuth.adminPasswordHash || "").trim(),
     sessionSecret: String(rawAuth.sessionSecret || "").trim(),
+    adminTokenVersion:
+      Number.isInteger(Number(rawAuth.adminTokenVersion)) &&
+      Number(rawAuth.adminTokenVersion) > 0
+        ? Number(rawAuth.adminTokenVersion)
+        : 1,
     baridiMobWhatsapp:
       String(rawAuth.baridiMobWhatsapp || "0652333066").trim() || "0652333066",
     baridiMobNote:

@@ -1003,6 +1003,7 @@
       user: null,
     },
     publicStore: null,
+    communes: [],
     users: [],
     authSetupMode: false,
     status: null,
@@ -2826,6 +2827,7 @@
 
     const waNum = store.checkout?.baridiMobWhatsapp || state.config?.auth?.baridiMobWhatsapp || "0652333066";
     if ($("checkoutWaInline")) $("checkoutWaInline").textContent = waNum;
+    if ($("checkoutDirectWaNum")) $("checkoutDirectWaNum").textContent = waNum;
     if ($("checkoutSuccessWaNum")) $("checkoutSuccessWaNum").textContent = waNum;
     if ($("baridiMobNoteText") && store.checkout?.baridiMobNote) {
       $("baridiMobNoteText").textContent = store.checkout.baridiMobNote;
@@ -2838,6 +2840,52 @@
     updateCheckoutSummary();
   }
 
+  function formatWhatsappIntl(rawNum) {
+    const rawWa = String(rawNum || "0652333066").replace(/\D/g, "");
+    if (!rawWa) return "213652333066";
+    if (rawWa.startsWith("0")) return `213${rawWa.slice(1)}`;
+    if (rawWa.startsWith("213")) return rawWa;
+    return `213${rawWa}`;
+  }
+
+  function renderCheckoutCommunes(wilayaCode, deliveryType) {
+    const sel = $("checkoutCommune");
+    const hint = $("checkoutCommuneHint");
+    if (!sel) return;
+    const allForWilaya = (state.communes || []).filter(
+      (c) => Number(c.wilayaCode) === Number(wilayaCode)
+    );
+    const filtered =
+      deliveryType === "desk"
+        ? allForWilaya.filter((c) => c.hasDhdDesk === true)
+        : allForWilaya;
+
+    const prev = sel.value;
+    if (filtered.length === 0) {
+      sel.innerHTML = `<option value="">${deliveryType === "desk" ? "Aucun DHD Stop Desk dans cette wilaya" : "Sélectionner une commune"}</option>`;
+    } else {
+      sel.innerHTML = filtered
+        .map((c) => {
+          const label =
+            deliveryType === "desk"
+              ? `${c.name}${c.nameAr ? ` (${c.nameAr})` : ""} — DHD Desk`
+              : `${c.name}${c.nameAr ? ` (${c.nameAr})` : ""}`;
+          return `<option value="${escapeHtml(c.name)}">${escapeHtml(label)}</option>`;
+        })
+        .join("");
+      const stillValid = prev && filtered.some((c) => c.name === prev);
+      sel.value = stillValid ? prev : filtered[0].name;
+    }
+
+    if (hint) {
+      if (deliveryType === "desk") {
+        hint.textContent = `${filtered.length} bureau(x) DHD Stop Desk disponible(s)`;
+      } else {
+        hint.textContent = `${filtered.length} communes disponibles (livraison à domicile)`;
+      }
+    }
+  }
+
   function updateCheckoutSummary() {
     const store = state.publicStore || {};
     const products = (store.products && store.products.length ? store.products : state.config?.products) || [];
@@ -2845,6 +2893,35 @@
     const currency = store.pricing?.currencyLabel || state.config?.pricing?.currencyLabel || "DA";
     const deskUnavail = store.delivery?.deskUnavailableLabel || state.config?.delivery?.deskUnavailableLabel || "غير متوفر";
     const deliveryEnabled = store.delivery?.enabled ?? state.config?.delivery?.enabled ?? true;
+    const waNum = store.checkout?.baridiMobWhatsapp || state.config?.auth?.baridiMobWhatsapp || "0652333066";
+
+    const payMethod = document.querySelector('input[name="checkoutPaymentMethod"]:checked')?.value || "cod";
+    document.querySelectorAll("#checkoutPaymentPills .choice-card").forEach((card) => {
+      const inp = card.querySelector("input");
+      card.classList.toggle("active", Boolean(inp && inp.checked));
+    });
+
+    const isBaridiMob = payMethod === "baridi_mob";
+    if ($("baridiMobInfoBanner")) {
+      $("baridiMobInfoBanner").classList.toggle("hidden", !isBaridiMob);
+    }
+    if ($("checkoutCodFieldsWrap")) {
+      $("checkoutCodFieldsWrap").classList.toggle("hidden", isBaridiMob);
+    }
+    ["checkoutName", "checkoutPhone", "checkoutWilaya", "checkoutCommune"].forEach((id) => {
+      const el = $(id);
+      if (el) el.required = !isBaridiMob;
+    });
+
+    if ($("baridiMobDirectWaBtn")) {
+      const intlWa = formatWhatsappIntl(waNum);
+      const waMsg = [
+        "Salam! Je souhaite commander AY-MA avec paiement BaridiMob.",
+        "Merci de m'envoyer les informations de paiement BaridiMob.",
+      ].join("\n");
+      $("baridiMobDirectWaBtn").href = `https://wa.me/${intlWa}?text=${encodeURIComponent(waMsg)}`;
+    }
+    if (isBaridiMob) return;
 
     const prodId = $("checkoutProductId")?.value || "";
     const prod = products.find((p) => p.id === prodId) || products.find((p) => p.isDefault) || products[0];
@@ -2854,16 +2931,25 @@
 
     const wilayaCode = Number($("checkoutWilaya")?.value || 16);
     const zone = tariffs.find((z) => Number(z.code) === wilayaCode) || tariffs[0] || null;
+    const desksInWilaya = (state.communes || []).filter(
+      (c) => Number(c.wilayaCode) === wilayaCode && c.hasDhdDesk === true
+    );
 
     const homeFee = zone && deliveryEnabled ? Number(zone.homePrice || 0) : 0;
-    const deskAvailable = zone && zone.deskPrice !== null && zone.deskPrice !== undefined;
+    const deskAvailable =
+      zone &&
+      zone.deskPrice !== null &&
+      zone.deskPrice !== undefined &&
+      ((state.communes || []).length === 0 || desksInWilaya.length > 0);
     const deskFee = deskAvailable && deliveryEnabled ? Number(zone.deskPrice || 0) : null;
 
     if ($("checkoutHomeFeeHint")) {
       $("checkoutHomeFeeHint").textContent = deliveryEnabled ? `${homeFee} ${currency}` : `0 ${currency}`;
     }
     if ($("checkoutDeskFeeHint")) {
-      $("checkoutDeskFeeHint").textContent = deskAvailable ? `${deskFee} ${currency}` : deskUnavail;
+      $("checkoutDeskFeeHint").textContent = deskAvailable
+        ? `${deskFee} ${currency}${desksInWilaya.length ? ` · ${desksInWilaya.length} bureau(x)` : ""}`
+        : deskUnavail;
     }
 
     const deskRadio = document.querySelector('input[name="checkoutDeliveryType"][value="desk"]');
@@ -2880,16 +2966,9 @@
       card.classList.toggle("active", Boolean(inp && inp.checked));
     });
 
-    const payMethod = document.querySelector('input[name="checkoutPaymentMethod"]:checked')?.value || "cod";
-    document.querySelectorAll("#checkoutPaymentPills .choice-card").forEach((card) => {
-      const inp = card.querySelector("input");
-      card.classList.toggle("active", Boolean(inp && inp.checked));
-    });
-    if ($("baridiMobInfoBanner")) {
-      $("baridiMobInfoBanner").classList.toggle("hidden", payMethod !== "baridi_mob");
-    }
-
     const delType = document.querySelector('input[name="checkoutDeliveryType"]:checked')?.value === "desk" ? "desk" : "home";
+    renderCheckoutCommunes(wilayaCode, delType);
+
     const subtotal = unitPrice * qty;
     const activeDelFee = !deliveryEnabled ? 0 : delType === "desk" && deskFee !== null ? deskFee : homeFee;
     const total = subtotal + activeDelFee;
@@ -2900,8 +2979,12 @@
   }
 
   async function loadPublicStore() {
-    const store = await apiJson("/api/public/store", { silentAuth: true });
+    const [store, commRes] = await Promise.all([
+      apiJson("/api/public/store", { silentAuth: true }),
+      apiJson("/api/public/communes", { silentAuth: true }).catch(() => ({ communes: [] })),
+    ]);
     state.publicStore = store;
+    state.communes = commRes?.communes || [];
     if (store.brand?.primaryColor) {
       applyBrandColor(store.brand.primaryColor);
     }
@@ -2955,7 +3038,7 @@
               <button type="button" class="btn btn-danger-outline btn-sm js-del-user">${escapeHtml(t("common.delete"))}</button>
             </div>
             <div class="btn-row js-reset-pw-wrap hidden" style="margin-top:6px;">
-              <input type="text" class="input input-sm mono js-reset-pw-input" placeholder="New password (min 4 chars)" style="min-width:160px;" />
+              <input type="text" class="input input-sm mono js-reset-pw-input" placeholder="New password (min 6 chars)" style="min-width:160px;" />
               <button type="button" class="btn btn-primary btn-sm js-save-reset-pw">Save</button>
               <button type="button" class="btn btn-ghost btn-sm js-cancel-reset-pw">✕</button>
             </div>
@@ -3008,8 +3091,8 @@
       });
       row.querySelector(".js-save-reset-pw")?.addEventListener("click", async () => {
         const nextPw = String(resetInp?.value || "").trim();
-        if (nextPw.length < 4) {
-          showToast("Password must be at least 4 characters", "error");
+        if (nextPw.length < 6) {
+          showToast("Password must be at least 6 characters", "error");
           return;
         }
         try {

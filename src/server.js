@@ -70,12 +70,19 @@ import {
   verifyMetaSignature,
 } from "./webhookHandler.js";
 import {
+  TokenRevocationStore,
   UserStore,
   hashPassword,
   signSessionToken,
   verifyPassword,
   verifySessionToken,
 } from "./auth.js";
+import {
+  findCommuneInWilaya,
+  getCommunesForWilaya,
+  loadAllCommunes,
+  normalizeCommuneName,
+} from "./algeriaCommunes.js";
 
 function escapeHtml(str) {
   return String(str ?? "").replace(/[&<>"']/g, (m) => ({
@@ -93,6 +100,99 @@ function csvCell(val) {
     return `"${s.replace(/"/g, '""')}"`;
   }
   return s;
+}
+
+function sanitizeBodyObject(val, depth = 0) {
+  if (depth > 8 || val === null || typeof val !== "object") return val;
+  if (Array.isArray(val)) return val.map((item) => sanitizeBodyObject(item, depth + 1));
+  const clean = {};
+  for (const key of Object.keys(val)) {
+    if (key === "__proto__" || key === "constructor" || key === "prototype") continue;
+    clean[key] = sanitizeBodyObject(val[key], depth + 1);
+  }
+  return clean;
+}
+
+function parseCookies(cookieHeader = "") {
+  const out = {};
+  for (const part of String(cookieHeader || "").split(";")) {
+    const idx = part.indexOf("=");
+    if (idx <= 0) continue;
+    const k = part.slice(0, idx).trim();
+    const v = part.slice(idx + 1).trim();
+    if (k) {
+      try {
+        out[k] = decodeURIComponent(v);
+      } catch {
+        out[k] = v;
+      }
+    }
+  }
+  return out;
+}
+
+function isHttpsRequest(req) {
+  return Boolean(
+    req.secure ||
+      String(req.headers["x-forwarded-proto"] || "")
+        .split(",")[0]
+        .trim()
+        .toLowerCase() === "https"
+  );
+}
+
+function setAuthCookie(req, res, token) {
+  const attrs = [
+    `ayma_session=${encodeURIComponent(token)}`,
+    "Path=/",
+    "HttpOnly",
+    "SameSite=Lax",
+    `Max-Age=${7 * 24 * 60 * 60}`,
+  ];
+  if (isHttpsRequest(req)) attrs.push("Secure");
+  res.setHeader("Set-Cookie", attrs.join("; "));
+}
+
+function clearAuthCookie(req, res) {
+  const attrs = [
+    "ayma_session=",
+    "Path=/",
+    "HttpOnly",
+    "SameSite=Lax",
+    "Max-Age=0",
+  ];
+  if (isHttpsRequest(req)) attrs.push("Secure");
+  res.setHeader("Set-Cookie", attrs.join("; "));
+}
+
+function createRateLimiter({ windowMs = 60_000, max = 120, message = "Too many requests" } = {}) {
+  const hits = new Map();
+  return (req, res, next) => {
+    const ip =
+      String(req.ip || req.headers["x-forwarded-for"] || req.socket?.remoteAddress || "local")
+        .split(",")[0]
+        .trim() || "local";
+    const now = Date.now();
+    let rec = hits.get(ip);
+    if (!rec || now > rec.resetAt) {
+      if (hits.size > 5000) {
+        for (const [k, v] of hits.entries()) {
+          if (now > v.resetAt) hits.delete(k);
+        }
+      }
+      rec = { count: 0, resetAt: now + windowMs };
+      hits.set(ip, rec);
+    }
+    rec.count += 1;
+    res.setHeader("X-RateLimit-Limit", String(max));
+    res.setHeader("X-RateLimit-Remaining", String(Math.max(0, max - rec.count)));
+    if (rec.count > max) {
+      const retrySec = Math.max(1, Math.ceil((rec.resetAt - now) / 1000));
+      res.setHeader("Retry-After", String(retrySec));
+      return res.status(429).json({ error: `${message}. Please retry in ${retrySec}s.` });
+    }
+    return next();
+  };
 }
 
 function stripConfigSecrets(cfg, { stripIntegrations = true } = {}) {
@@ -136,9 +236,70 @@ export function createApp({
   const userStore = new UserStore({
     usersPath: dataDir ? path.join(dataDir, "users.json") : null,
   });
+  const tokenRevocations = new TokenRevocationStore();
   const fallbackSigningSecret = crypto.randomBytes(32).toString("hex");
 
   const app = express();
+  app.disable("x-powered-by");
+  app.set("trust proxy", 1);
+
+  const authLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    max: 15,
+    message: "Too many authentication attempts",
+  });
+  const publicOrderLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    max: 15,
+    message: "Too many checkout requests",
+  });
+  const simLimiter = createRateLimiter({
+    windowMs: 2 * 60 * 1000,
+    max: 60,
+    message: "Too many simulator requests",
+  });
+  const apiLimiter = createRateLimiter({
+    windowMs: 60 * 1000,
+    max: 240,
+    message: "Rate limit exceeded",
+  });
+
+  app.use((req, res, next) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("X-Frame-Options", "DENY");
+    res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    res.setHeader("Cross-Origin-Opener-Policy", "same-origin");
+    res.setHeader(
+      "Permissions-Policy",
+      "camera=(), geolocation=(), payment=(), usb=(), microphone=(self)"
+    );
+    res.setHeader(
+      "Content-Security-Policy",
+      [
+        "default-src 'self'",
+        "script-src 'self'",
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+        "font-src 'self' https://fonts.gstatic.com data:",
+        "img-src 'self' data: blob: https:",
+        "media-src 'self' data: blob: https:",
+        "connect-src 'self'",
+        "frame-ancestors 'none'",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+      ].join("; ")
+    );
+    if (isHttpsRequest(req)) {
+      res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+    }
+    if (req.path.startsWith("/api/")) {
+      res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, private");
+      res.setHeader("Pragma", "no-cache");
+    }
+    next();
+  });
+
+  app.use("/api/", apiLimiter);
 
   app.use(
     express.json({
@@ -148,6 +309,23 @@ export function createApp({
       },
     })
   );
+
+  app.use((req, _res, next) => {
+    if (req.body && typeof req.body === "object") {
+      req.body = sanitizeBodyObject(req.body);
+    }
+    next();
+  });
+
+  function safeSecretEqual(a, b) {
+    const s1 = String(a || "");
+    const s2 = String(b || "");
+    if (!s1 || !s2) return false;
+    const b1 = Buffer.from(s1, "utf8");
+    const b2 = Buffer.from(s2, "utf8");
+    if (b1.length !== b2.length) return false;
+    return crypto.timingSafeEqual(b1, b2);
+  }
 
   function getContext() {
     const config = loadConfig(configPath, audioDir);
@@ -177,16 +355,22 @@ export function createApp({
     const bearer = String(req.headers.authorization || "")
       .replace(/^Bearer\s+/i, "")
       .trim();
-    const token = String(req.headers["x-auth-token"] || "").trim() || bearer;
+    const cookies = parseCookies(req.headers.cookie || "");
+    const token =
+      String(req.headers["x-auth-token"] || "").trim() ||
+      bearer ||
+      String(cookies.ayma_session || "").trim();
 
     if (
       envSettings.adminSecret &&
-      (headerSecret === envSettings.adminSecret || bearer === envSettings.adminSecret)
+      (safeSecretEqual(headerSecret, envSettings.adminSecret) ||
+        safeSecretEqual(bearer, envSettings.adminSecret))
     ) {
       return {
         authenticated: true,
         role: "admin",
         canViewIntegrations: true,
+        tokenPayload: null,
         user: {
           id: "admin",
           username: config.auth?.adminUsername || "admin",
@@ -202,37 +386,50 @@ export function createApp({
         token,
         getSigningSecret(config, envSettings)
       );
-      if (decoded?.role === "admin") {
-        return {
-          authenticated: true,
-          role: "admin",
-          canViewIntegrations: true,
-          user: {
-            id: "admin",
-            username: decoded.username || config.auth?.adminUsername || "admin",
-            displayName: "Owner (Admin)",
-            role: "admin",
-            canViewIntegrations: true,
-          },
-        };
-      }
-      if (decoded?.userId) {
-        const u = userStore.findById(decoded.userId);
-        if (u && u.active !== false) {
-          const allowInteg =
-            u.role === "admin" ||
-            (config.auth?.hideIntegrationsForClients === false
-              ? true
-              : Boolean(u.canViewIntegrations));
+      if (decoded && !tokenRevocations.isRevoked(decoded.jti)) {
+        if (decoded.role === "admin") {
+          const expectedTv = Number(config.auth?.adminTokenVersion || 1);
+          if (decoded.tv !== undefined && Number(decoded.tv) !== expectedTv) {
+            return { authenticated: false, role: "guest", canViewIntegrations: false, user: null };
+          }
           return {
             authenticated: true,
-            role: u.role === "admin" ? "admin" : "customer",
-            canViewIntegrations: allowInteg,
+            role: "admin",
+            canViewIntegrations: true,
+            tokenPayload: decoded,
             user: {
-              ...userStore.sanitizeUser(u),
-              canViewIntegrations: allowInteg,
+              id: "admin",
+              username: decoded.username || config.auth?.adminUsername || "admin",
+              displayName: "Owner (Admin)",
+              role: "admin",
+              canViewIntegrations: true,
             },
           };
+        }
+        if (decoded.userId) {
+          const u = userStore.findById(decoded.userId);
+          const expectedTv = Number(u?.tokenVersion || 1);
+          if (
+            u &&
+            u.active !== false &&
+            (decoded.tv === undefined || Number(decoded.tv) === expectedTv)
+          ) {
+            const allowInteg =
+              u.role === "admin" ||
+              (config.auth?.hideIntegrationsForClients === false
+                ? true
+                : Boolean(u.canViewIntegrations));
+            return {
+              authenticated: true,
+              role: u.role === "admin" ? "admin" : "customer",
+              canViewIntegrations: allowInteg,
+              tokenPayload: decoded,
+              user: {
+                ...userStore.sanitizeUser(u),
+                canViewIntegrations: allowInteg,
+              },
+            };
+          }
         }
       }
     }
@@ -241,6 +438,7 @@ export function createApp({
       authenticated: false,
       role: "guest",
       canViewIntegrations: false,
+      tokenPayload: null,
       user: null,
     };
   }
@@ -489,7 +687,9 @@ ${
       authenticated: req.auth?.authenticated || false,
       role: req.auth?.role || "guest",
       user: req.auth?.user || null,
-      canViewIntegrations: locked ? Boolean(req.auth?.canViewIntegrations) : true,
+      canViewIntegrations: Boolean(
+        req.auth?.authenticated && req.auth?.canViewIntegrations
+      ),
       hasAdminConfigured: Boolean(
         envSettings.adminSecret || config.auth?.adminPasswordHash
       ),
@@ -502,7 +702,7 @@ ${
   });
 
   // First-time Owner Admin Password Setup (only when no admin password or ADMIN_SECRET exists yet)
-  app.post("/api/auth/setup-admin", (req, res) => {
+  app.post("/api/auth/setup-admin", authLimiter, (req, res) => {
     const { config, envSettings } = getContext();
     if (envSettings.adminSecret || config.auth?.adminPasswordHash) {
       return res.status(403).json({
@@ -511,28 +711,31 @@ ${
     }
     const username = String(req.body?.username || "admin").trim() || "admin";
     const password = String(req.body?.password || "").trim();
-    if (password.length < 4) {
+    if (password.length < 6) {
       return res
         .status(400)
-        .json({ error: "Admin password must be at least 4 characters" });
+        .json({ error: "Admin password must be at least 6 characters" });
     }
     const sessionSecret =
       config.auth?.sessionSecret || crypto.randomBytes(32).toString("hex");
+    const adminTokenVersion = Number(config.auth?.adminTokenVersion || 1);
     const updated = saveConfig(
       {
         auth: {
           adminUsername: username,
           adminPasswordHash: hashPassword(password),
           sessionSecret,
+          adminTokenVersion,
         },
       },
       configPath,
       audioDir
     );
     const token = signSessionToken(
-      { role: "admin", username: updated.auth.adminUsername },
+      { role: "admin", username: updated.auth.adminUsername, tv: adminTokenVersion },
       sessionSecret
     );
+    setAuthCookie(req, res, token);
     activeStore.addLog({
       action: "admin_setup",
       reason: `Owner admin account "${updated.auth.adminUsername}" configured`,
@@ -553,7 +756,7 @@ ${
   });
 
   // Sign In (Owner Admin OR Client User)
-  app.post("/api/auth/login", (req, res) => {
+  app.post("/api/auth/login", authLimiter, (req, res) => {
     const { config, envSettings } = getContext();
     const username = String(req.body?.username || "").trim();
     const password = String(req.body?.password || "").trim();
@@ -569,7 +772,7 @@ ${
 
     // 1. Check Owner Admin (via ADMIN_SECRET passphrase OR adminPasswordHash)
     const isAdminPassMatch =
-      (envSettings.adminSecret && candidatePass === envSettings.adminSecret) ||
+      (envSettings.adminSecret && safeSecretEqual(candidatePass, envSettings.adminSecret)) ||
       (config.auth?.adminPasswordHash &&
         (!username || username.toLowerCase() === adminUser.toLowerCase()) &&
         verifyPassword(candidatePass, config.auth.adminPasswordHash));
@@ -582,10 +785,12 @@ ${
           audioDir
         );
       }
+      const adminTv = Number(config.auth?.adminTokenVersion || 1);
       const token = signSessionToken(
-        { role: "admin", username: adminUser },
+        { role: "admin", username: adminUser, tv: adminTv },
         sessionSecret
       );
+      setAuthCookie(req, res, token);
       return res.json({
         ok: true,
         token,
@@ -620,9 +825,15 @@ ${
             ? true
             : Boolean(u.canViewIntegrations));
         const token = signSessionToken(
-          { userId: u.id, username: u.username, role: u.role },
+          {
+            userId: u.id,
+            username: u.username,
+            role: u.role,
+            tv: Number(u.tokenVersion || 1),
+          },
           sessionSecret
         );
+        setAuthCookie(req, res, token);
         return res.json({
           ok: true,
           token,
@@ -639,7 +850,14 @@ ${
     return res.status(401).json({ error: "Invalid username or password" });
   });
 
-  app.post("/api/auth/logout", (_req, res) => {
+  app.post("/api/auth/logout", (req, res) => {
+    if (req.auth?.tokenPayload?.jti) {
+      tokenRevocations.revoke(
+        req.auth.tokenPayload.jti,
+        req.auth.tokenPayload.exp
+      );
+    }
+    clearAuthCookie(req, res);
     res.json({ ok: true });
   });
 
@@ -731,7 +949,24 @@ ${
     });
   });
 
-  app.post("/api/public/order", (req, res) => {
+  app.get("/api/public/communes", (req, res) => {
+    const wilayaCode = req.query.wilayaCode ? Number(req.query.wilayaCode) : null;
+    const deliveryType = req.query.deliveryType === "desk" ? "desk" : "home";
+    const list =
+      wilayaCode && Number.isInteger(wilayaCode)
+        ? getCommunesForWilaya(wilayaCode, { deliveryType })
+        : deliveryType === "desk" && req.query.deliveryType
+        ? loadAllCommunes().filter((c) => c.hasDhdDesk)
+        : loadAllCommunes();
+    res.json({
+      total: list.length,
+      wilayaCode: wilayaCode || null,
+      deliveryType: req.query.deliveryType ? deliveryType : "all",
+      communes: list,
+    });
+  });
+
+  app.post("/api/public/order", publicOrderLimiter, (req, res) => {
     const body = req.body || {};
     const { config } = getContext();
     const name = String(body.name || "").trim();
@@ -750,7 +985,7 @@ ${
       return res.status(400).json({ error: "Please enter a valid phone number" });
     }
     if (!commune) {
-      return res.status(400).json({ error: "Please enter your commune" });
+      return res.status(400).json({ error: "Please select your commune" });
     }
 
     const zones = getEffectiveZones(config);
@@ -765,6 +1000,18 @@ ${
       return res.status(400).json({
         error: `Stop Desk delivery is not available in ${zone.nameFr || zone.nameAr}. Please choose Home Delivery.`,
       });
+    }
+
+    if (deliveryType === "desk") {
+      const deskList = getCommunesForWilaya(zone.code, { deliveryType: "desk" });
+      if (deskList.length > 0) {
+        const validDesk = findCommuneInWilaya(zone.code, commune, { deliveryType: "desk" });
+        if (!validDesk) {
+          return res.status(400).json({
+            error: `DHD Stop Desk is not available in "${commune}". Please pick one of the DHD Stop Desk communes for ${zone.nameFr || zone.nameAr}.`,
+          });
+        }
+      }
     }
 
     const products = Array.isArray(config.products) ? config.products : [];
@@ -2593,7 +2840,7 @@ ${
     };
   }
 
-  app.post("/api/simulate", requireDemoOrAuth, async (req, res) => {
+  app.post("/api/simulate", simLimiter, requireDemoOrAuth, async (req, res) => {
     const { text = "", channel = "instagram", senderGender = "", voiceMode = "default" } =
       req.body || {};
     if (!text || typeof text !== "string" || !text.trim()) {
@@ -2610,6 +2857,7 @@ ${
 
   app.post(
     "/api/simulate/voice",
+    simLimiter,
     requireDemoOrAuth,
     simVoiceUpload.single("audio"),
     async (req, res) => {

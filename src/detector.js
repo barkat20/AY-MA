@@ -514,6 +514,44 @@ function inferWilayaFromHistory(history = [], config = null) {
   return null;
 }
 
+const PRODUCT_INFO_PATTERNS = [
+  /\b(info|infos|information|informations|details|detail|d[eé]tails|description|features|explain|about)\b/i,
+  /(c\s*['’]?\s*est\s+quoi|qu\s*['’]?\s*est\s*-?\s*ce\s+que|comment\s+[çc]a\s+marche|parle\s*-?\s*moi)/i,
+  /(what\s+is|tell\s+me\s+more|how\s+does\s+it\s+work|more\s+info)/i,
+  /(معلومات|معلومة|تفاصيل|التفاصيل|مميزات|خصائص|مواصفات|وصف|الشرح|شرح|اشرحلي|فهمني|كيفاش\s+يخدم|كيف\s+يعمل|واش\s+يدير|واش\s+هو|وش\s+هو|ما\s+هو|فاش\s+يصلح|علاش\s+يصلح|عليه\s+معلومات)/i,
+];
+
+function isProductInfoInquiry(text) {
+  const s = String(text || "").trim();
+  if (!s) return false;
+  return PRODUCT_INFO_PATTERNS.some((re) => re.test(s));
+}
+
+function buildProductInfoReply(config = {}, matchedProduct = null) {
+  const activeProducts = (config?.products || []).filter((p) => p.active !== false);
+  const prod = matchedProduct || activeProducts.find((p) => p.isDefault) || activeProducts[0] || null;
+  const knowledge = String(config?.messaging?.storeKnowledge || "").trim();
+  const currency = config?.pricing?.currencyLabel || "DA";
+
+  if (knowledge) {
+    const rendered = interpolateTemplate(knowledge, config, prod);
+    if (rendered) return rendered;
+  }
+
+  const lines = [];
+  const storeName = config?.brand?.storeName || config?.brand?.agentName || "AY-MA";
+  lines.push(`✨ ${storeName}`);
+  if (config?.brand?.storeTagline) lines.push(config.brand.storeTagline);
+  if (activeProducts.length > 0) {
+    lines.push("");
+    for (const p of activeProducts) {
+      lines.push(`• ${p.name}: ${p.price} ${currency}${p.variants ? ` (${p.variants})` : ""}`);
+      if (p.description) lines.push(`  ${p.description}`);
+    }
+  }
+  return lines.join("\n").trim();
+}
+
 function fallbackConversationTurn({
   text,
   alreadySentVoice,
@@ -645,6 +683,18 @@ function fallbackConversationTurn({
       reason: "Delivery price asked without zone/wilaya",
       provider: "rule-engine",
       smartReply: null,
+      generalReply: null,
+    };
+  }
+
+  if (isProductInfoInquiry(text) && config?.messaging?.smartFaqReplies !== false) {
+    return {
+      intent: "answer_smart",
+      wilayaCode: null,
+      matchedProductId: matchedProduct?.id || null,
+      reason: "Customer asked for full AY-MA / product information",
+      provider: "rule-engine",
+      smartReply: buildProductInfoReply(config, matchedProduct),
       generalReply: null,
     };
   }

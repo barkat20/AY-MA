@@ -29,11 +29,13 @@ export function verifyPassword(password, storedHash) {
 export function signSessionToken(payload, signingSecret) {
   const secret = String(signingSecret || "");
   if (!secret) throw new Error("Missing session signing secret");
+  const now = Date.now();
   const body = Buffer.from(
     JSON.stringify({
       ...payload,
-      iat: Date.now(),
-      exp: Date.now() + 7 * 24 * 60 * 60 * 1000,
+      jti: crypto.randomBytes(12).toString("hex"),
+      iat: now,
+      exp: now + 7 * 24 * 60 * 60 * 1000,
     }),
     "utf8"
   ).toString("base64url");
@@ -67,6 +69,34 @@ export function verifySessionToken(token, signingSecret) {
     return parsed;
   } catch {
     return null;
+  }
+}
+
+export class TokenRevocationStore {
+  constructor() {
+    this.revoked = new Map();
+  }
+
+  revoke(jti, exp = Date.now() + 7 * 24 * 60 * 60 * 1000) {
+    if (!jti || typeof jti !== "string") return;
+    if (this.revoked.size > 10000) {
+      const now = Date.now();
+      for (const [k, expiry] of this.revoked.entries()) {
+        if (expiry <= now) this.revoked.delete(k);
+      }
+    }
+    this.revoked.set(jti, Number(exp) || Date.now() + 7 * 24 * 60 * 60 * 1000);
+  }
+
+  isRevoked(jti) {
+    if (!jti) return false;
+    const expiry = this.revoked.get(jti);
+    if (!expiry) return false;
+    if (expiry <= Date.now()) {
+      this.revoked.delete(jti);
+      return false;
+    }
+    return true;
   }
 }
 
@@ -148,8 +178,8 @@ export class UserStore {
     if (!cleanUsername || cleanUsername.length < 3 || !/^[a-zA-Z0-9_.-]+$/.test(cleanUsername)) {
       throw new Error("Username must be at least 3 characters (letters, numbers, _, -, .)");
     }
-    if (!password || String(password).length < 4) {
-      throw new Error("Password must be at least 4 characters");
+    if (!password || String(password).length < 6) {
+      throw new Error("Password must be at least 6 characters");
     }
     if (this.findByUsername(cleanUsername)) {
       throw new Error(`Username "${cleanUsername}" already exists`);
@@ -163,6 +193,7 @@ export class UserStore {
       role: role === "admin" ? "admin" : "customer",
       canViewIntegrations: Boolean(canViewIntegrations),
       active: active !== false,
+      tokenVersion: 1,
       passwordHash: hashPassword(String(password)),
       createdAt: new Date().toISOString(),
       lastLoginAt: null,
@@ -176,19 +207,25 @@ export class UserStore {
     const idx = this.users.findIndex((u) => u.id === id);
     if (idx === -1) return null;
     const curr = this.users[idx];
-    const next = { ...curr };
+    const next = { ...curr, tokenVersion: Number(curr.tokenVersion || 1) };
     if (typeof patch.displayName === "string") next.displayName = patch.displayName.trim() || curr.username;
     if (typeof patch.phone === "string") next.phone = patch.phone.trim();
     if (typeof patch.notes === "string") next.notes = patch.notes.trim();
-    if (typeof patch.active === "boolean") next.active = patch.active;
+    if (typeof patch.active === "boolean") {
+      if (patch.active !== (curr.active !== false)) {
+        next.tokenVersion += 1;
+      }
+      next.active = patch.active;
+    }
     if (typeof patch.canViewIntegrations === "boolean") {
       next.canViewIntegrations = patch.canViewIntegrations;
     }
     if (typeof patch.password === "string" && patch.password.trim()) {
-      if (patch.password.trim().length < 4) {
-        throw new Error("Password must be at least 4 characters");
+      if (patch.password.trim().length < 6) {
+        throw new Error("Password must be at least 6 characters");
       }
       next.passwordHash = hashPassword(patch.password.trim());
+      next.tokenVersion += 1;
     }
     this.users[idx] = next;
     this.save();

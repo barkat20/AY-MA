@@ -300,6 +300,8 @@
             <div class="quick-chips-bar">
               <span class="chips-label" data-i18n="sim.quickTest">Quick tests:</span>
               <div id="simQuickChips" class="chips-wrap">
+                <button type="button" class="chip-btn" data-msg="معلومات على AY-MA" dir="rtl">ℹ️ معلومات على AY-MA</button>
+                <button type="button" class="chip-btn" data-msg="C'est quoi AY-MA ?">C'est quoi AY-MA ?</button>
                 <button type="button" class="chip-btn" data-msg="How much?">How much?</button>
                 <button type="button" class="chip-btn" data-msg="كم السعر؟" dir="rtl">كم السعر؟</button>
                 <button type="button" class="chip-btn" data-msg="C'est combien ?">C'est combien ?</button>
@@ -1436,103 +1438,110 @@
             </div>
 
             <form id="publicCheckoutForm" class="form-grid" style="max-width:760px;">
-              <div class="form-grid cols-2">
-                <label class="field">
-                  <span class="field-label">Product / Offer</span>
-                  <select id="checkoutProductId" class="input"></select>
-                </label>
-                <label class="field">
-                  <span class="field-label">Quantity</span>
-                  <input id="checkoutQty" type="number" min="1" max="99" class="input" value="1" />
-                </label>
-              </div>
-
-              <div class="form-grid cols-2">
-                <label class="field">
-                  <span class="field-label">Full Name (الاسم الكامل)</span>
-                  <input id="checkoutName" type="text" class="input" required placeholder="e.g. Mohamed Benali" />
-                </label>
-                <label class="field">
-                  <span class="field-label">Phone Number (رقم الهاتف)</span>
-                  <input id="checkoutPhone" type="tel" class="input mono" required placeholder="0550 12 34 56" />
-                </label>
-              </div>
-
-              <div class="form-grid cols-2">
-                <label class="field">
-                  <span class="field-label">Wilaya (الولاية)</span>
-                  <select id="checkoutWilaya" class="input" required></select>
-                </label>
-                <label class="field">
-                  <span class="field-label">Commune (البلدية)</span>
-                  <input id="checkoutCommune" type="text" class="input" required dir="auto" placeholder="e.g. Bab Ezzouar / Oran Centre" />
-                </label>
-              </div>
-
+              <!-- 1. Payment Method FIRST -->
               <div class="field">
-                <span class="field-label">Delivery Type (التوصيل — للمنزل أو للمكتب)</span>
-                <div class="choice-pills-grid cols-2" id="checkoutDeliveryPills">
-                  <label class="choice-card active">
-                    <input type="radio" name="checkoutDeliveryType" value="home" checked />
-                    <div>
-                      <strong>🏠 Home Delivery (توصيل للمنزل)</strong>
-                      <div id="checkoutHomeFeeHint" class="field-hint">—</div>
-                    </div>
-                  </label>
-                  <label class="choice-card">
-                    <input type="radio" name="checkoutDeliveryType" value="desk" />
-                    <div>
-                      <strong>🏢 Office / Stop Desk (توصيل للمكتب)</strong>
-                      <div id="checkoutDeskFeeHint" class="field-hint">—</div>
-                    </div>
-                  </label>
-                </div>
-              </div>
-
-              <div class="field">
-                <span class="field-label">Payment Method (طريقة الدفع)</span>
+                <span class="field-label">1. Payment Method (طريقة الدفع)</span>
                 <div class="choice-pills-grid cols-2" id="checkoutPaymentPills">
                   <label class="choice-card active">
                     <input type="radio" name="checkoutPaymentMethod" value="cod" checked />
                     <div>
                       <strong>💵 Cash on Delivery (COD)</strong>
-                      <div class="field-hint">الدفع نقداً عند استلام الطلب</div>
+                      <div class="field-hint">الدفع نقداً عند استلام الطلب (58 ولاية)</div>
                     </div>
                   </label>
                   <label class="choice-card">
                     <input type="radio" name="checkoutPaymentMethod" value="baridi_mob" />
                     <div>
-                      <strong>💳 BaridiMob (بريدي موب)</strong>
-                      <div class="field-hint">Send WhatsApp to <span id="checkoutWaInline">0652333066</span> for payment info</div>
+                      <strong>💳 BaridiMob · <span dir="rtl">بريدي موب</span></strong>
+                      <div class="field-hint">Envoyer un message WhatsApp au <span id="checkoutWaInline">0652333066</span> seulement</div>
                     </div>
                   </label>
                 </div>
               </div>
 
+              <!-- BaridiMob Direct WhatsApp Only (Hides all COD delivery fields) -->
               <div id="baridiMobInfoBanner" class="baridimob-box hidden">
                 <div>
-                  <strong>💳 Paiement BaridiMob (بريدي موب)</strong>
-                  <p id="baridiMobNoteText" class="card-desc" style="margin:4px 0 0;">Pour payer par BaridiMob, envoyez un message WhatsApp au <strong>0652333066</strong> pour recevoir les informations de paiement et obtenir votre compte.</p>
+                  <strong>💳 Paiement BaridiMob · <span dir="rtl">بريدي موب</span></strong>
+                  <p id="baridiMobNoteText" class="card-desc" style="margin:6px 0 12px;">Pour payer par BaridiMob, cliquez ci-dessous pour envoyer un message WhatsApp au <strong>0652333066</strong> — rien d'autre à remplir.</p>
+                  <a id="baridiMobDirectWaBtn" href="https://wa.me/213652333066" target="_blank" rel="noopener" class="btn btn-wa">💬 Envoyer WhatsApp au <span id="checkoutDirectWaNum">0652333066</span></a>
                 </div>
               </div>
 
-              <div class="checkout-summary-box">
-                <div class="summary-row">
-                  <span>Product Subtotal:</span>
-                  <strong id="checkoutSubtotalText">0 DA</strong>
+              <!-- COD Delivery & Customer Fields -->
+              <div id="checkoutCodFieldsWrap" class="form-grid">
+                <div class="form-grid cols-2">
+                  <label class="field">
+                    <span class="field-label">Product / Plan AY-MA</span>
+                    <select id="checkoutProductId" class="input"></select>
+                  </label>
+                  <label class="field">
+                    <span class="field-label">Quantity</span>
+                    <input id="checkoutQty" type="number" min="1" max="99" class="input" value="1" />
+                  </label>
                 </div>
-                <div class="summary-row">
-                  <span>Delivery Fee (<span id="checkoutCourierText">DHD Livraison</span>):</span>
-                  <strong id="checkoutDeliveryFeeText">0 DA</strong>
-                </div>
-                <div class="summary-row summary-total">
-                  <span>Total to Pay:</span>
-                  <strong id="checkoutTotalText">0 DA</strong>
-                </div>
-              </div>
 
-              <div class="btn-row">
-                <button id="checkoutSubmitBtn" type="submit" class="btn btn-primary">✅ Confirm Order / تأكيد الطلب</button>
+                <div class="form-grid cols-2">
+                  <label class="field">
+                    <span class="field-label">Full Name (الاسم الكامل)</span>
+                    <input id="checkoutName" type="text" class="input" required placeholder="e.g. Mohamed Benali" />
+                  </label>
+                  <label class="field">
+                    <span class="field-label">Phone Number (رقم الهاتف)</span>
+                    <input id="checkoutPhone" type="tel" class="input mono" required placeholder="0550 12 34 56" />
+                  </label>
+                </div>
+
+                <div class="field">
+                  <span class="field-label">Delivery Type (التوصيل — للمنزل أو لمكتب DHD)</span>
+                  <div class="choice-pills-grid cols-2" id="checkoutDeliveryPills">
+                    <label class="choice-card active">
+                      <input type="radio" name="checkoutDeliveryType" value="home" checked />
+                      <div>
+                        <strong>🏠 Home Delivery · <span dir="rtl">للمنزل</span></strong>
+                        <div id="checkoutHomeFeeHint" class="field-hint">—</div>
+                      </div>
+                    </label>
+                    <label class="choice-card">
+                      <input type="radio" name="checkoutDeliveryType" value="desk" />
+                      <div>
+                        <strong>🏢 Stop Desk (DHD Bureau) · <span dir="rtl">للمكتب</span></strong>
+                        <div id="checkoutDeskFeeHint" class="field-hint">—</div>
+                      </div>
+                    </label>
+                  </div>
+                </div>
+
+                <div class="form-grid cols-2">
+                  <label class="field">
+                    <span class="field-label">Wilaya (الولاية — 58)</span>
+                    <select id="checkoutWilaya" class="input" required></select>
+                  </label>
+                  <label class="field">
+                    <span class="field-label">Commune (البلدية)</span>
+                    <select id="checkoutCommune" class="input" required dir="auto"></select>
+                    <span id="checkoutCommuneHint" class="field-hint"></span>
+                  </label>
+                </div>
+
+                <div class="checkout-summary-box">
+                  <div class="summary-row">
+                    <span>Product Subtotal:</span>
+                    <strong id="checkoutSubtotalText">0 DA</strong>
+                  </div>
+                  <div class="summary-row">
+                    <span>Delivery Fee (<span id="checkoutCourierText">DHD Livraison</span>):</span>
+                    <strong id="checkoutDeliveryFeeText">0 DA</strong>
+                  </div>
+                  <div class="summary-row summary-total">
+                    <span>Total to Pay:</span>
+                    <strong id="checkoutTotalText">0 DA</strong>
+                  </div>
+                </div>
+
+                <div class="btn-row">
+                  <button id="checkoutSubmitBtn" type="submit" class="btn btn-primary">✅ Confirm Order / تأكيد الطلب</button>
+                </div>
               </div>
             </form>
 

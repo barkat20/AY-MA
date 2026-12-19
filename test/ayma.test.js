@@ -1272,6 +1272,8 @@ test("Greets with Salam only on first reply and fixes 'زوج آلاف'/'زوج 
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
+        pricing: { defaultPrice: 2500 },
+        products: [{ id: "prod_default", name: "Test Product", price: 2500, isDefault: true, active: true }],
         integrations: {
           aiProvider: "gemini",
           geminiApiKey: "gem-greeting-num",
@@ -2233,6 +2235,155 @@ test("SaaS Auth: Owner setup locks APIs, guests test Simulator & order COD/Barid
       body: JSON.stringify({ username: "sara_shop", password: "ClientPass99" }),
     });
     assert.equal(pausedLogin.status, 403);
+  } finally {
+    ctx.cleanup();
+  }
+});
+
+test("AY-MA product info in simulator, all 1541 Algerian communes + DHD Stop Desk filtering, and security hardening", async () => {
+  const ctx = setupTestServer();
+  try {
+    // 1. Security headers + guest canViewIntegrations: false even before setup
+    const meRes = await fetch(`${ctx.baseUrl}/api/auth/me`);
+    assert.equal(meRes.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(meRes.headers.get("x-frame-options"), "DENY");
+    assert.equal(meRes.headers.get("x-powered-by"), null);
+    assert.match(meRes.headers.get("content-security-policy") || "", /default-src 'self'/);
+    const meData = await meRes.json();
+    assert.equal(meData.canViewIntegrations, false);
+
+    // 2. Default catalog & AY-MA product info in simulator (works even without AI key!)
+    const storeData = await (await fetch(`${ctx.baseUrl}/api/public/store`)).json();
+    assert.equal(storeData.brand.storeName, "AY-MA");
+    assert.equal(storeData.products[0].name, "AY-MA Standard (1 Mois)");
+    assert.equal(storeData.products[0].price, 3900);
+    assert.equal(storeData.tariffs.length, 58);
+
+    const infoArRes = await (
+      await fetch(`${ctx.baseUrl}/api/simulate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: "معلومات على AY-MA", channel: "instagram" }),
+      })
+    ).json();
+    assert.match(infoArRes.analysis.reason, /AY-MA \/ product information/);
+    assert.match(infoArRes.replySteps[0].text, /AY-MA/);
+    assert.match(infoArRes.replySteps[0].text, /3900/);
+    assert.match(infoArRes.replySteps[0].text, /0652333066/);
+
+    const infoFrRes = await (
+      await fetch(`${ctx.baseUrl}/api/simulate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: "C'est quoi AY-MA ?", channel: "facebook" }),
+      })
+    ).json();
+    assert.match(infoFrRes.analysis.reason, /AY-MA \/ product information/);
+    assert.match(infoFrRes.replySteps[0].text, /AY-MA/);
+
+    // 3. All 1541 Algerian communes + DHD Stop Desk filtering & order validation
+    const allComm = await (await fetch(`${ctx.baseUrl}/api/public/communes`)).json();
+    assert.equal(allComm.total, 1541);
+
+    const algerHome = await (
+      await fetch(`${ctx.baseUrl}/api/public/communes?wilayaCode=16&deliveryType=home`)
+    ).json();
+    const algerDesk = await (
+      await fetch(`${ctx.baseUrl}/api/public/communes?wilayaCode=16&deliveryType=desk`)
+    ).json();
+    assert.equal(algerHome.total, 57);
+    assert.equal(algerDesk.total, 16);
+    assert.ok(algerDesk.communes.every((c) => c.hasDhdDesk === true));
+    assert.ok(algerDesk.communes.some((c) => c.name === "Bab Ezzouar"));
+
+    const bbmDesk = await (
+      await fetch(`${ctx.baseUrl}/api/public/communes?wilayaCode=50&deliveryType=desk`)
+    ).json();
+    assert.equal(bbmDesk.total, 0);
+
+    // Non-desk commune in Alger must be rejected for Stop Desk delivery
+    const badDeskOrder = await fetch(`${ctx.baseUrl}/api/public/order`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        productId: "prod_default",
+        qty: 1,
+        name: "Yacine Test",
+        phone: "0550112233",
+        wilayaCode: 16,
+        commune: "Mahelma",
+        deliveryType: "desk",
+        paymentMethod: "cod",
+      }),
+    });
+    assert.equal(badDeskOrder.status, 400);
+
+    // Valid DHD Stop Desk commune in Alger succeeds
+    const okDeskOrder = await fetch(`${ctx.baseUrl}/api/public/order`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        productId: "prod_default",
+        qty: 1,
+        name: "Yacine Test",
+        phone: "0550112233",
+        wilayaCode: 16,
+        commune: "Bab Ezzouar",
+        deliveryType: "desk",
+        paymentMethod: "cod",
+      }),
+    });
+    assert.equal(okDeskOrder.status, 201);
+
+    // 4. Weak password rejected (< 6 chars), cookie set on setup, and logout revokes JTI immediately
+    const weakRes = await fetch(`${ctx.baseUrl}/api/auth/setup-admin`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "owner", password: "123" }),
+    });
+    assert.equal(weakRes.status, 400);
+
+    const setupRes = await fetch(`${ctx.baseUrl}/api/auth/setup-admin`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "owner", password: "StrongPassword123!" }),
+    });
+    assert.equal(setupRes.status, 200);
+    const setCookie = setupRes.headers.get("set-cookie") || "";
+    assert.match(setCookie, /ayma_session=/);
+    assert.match(setCookie, /HttpOnly/i);
+    assert.match(setCookie, /SameSite=Lax/i);
+    const { token } = await setupRes.json();
+
+    assert.equal(
+      (await fetch(`${ctx.baseUrl}/api/config`, { headers: { "x-auth-token": token } })).status,
+      200
+    );
+
+    // Logout revokes token server-side immediately
+    await fetch(`${ctx.baseUrl}/api/auth/logout`, {
+      method: "POST",
+      headers: { "x-auth-token": token },
+    });
+    assert.equal(
+      (await fetch(`${ctx.baseUrl}/api/config`, { headers: { "x-auth-token": token } })).status,
+      401
+    );
+
+    // 5. Brute-force login rate limiter returns 429 after repeated failures
+    let saw429 = false;
+    for (let i = 0; i < 16; i += 1) {
+      const r = await fetch(`${ctx.baseUrl}/api/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: "owner", password: "wrong-password" }),
+      });
+      if (r.status === 429) {
+        saw429 = true;
+        break;
+      }
+    }
+    assert.equal(saw429, true);
   } finally {
     ctx.cleanup();
   }
