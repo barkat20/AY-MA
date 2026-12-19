@@ -1653,6 +1653,235 @@ test("Fails over from Azure HTTP 401 to Gemini TTS in auto mode and converts del
   }
 });
 
+test("Delivery Company API live tracking, order timeline card, and Simulator track_order replies", async () => {
+  let courierStatusStage = "en_livraison";
+  const courierRequests = [];
+  const mockFetch = async (url, opts = {}) => {
+    courierRequests.push({ url, headers: opts.headers || {} });
+    if (String(url).includes("/api/v1/get/wilayas")) {
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify([{ code: 16, name: "Alger" }]),
+      };
+    }
+    if (String(url).includes("/api/v1/get/orders")) {
+      return {
+        ok: true,
+        status: 200,
+        text: async () =>
+          JSON.stringify({
+            data: [
+              {
+                tracking: "UC56831",
+                status: courierStatusStage,
+                last_status_detail:
+                  courierStatusStage === "livré"
+                    ? "Delivered to recipient."
+                    : "Expected between 2 PM - 4 PM today.",
+                updated_at: "2026-12-19T10:30:00Z",
+              },
+            ],
+          }),
+      };
+    }
+    if (String(url).includes("graph.facebook.com")) {
+      return { ok: true, status: 200, json: async () => ({ message_id: "m_track_1" }) };
+    }
+    throw new Error(`Unexpected external fetch: ${url}`);
+  };
+
+  const ctx = setupTestServer({ fetchFn: mockFetch });
+  try {
+    // 1. Save Delivery Company API config & test connection
+    await fetch(`${ctx.baseUrl}/api/config`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        integrations: {
+          metaPageAccessToken: "fb-test-token",
+          courierApi: {
+            enabled: true,
+            provider: "dhd_ecotrack",
+            courierName: "DHD Livraison",
+            baseUrl: "https://courier.example.com",
+            trackingUrlTemplate: "{baseUrl}/api/v1/get/orders?tracking={tracking}",
+            apiToken: "courier-secret-tok",
+            autoNotifyCustomer: true,
+          },
+        },
+        products: [
+          {
+            id: "prod_sneaker",
+            name: "Men's Sneaker",
+            price: 2950,
+            variants: "Navy Blue - UK 9",
+            imageUrl: "https://example.com/sneaker.png",
+            isDefault: true,
+          },
+        ],
+      }),
+    });
+
+    const testRes = await (
+      await fetch(`${ctx.baseUrl}/api/integrations/courier/test`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      })
+    ).json();
+    assert.equal(testRes.ok, true);
+    assert.match(testRes.message, /DHD Livraison/);
+
+    // Check secret stripping on export
+    const exported = await (await fetch(`${ctx.baseUrl}/api/config/export`)).json();
+    assert.equal(exported.integrations.courierApi.apiToken, "");
+
+    // 2. Create tracked order via API (auto-fetches live courier status -> out_for_delivery)
+    const createOrderRes = await (
+      await fetch(`${ctx.baseUrl}/api/orders`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: "Priya",
+          phone: "0550998877",
+          wilaya: "Alger",
+          channel: "facebook",
+          senderId: "fb_user_track_1",
+          productId: "prod_sneaker",
+          productName: "Men's Sneaker",
+          variant: "Navy Blue - UK 9",
+          qty: 1,
+          price: 2950,
+          trackingNumber: "#UC56831",
+        }),
+      })
+    ).json();
+    assert.equal(createOrderRes.ok, true);
+    assert.equal(createOrderRes.order.status, "out_for_delivery");
+    assert.equal(createOrderRes.tracking.statusKey, "out_for_delivery");
+    assert.equal(createOrderRes.tracking.statusTitle, "In Transit");
+    assert.equal(createOrderRes.tracking.steps.length, 4);
+    assert.equal(createOrderRes.tracking.steps[0].state, "done");
+    assert.equal(createOrderRes.tracking.steps[1].state, "done");
+    assert.equal(createOrderRes.tracking.steps[2].state, "active");
+    assert.equal(createOrderRes.tracking.steps[3].state, "pending");
+    assert.equal(createOrderRes.tracking.product.imageUrl, "https://example.com/sneaker.png");
+
+    // 3. Simulator inquiry returns both text message AND visual tracking_card step
+    const simTrackRes = await (
+      await fetch(`${ctx.baseUrl}/api/simulate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          channel: "whatsapp",
+          text: "وين وصلت طلبيتي؟ #UC56831",
+        }),
+      })
+    ).json();
+    const textStep = simTrackRes.replySteps.find((s) => s.type === "text");
+    const cardStep = simTrackRes.replySteps.find((s) => s.type === "tracking_card");
+    assert.ok(textStep);
+    assert.match(textStep.text, /#UC56831/);
+    assert.ok(cardStep);
+    assert.equal(cardStep.tracking.statusKey, "out_for_delivery");
+    assert.equal(cardStep.tracking.product.name, "Men's Sneaker");
+
+    // 4. Advance courier to Delivered and sync + notify customer via /api/orders/:id/track
+    courierStatusStage = "livré";
+    const trackUpdateRes = await (
+      await fetch(`${ctx.baseUrl}/api/orders/${createOrderRes.order.id}/track`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ notifyCustomer: true }),
+      })
+    ).json();
+    assert.equal(trackUpdateRes.order.status, "delivered");
+    assert.equal(trackUpdateRes.tracking.statusKey, "delivered");
+    assert.equal(trackUpdateRes.tracking.steps[3].state, "done");
+    assert.equal(trackUpdateRes.notified, true);
+    assert.match(trackUpdateRes.message, /Delivered!/);
+  } finally {
+    ctx.cleanup();
+  }
+});
+
+test("POST /api/simulate/voice accepts live microphone audio/webm multipart upload", async () => {
+  const ctx = setupTestServer({
+    fetchFn: async (url) => {
+      if (String(url).includes("generativelanguage.googleapis.com")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      text: JSON.stringify({
+                        understood: true,
+                        clarity: "clear",
+                        language: "darija",
+                        gender: "male",
+                        transcript: "وين وصلت طلبيتي #UC56831",
+                        meaningSummary: "Customer asking for order tracking status",
+                      }),
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+        };
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    },
+  });
+
+  try {
+    await fetch(`${ctx.baseUrl}/api/config`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        integrations: { geminiApiKey: "fake-gemini-key" },
+      }),
+    });
+
+    await fetch(`${ctx.baseUrl}/api/orders`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: "Yacine",
+        phone: "0551223344",
+        trackingNumber: "#UC56831",
+        status: "shipped",
+      }),
+    });
+
+    const form = new FormData();
+    form.append("channel", "instagram");
+    form.append(
+      "audio",
+      new Blob([Buffer.alloc(256, 7)], { type: "audio/webm" }),
+      "mic-voice.webm"
+    );
+
+    const res = await fetch(`${ctx.baseUrl}/api/simulate/voice`, {
+      method: "POST",
+      body: form,
+    });
+    const data = await res.json();
+    assert.equal(res.status, 200);
+    assert.equal(data.voiceListener.understood, true);
+    assert.match(data.voiceListener.transcript, /#UC56831/);
+    assert.ok(data.replySteps.some((s) => s.type === "tracking_card"));
+  } finally {
+    ctx.cleanup();
+  }
+});
+
+
 
 
 

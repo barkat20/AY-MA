@@ -37,6 +37,12 @@ import {
   buildGentleClarification,
   listenAndUnderstandVoice,
 } from "./voiceListener.js";
+import {
+  buildTrackingCard,
+  fetchCourierTracking,
+  formatTrackingReplyMessage,
+  mapCourierRawStatus,
+} from "./courierTracker.js";
 
 export function verifyMetaSignature(rawBody, signatureHeader, appSecret) {
   if (!appSecret) return true;
@@ -981,6 +987,73 @@ export async function handleSingleEvent({
         store?.addLog(record);
         return record;
       }
+    }
+
+    if (turn.intent === "track_order") {
+      const order =
+        store?.findOrderForTracking?.({
+          trackingNumber: turn.trackingNumber || "",
+          senderId: event.senderId,
+          channel: event.channel,
+        }) || null;
+      const trackingCode = turn.trackingNumber || order?.trackingNumber || "";
+      let courierResult = null;
+      if (trackingCode) {
+        courierResult = await fetchCourierTracking({
+          trackingNumber: trackingCode,
+          order,
+          config,
+          envSettings,
+          fetchFn,
+        });
+        if (order && store?.updateOrder) {
+          const nextOrderStatus =
+            courierResult.statusKey === "delivered"
+              ? "delivered"
+              : courierResult.statusKey === "out_for_delivery"
+              ? "out_for_delivery"
+              : courierResult.statusKey === "shipped"
+              ? "shipped"
+              : courierResult.statusKey === "cancelled"
+              ? "cancelled"
+              : "confirmed";
+          store.updateOrder(order.id, {
+            status: nextOrderStatus,
+            etaText: courierResult.etaText || order.etaText || "",
+            courierTracking: courierResult,
+          });
+        }
+      }
+      const trackingCard =
+        trackingCode || order
+          ? buildTrackingCard({
+              order,
+              courierResult,
+              trackingNumber: trackingCode,
+              config,
+            })
+          : null;
+      const replyText = trackingCard
+        ? formatTrackingReplyMessage(trackingCard, config)
+        : "مرحباً بك! لتتبع طلبيتك أرسل لنا رقم التتبع أو رقم الهاتف الخاص بالطلب (مثلاً #UC56831).";
+      const actions = await dispatchPlanActions({
+        intent: "track_order",
+        replyText,
+        voiceScript: replyText,
+      });
+      store?.addConversationTurn(event.channel, event.senderId, agentName, replyText);
+      const record = {
+        channel: event.channel,
+        senderId: event.senderId,
+        incomingText: event.text,
+        provider: turn.provider,
+        action: "replied_order_tracking",
+        trackingNumber: trackingCard?.trackingNumber || trackingCode || null,
+        reason: turn.reason || "Order tracking status lookup",
+        results: actions,
+      };
+      store?.addLog(record);
+      return record;
     }
 
     if (turn.intent === "send_delivery_tariff") {

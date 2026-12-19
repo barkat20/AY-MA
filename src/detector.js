@@ -12,6 +12,10 @@ import {
   fixDarijaNumberPhrases,
   stripLeadingGreeting,
 } from "./voiceGenerator.js";
+import {
+  extractTrackingNumber,
+  isOrderTrackingInquiry,
+} from "./courierTracker.js";
 
 const PRICE_PATTERNS = [
   /\b(price|prices|pricing|cost|costs|how much|rate|rates|fee|fees|quote|quotation|charges|tariffs?|package|packages|budget|discount|offer|deals?|how many dollars|hm)\b/i,
@@ -544,6 +548,22 @@ function fallbackConversationTurn({
     });
   }
 
+  if (isOrderTrackingInquiry(text)) {
+    const trackingNumber = extractTrackingNumber(text);
+    return {
+      intent: "track_order",
+      trackingNumber,
+      wilayaCode: null,
+      matchedProductId: matchedProduct?.id || null,
+      reason: trackingNumber
+        ? `Customer requested live tracking for ${trackingNumber}`
+        : "Customer asked for order tracking status",
+      provider: "rule-engine",
+      smartReply: null,
+      generalReply: null,
+    };
+  }
+
   if (isNonActionableFollowUp(text)) {
     const replyGeneral = config?.messaging?.replyToGeneralMessages === true;
     if (replyGeneral) {
@@ -719,6 +739,23 @@ export async function analyzeConversationTurn({
       wilayaCode: null,
       matchedProductId: matchedProduct?.id || null,
       reason: "Matched configured ignore keyword",
+      provider: "rule-engine",
+      smartReply: null,
+      generalReply: null,
+    };
+  }
+
+  if (!awaitingWilaya && !keywordRuleMatch && isOrderTrackingInquiry(text)) {
+    const trackingNumber = extractTrackingNumber(text);
+    return {
+      intent: "track_order",
+      trackingNumber,
+      wilayaCode: null,
+      detectedWilayaCode: effectiveKnownWilaya?.code || null,
+      matchedProductId: matchedProduct?.id || null,
+      reason: trackingNumber
+        ? `Customer requested live tracking for ${trackingNumber}`
+        : "Customer asked for order tracking status",
       provider: "rule-engine",
       smartReply: null,
       generalReply: null,

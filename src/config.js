@@ -53,6 +53,16 @@ export const DEFAULT_CONFIG = {
     azureSpeechRegion: "francecentral",
     elevenLabsApiKey: "",
     elevenLabsModel: "eleven_multilingual_v2",
+    courierApi: {
+      enabled: false,
+      provider: "dhd_ecotrack",
+      courierName: "",
+      baseUrl: "https://app.dhd-dz.com",
+      trackingUrlTemplate: "{baseUrl}/api/v1/get/orders?tracking={tracking}",
+      apiId: "",
+      apiToken: "",
+      autoNotifyCustomer: true,
+    },
   },
   pricing: {
     currencyLabel: "DA",
@@ -71,6 +81,7 @@ export const DEFAULT_CONFIG = {
       priceReplyText: "",
       voiceFile: "",
       voiceUrl: "",
+      imageUrl: "",
       active: true,
       isDefault: true,
     },
@@ -253,6 +264,7 @@ function sanitizeProduct(raw, idx = 0) {
     priceReplyText: String(raw?.priceReplyText || ""),
     voiceFile: raw?.voiceFile ? path.basename(String(raw.voiceFile)) : "",
     voiceUrl: String(raw?.voiceUrl || "").trim(),
+    imageUrl: String(raw?.imageUrl || "").trim(),
     active: raw?.active !== false,
     isDefault: Boolean(raw?.isDefault),
   };
@@ -398,6 +410,25 @@ export function normalizeConfig(raw = {}, audioDir = AUDIO_DIR) {
   integrations.elevenLabsModel =
     String(integrations.elevenLabsModel || "eleven_multilingual_v2").trim() ||
     "eleven_multilingual_v2";
+
+  const rawCourier =
+    integrations.courierApi && typeof integrations.courierApi === "object"
+      ? integrations.courierApi
+      : {};
+  const courierProvider = String(rawCourier.provider || "dhd_ecotrack").trim() || "dhd_ecotrack";
+  integrations.courierApi = {
+    enabled: Boolean(rawCourier.enabled),
+    provider: courierProvider,
+    courierName: String(rawCourier.courierName || "").trim(),
+    baseUrl: String(rawCourier.baseUrl || "https://app.dhd-dz.com").trim().replace(/\/+$/, ""),
+    trackingUrlTemplate: String(
+      rawCourier.trackingUrlTemplate ??
+        base.integrations.courierApi.trackingUrlTemplate
+    ).trim(),
+    apiId: String(rawCourier.apiId || "").trim(),
+    apiToken: String(rawCourier.apiToken || "").trim(),
+    autoNotifyCustomer: rawCourier.autoNotifyCustomer !== false,
+  };
 
   const pricing = {
     ...base.pricing,
@@ -664,6 +695,13 @@ export function saveConfig(patch, configPath = CONFIG_PATH, audioDir = AUDIO_DIR
       ...(patch.integrations && typeof patch.integrations === "object"
         ? patch.integrations
         : {}),
+      courierApi: {
+        ...(current.integrations?.courierApi || {}),
+        ...(patch.integrations?.courierApi &&
+        typeof patch.integrations.courierApi === "object"
+          ? patch.integrations.courierApi
+          : {}),
+      },
     },
     pricing: {
       ...current.pricing,
@@ -808,6 +846,17 @@ export function getEnvSettings(env = process.env, config = null) {
     elevenLabsApiKey: integ.elevenLabsApiKey || env.ELEVENLABS_API_KEY || "",
     elevenLabsModel:
       integ.elevenLabsModel || env.ELEVENLABS_MODEL || "eleven_multilingual_v2",
+    courierApi: {
+      enabled: Boolean(integ.courierApi?.enabled),
+      provider: integ.courierApi?.provider || env.COURIER_PROVIDER || "dhd_ecotrack",
+      courierName: integ.courierApi?.courierName || env.COURIER_NAME || "",
+      baseUrl: integ.courierApi?.baseUrl || env.COURIER_BASE_URL || "",
+      trackingUrlTemplate:
+        integ.courierApi?.trackingUrlTemplate || env.COURIER_TRACKING_URL || "",
+      apiId: integ.courierApi?.apiId || env.COURIER_API_ID || "",
+      apiToken: integ.courierApi?.apiToken || env.COURIER_API_TOKEN || "",
+      autoNotifyCustomer: integ.courierApi?.autoNotifyCustomer !== false,
+    },
   };
 }
 

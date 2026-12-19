@@ -281,15 +281,29 @@
                 <button type="button" class="chip-btn" data-msg="سعر التوصيل" dir="rtl">سعر التوصيل</button>
                 <button type="button" class="chip-btn" data-msg="وهران" dir="rtl">وهران</button>
                 <button type="button" class="chip-btn" data-msg="0550123456">0550123456</button>
+                <button type="button" class="chip-btn" data-msg="وين وصلت طلبيتي؟ #UC56831" dir="rtl">📦 وين وصلت طلبيتي؟</button>
               </div>
             </div>
 
             <div id="simChatThread" class="chat-thread" aria-live="polite"></div>
 
+            <div id="simMicRecordingBar" class="mic-recording-bar hidden" aria-live="polite">
+              <div class="mic-rec-status">
+                <span class="mic-rec-dot" aria-hidden="true"></span>
+                <span>Recording voice message…</span>
+                <strong id="simMicTimer" class="mono">00:00</strong>
+              </div>
+              <div class="btn-row">
+                <button id="simMicCancelBtn" type="button" class="btn btn-secondary btn-sm">✕ Cancel</button>
+                <button id="simMicStopSendBtn" type="button" class="btn btn-primary btn-sm">⏹ Stop &amp; Send Voice</button>
+              </div>
+            </div>
+
             <form id="simForm" class="chat-composer">
               <input id="simInput" type="text" class="input" data-i18n-placeholder="sim.inputPlaceholder" placeholder="Type a customer message (Arabic, Darija, French, or English)..." autocomplete="off" />
               <input id="simVoiceFileInput" type="file" accept="audio/*,.mp3,.ogg,.m4a,.wav,.mp4,.webm,.opus,.aac" class="hidden" />
-              <button id="simVoiceUploadBtn" type="button" class="btn btn-secondary" title="Upload/test a customer voice note" data-i18n="sim.sendVoiceTest">🎙️ Voice Note</button>
+              <button id="simMicRecordBtn" type="button" class="btn btn-secondary btn-mic" title="Record and send a voice message directly from microphone">🎙️ Mic</button>
+              <button id="simVoiceUploadBtn" type="button" class="btn btn-secondary" title="Upload/test a customer voice note file" data-i18n="sim.sendVoiceTest">📎 Audio File</button>
               <button type="submit" class="btn btn-primary" data-i18n="sim.send">Send</button>
             </form>
           </div>
@@ -1181,6 +1195,74 @@
                 </div>
               </div>
             </div>
+
+            <div class="integ-group">
+              <div class="integ-group-header">
+                <h3>🚚 Delivery Company API (Société de Livraison)</h3>
+                <span id="badgeCourierApi" class="pill-badge">Optional</span>
+              </div>
+              <p class="card-desc">Connect your delivery courier API (DHD / Ecotrack, Yalidine, ZR Express, Maystro, or Custom REST) to check live shipment status and show real-time tracking cards.</p>
+              <div class="switches-pair" style="margin-bottom:12px;">
+                <label class="field switch-field">
+                  <div>
+                    <span class="field-label">Enable Delivery Company API</span>
+                    <span class="field-hint">Fetch live parcel status when orders are added, tracked, or queried</span>
+                  </div>
+                  <input id="integCourierEnabled" type="checkbox" class="switch" />
+                </label>
+                <label class="field switch-field">
+                  <div>
+                    <span class="field-label">Auto-Notify Customer on Tracking</span>
+                    <span class="field-hint">Send formatted tracking status replies automatically</span>
+                  </div>
+                  <input id="integCourierAutoNotify" type="checkbox" class="switch" checked />
+                </label>
+              </div>
+              <div class="form-grid cols-2">
+                <label class="field">
+                  <span class="field-label">Courier Provider</span>
+                  <select id="integCourierProvider" class="input">
+                    <option value="dhd_ecotrack">DHD Livraison / Ecotrack</option>
+                    <option value="yalidine">Yalidine Express</option>
+                    <option value="zr_express">ZR Express (ProColis)</option>
+                    <option value="maystro">Maystro Delivery</option>
+                    <option value="custom">Custom Courier REST API</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span class="field-label">Courier Display Name</span>
+                  <input id="integCourierName" type="text" class="input" placeholder="DHD Livraison" />
+                </label>
+              </div>
+              <div class="form-grid cols-2">
+                <label class="field">
+                  <span class="field-label">API Base URL</span>
+                  <input id="integCourierBaseUrl" type="url" class="input mono" placeholder="https://app.dhd-dz.com" />
+                </label>
+                <label class="field">
+                  <span class="field-label">API ID / Store Key (Yalidine / ZR Express)</span>
+                  <input id="integCourierApiId" type="text" class="input mono" autocomplete="off" placeholder="Optional depending on courier" />
+                </label>
+              </div>
+              <label class="field">
+                <span class="field-label">Tracking Endpoint URL Template</span>
+                <input id="integCourierUrlTemplate" type="text" class="input mono" placeholder="{baseUrl}/api/v1/get/orders?tracking={tracking}" />
+                <span class="field-hint">Variables supported: <code>{baseUrl}</code>, <code>{tracking}</code>, <code>{apiId}</code>, <code>{apiToken}</code></span>
+              </label>
+              <div class="form-grid">
+                <div class="field">
+                  <span class="field-label">API Token / Secret Key</span>
+                  <div class="input-with-eye">
+                    <input id="integCourierApiToken" type="password" class="input mono" autocomplete="off" placeholder="Paste courier API token..." />
+                    <button type="button" class="eye-btn" data-toggle-eye="integCourierApiToken" aria-label="Toggle visibility"></button>
+                  </div>
+                </div>
+                <div class="test-row">
+                  <button id="testCourierBtn" class="btn btn-secondary btn-sm" type="button">Test Courier API</button>
+                  <span id="testCourierResult" class="test-result"></span>
+                </div>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -1193,16 +1275,21 @@
                 <p class="card-desc" data-i18n="orders.desc">Automatically captured when customers send their phone number, name, or delivery address.</p>
               </div>
               <div class="table-filters">
-                <input id="ordersSearch" type="search" class="input input-sm" data-i18n-placeholder="orders.searchPlaceholder" placeholder="Search name, phone, wilaya..." />
+                <input id="ordersSearch" type="search" class="input input-sm" data-i18n-placeholder="orders.searchPlaceholder" placeholder="Search name, phone, tracking..." />
+                <input id="quickTrackInput" type="text" class="input input-sm mono" placeholder="Track code (e.g. #UC56831)" />
+                <button id="quickTrackBtn" class="btn btn-secondary btn-sm" type="button">📍 Track Code</button>
                 <select id="ordersStatusFilter" class="input input-sm">
                   <option value="all" data-i18n="orders.allStatuses">All Statuses</option>
                   <option value="new" data-i18n="orders.statusNew">New</option>
                   <option value="confirmed" data-i18n="orders.statusConfirmed">Confirmed</option>
                   <option value="shipped" data-i18n="orders.statusShipped">Shipped</option>
+                  <option value="out_for_delivery">Out for Delivery</option>
+                  <option value="delivered">Delivered</option>
                   <option value="cancelled" data-i18n="orders.statusCancelled">Cancelled</option>
                 </select>
+                <button id="openAddOrderModalBtn" class="btn btn-primary btn-sm" type="button">+ Add / Track Order</button>
                 <button id="refreshOrdersBtn" class="btn btn-secondary btn-sm" type="button" data-i18n="common.refresh">Refresh</button>
-                <button id="exportOrdersCsvBtn" class="btn btn-primary btn-sm" type="button" data-i18n="orders.exportCsv">Export CSV</button>
+                <button id="exportOrdersCsvBtn" class="btn btn-secondary btn-sm" type="button" data-i18n="orders.exportCsv">Export CSV</button>
               </div>
             </div>
             <div class="table-wrap">
@@ -1211,6 +1298,7 @@
                   <tr>
                     <th data-i18n="orders.colTime">Time</th>
                     <th data-i18n="orders.colChannel">Channel</th>
+                    <th>Tracking #</th>
                     <th data-i18n="orders.colCustomer">Customer</th>
                     <th data-i18n="orders.colPhone">Phone</th>
                     <th data-i18n="orders.colWilaya">Wilaya / Location</th>
@@ -1374,6 +1462,11 @@
             <input id="prodVoiceUrl" type="url" class="input" placeholder="https://..." />
           </label>
         </div>
+
+        <label class="field">
+          <span class="field-label">Product Photo URL (optional — shown on Order Tracking Card)</span>
+          <input id="prodImageUrl" type="url" class="input" placeholder="https://example.com/product.jpg" />
+        </label>
 
         <div class="switches-pair">
           <label class="field switch-field">
@@ -1548,6 +1641,105 @@
       <div class="modal-footer">
         <button id="confirmCancelBtn" class="btn btn-secondary" type="button" data-i18n="common.cancel">Cancel</button>
         <button id="confirmOkBtn" class="btn btn-danger" type="button" data-i18n="common.confirm">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add / Track Order Modal -->
+  <div id="orderModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="orderModalTitle">
+    <div class="modal-card modal-md">
+      <div class="modal-header">
+        <h3 id="orderModalTitle" class="modal-title">Add / Track Order</h3>
+        <button id="closeOrderModal" class="icon-btn" type="button" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form id="orderForm" class="modal-body form-grid">
+        <input id="orderEditId" type="hidden" />
+        <div class="form-grid cols-2">
+          <label class="field">
+            <span class="field-label">Tracking # / Code</span>
+            <input id="orderTrackingInput" type="text" class="input mono" placeholder="#UC56831" />
+          </label>
+          <label class="field">
+            <span class="field-label">Delivery Stage</span>
+            <select id="orderStatusSelect" class="input">
+              <option value="new">New</option>
+              <option value="confirmed">Order Confirmed</option>
+              <option value="shipped">Shipped / In Transit</option>
+              <option value="out_for_delivery">Out for Delivery</option>
+              <option value="delivered">Delivered</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
+          </label>
+        </div>
+        <div class="form-grid cols-2">
+          <label class="field">
+            <span class="field-label">Customer Name</span>
+            <input id="orderCustomerName" type="text" class="input" placeholder="e.g. Amine / Priya" />
+          </label>
+          <label class="field">
+            <span class="field-label">Phone Number</span>
+            <input id="orderCustomerPhone" type="text" class="input mono" placeholder="0550123456" />
+          </label>
+        </div>
+        <div class="form-grid cols-2">
+          <label class="field">
+            <span class="field-label">Wilaya / Address</span>
+            <input id="orderWilayaInput" type="text" class="input" dir="auto" placeholder="Alger / Oran" />
+          </label>
+          <label class="field">
+            <span class="field-label">Product</span>
+            <input id="orderProductName" type="text" class="input" placeholder="Men's Sneaker" />
+          </label>
+        </div>
+        <div class="form-grid cols-3">
+          <label class="field">
+            <span class="field-label">Variant / Size</span>
+            <input id="orderVariantInput" type="text" class="input" placeholder="Navy Blue - UK 9" />
+          </label>
+          <label class="field">
+            <span class="field-label">Qty</span>
+            <input id="orderQtyInput" type="number" min="1" class="input" value="1" />
+          </label>
+          <label class="field">
+            <span class="field-label">Price</span>
+            <input id="orderPriceInput" type="number" min="0" class="input" placeholder="2500" />
+          </label>
+        </div>
+        <label class="field">
+          <span class="field-label">Product Image URL (optional)</span>
+          <input id="orderImageUrlInput" type="url" class="input" placeholder="https://example.com/item.jpg" />
+        </label>
+        <label class="field">
+          <span class="field-label">ETA / Courier Note (optional)</span>
+          <input id="orderEtaInput" type="text" class="input" placeholder="Expected between 2 PM - 4 PM today" />
+        </label>
+        <div class="modal-footer">
+          <button id="cancelOrderModal" class="btn btn-secondary" type="button">Cancel</button>
+          <button class="btn btn-primary" type="submit">Save &amp; Track Order</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Live Order Tracking Card Modal -->
+  <div id="trackingCardModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="trackingModalTitle">
+    <div class="modal-card modal-md">
+      <div class="modal-header">
+        <h3 id="trackingModalTitle" class="modal-title">📦 Order Tracking Status</h3>
+        <button id="closeTrackingModal" class="icon-btn" type="button" aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div id="trackingStatusBanner" class="chat-bubble" style="margin-bottom:12px;"></div>
+        <div id="trackingCardModalBody"></div>
+      </div>
+      <div class="modal-footer">
+        <button id="copyTrackingMsgBtn" class="btn btn-secondary" type="button">📋 Copy Status Message</button>
+        <button id="notifyTrackingCustomerBtn" class="btn btn-primary hidden" type="button">📩 Send Update to Customer</button>
+        <button id="doneTrackingModalBtn" class="btn btn-secondary" type="button">Close</button>
       </div>
     </div>
   </div>

@@ -282,11 +282,39 @@ export class ActivityStore {
   }
 
   addOrder(order) {
+    const now = new Date().toISOString();
+    const status = order?.status || "new";
+    const stageTimestamps = {
+      ...(order?.stageTimestamps || {}),
+    };
+    if (
+      ["confirmed", "shipped", "out_for_delivery", "delivered"].includes(status) &&
+      !stageTimestamps.confirmed
+    ) {
+      stageTimestamps.confirmed = now;
+    }
+    if (
+      ["shipped", "out_for_delivery", "delivered"].includes(status) &&
+      !stageTimestamps.shipped
+    ) {
+      stageTimestamps.shipped = now;
+    }
+    if (
+      ["out_for_delivery", "delivered"].includes(status) &&
+      !stageTimestamps.out_for_delivery
+    ) {
+      stageTimestamps.out_for_delivery = now;
+    }
+    if (status === "delivered" && !stageTimestamps.delivered) {
+      stageTimestamps.delivered = now;
+    }
     const record = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      timestamp: new Date().toISOString(),
-      status: "new",
+      timestamp: now,
+      status,
+      trackingNumber: "",
       ...order,
+      stageTimestamps,
     };
     this.orders.unshift(record);
     if (this.orders.length > this.maxOrders) {
@@ -300,14 +328,125 @@ export class ActivityStore {
     return this.orders;
   }
 
+  _stampStage(prevOrder, nextStatus) {
+    const now = new Date().toISOString();
+    const ts = { ...(prevOrder?.stageTimestamps || {}) };
+    if (
+      !ts.confirmed &&
+      ["confirmed", "shipped", "out_for_delivery", "delivered"].includes(nextStatus)
+    ) {
+      ts.confirmed = now;
+    }
+    if (
+      !ts.shipped &&
+      ["shipped", "out_for_delivery", "delivered"].includes(nextStatus)
+    ) {
+      ts.shipped = now;
+    }
+    if (
+      !ts.out_for_delivery &&
+      ["out_for_delivery", "delivered"].includes(nextStatus)
+    ) {
+      ts.out_for_delivery = now;
+    }
+    if (!ts.delivered && nextStatus === "delivered") {
+      ts.delivered = now;
+    }
+    return ts;
+  }
+
   updateOrderStatus(id, status) {
-    const allowed = new Set(["new", "confirmed", "shipped", "cancelled"]);
+    const allowed = new Set([
+      "new",
+      "confirmed",
+      "shipped",
+      "out_for_delivery",
+      "delivered",
+      "cancelled",
+    ]);
     if (!allowed.has(status)) return null;
     const idx = this.orders.findIndex((o) => o.id === id);
     if (idx === -1) return null;
-    this.orders[idx] = { ...this.orders[idx], status };
+    const stageTimestamps = this._stampStage(this.orders[idx], status);
+    this.orders[idx] = { ...this.orders[idx], status, stageTimestamps };
     this._saveJsonArray(this.ordersPath, this.orders);
     return this.orders[idx];
+  }
+
+  updateOrder(id, patch = {}) {
+    const idx = this.orders.findIndex((o) => o.id === id);
+    if (idx === -1) return null;
+    const current = this.orders[idx];
+    const allowed = new Set([
+      "new",
+      "confirmed",
+      "shipped",
+      "out_for_delivery",
+      "delivered",
+      "cancelled",
+    ]);
+    const nextStatus =
+      patch.status && allowed.has(patch.status) ? patch.status : current.status;
+    const stageTimestamps = {
+      ...this._stampStage(current, nextStatus),
+      ...(patch.stageTimestamps && typeof patch.stageTimestamps === "object"
+        ? patch.stageTimestamps
+        : {}),
+    };
+    this.orders[idx] = {
+      ...current,
+      ...patch,
+      id: current.id,
+      timestamp: current.timestamp,
+      status: nextStatus,
+      stageTimestamps,
+    };
+    this._saveJsonArray(this.ordersPath, this.orders);
+    return this.orders[idx];
+  }
+
+  findOrderForTracking({
+    trackingNumber = "",
+    phone = "",
+    senderId = "",
+    channel = "",
+  } = {}) {
+    const cleanCode = String(trackingNumber || "")
+      .trim()
+      .replace(/^#/, "")
+      .toLowerCase();
+    if (cleanCode) {
+      const byCode = this.orders.find(
+        (o) =>
+          String(o.trackingNumber || "")
+            .trim()
+            .replace(/^#/, "")
+            .toLowerCase() === cleanCode
+      );
+      if (byCode) return byCode;
+    }
+    const cleanPhone = String(phone || "").replace(/\D/g, "");
+    if (cleanPhone.length >= 6) {
+      const byPhone = this.orders.find(
+        (o) => String(o.phone || "").replace(/\D/g, "") === cleanPhone
+      );
+      if (byPhone) return byPhone;
+    }
+    if (senderId && senderId !== "simulator") {
+      const bySender = this.orders.find(
+        (o) => o.senderId === senderId && (!channel || o.channel === channel)
+      );
+      if (bySender) return bySender;
+    }
+    if (senderId === "simulator") {
+      const simTracked = this.orders.find(
+        (o) =>
+          (o.senderId === "simulator" || o.channel === "simulator") &&
+          o.trackingNumber
+      );
+      if (simTracked) return simTracked;
+    }
+    return null;
   }
 
   deleteOrder(id) {

@@ -1264,6 +1264,97 @@
       voicePill.className = `pill-badge ${ready ? "is-ok" : "is-warn"}`;
       voicePill.textContent = ready ? `${t("common.ready")} (${s.voice.mode})` : t("common.needed");
     }
+
+    const courierBadge = $("badgeCourierApi");
+    if (courierBadge) {
+      const ready = Boolean(s.integrations?.courierApiConfigured);
+      courierBadge.className = `pill-badge ${ready ? "is-ok" : ""}`;
+      courierBadge.textContent = ready ? "Connected" : "Optional";
+    }
+  }
+
+  const COURIER_PRESET_DEFAULTS = {
+    dhd_ecotrack: {
+      courierName: "DHD Livraison",
+      baseUrl: "https://app.dhd-dz.com",
+      trackingUrlTemplate: "{baseUrl}/api/v1/get/orders?tracking={tracking}",
+    },
+    yalidine: {
+      courierName: "Yalidine Express",
+      baseUrl: "https://api.yalidine.app",
+      trackingUrlTemplate: "{baseUrl}/v1/parcels/{tracking}",
+    },
+    zr_express: {
+      courierName: "ZR Express",
+      baseUrl: "https://procolis.com",
+      trackingUrlTemplate: "{baseUrl}/api_v1/lire",
+    },
+    maystro: {
+      courierName: "Maystro Delivery",
+      baseUrl: "https://backend.maystro-delivery.com",
+      trackingUrlTemplate: "{baseUrl}/api/stores/orders/?id={tracking}",
+    },
+    custom: {
+      courierName: "Custom Courier",
+      baseUrl: "",
+      trackingUrlTemplate: "",
+    },
+  };
+
+  function renderTrackingCardHtml(tracking) {
+    if (!tracking) return "";
+    const isCancelled = tracking.statusKey === "cancelled";
+    const stepsHtml = (tracking.steps || [])
+      .map((st) => {
+        const cls =
+          st.state === "done"
+            ? "is-done"
+            : st.state === "active"
+            ? "is-active"
+            : "is-pending";
+        const dotInner = st.state === "done" ? "✓" : "";
+        return `
+        <div class="track-step ${cls}">
+          <div class="track-step-rail">
+            <span class="track-step-dot">${dotInner}</span>
+            <span class="track-step-line"></span>
+          </div>
+          <div>
+            <div class="track-step-label">${escapeHtml(st.label || "")}</div>
+            <div class="track-step-time">${escapeHtml(st.time || "")}</div>
+          </div>
+        </div>`;
+      })
+      .join("");
+
+    const prod = tracking.product || {};
+    const imgHtml = prod.imageUrl
+      ? `<img src="${escapeHtml(prod.imageUrl)}" alt="${escapeHtml(prod.name || "Product")}" />`
+      : `<span class="tracking-prod-fallback" aria-hidden="true">📦</span>`;
+
+    return `
+    <div class="tracking-card ${isCancelled ? "is-cancelled" : ""}" dir="ltr">
+      <div class="tracking-card-head">
+        <div class="tracking-head-icon">${isCancelled ? "⚠️" : tracking.statusKey === "delivered" ? "🎉" : "🚚"}</div>
+        <div>
+          <div class="tracking-head-title">${escapeHtml(tracking.statusTitle || "In Transit")}</div>
+          <div class="tracking-head-sub">${escapeHtml(tracking.statusSubtitle || "Your order is on the way.")} ${tracking.trackingNumber ? `<span class="mono">${escapeHtml(tracking.trackingNumber)}</span>` : ""}</div>
+        </div>
+      </div>
+      <div class="tracking-card-grid">
+        <div class="tracking-timeline">${stepsHtml}</div>
+        <div class="tracking-product-box">
+          <div class="tracking-prod-img-wrap">${imgHtml}</div>
+          <div class="tracking-prod-name">${escapeHtml(prod.name || "Order Item")}</div>
+          <div class="tracking-prod-meta">${escapeHtml(prod.variant || "Standard")}<br/>Qty: ${escapeHtml(String(prod.qty || 1))}</div>
+          <div class="tracking-prod-price">${escapeHtml(prod.formattedPrice || "")}</div>
+        </div>
+      </div>
+      <div class="tracking-card-footer">
+        <div>${escapeHtml(tracking.etaText || "")}</div>
+        <span class="tracking-card-time">${escapeHtml(tracking.footerTime || "")}</span>
+      </div>
+    </div>`;
   }
 
   function renderChecklist() {
@@ -1439,6 +1530,21 @@
     $("integElevenKey").value = integ.elevenLabsApiKey || "";
     $("integElevenModel").value = integ.elevenLabsModel || "eleven_multilingual_v2";
 
+    const courier = integ.courierApi || {};
+    if ($("integCourierEnabled")) $("integCourierEnabled").checked = Boolean(courier.enabled);
+    if ($("integCourierAutoNotify")) $("integCourierAutoNotify").checked = courier.autoNotifyCustomer !== false;
+    if ($("integCourierProvider")) $("integCourierProvider").value = courier.provider || "dhd_ecotrack";
+    if ($("integCourierName")) $("integCourierName").value = courier.courierName || "";
+    if ($("integCourierBaseUrl")) $("integCourierBaseUrl").value = courier.baseUrl || "https://app.dhd-dz.com";
+    if ($("integCourierUrlTemplate")) {
+      $("integCourierUrlTemplate").value =
+        courier.trackingUrlTemplate ||
+        COURIER_PRESET_DEFAULTS[courier.provider || "dhd_ecotrack"]?.trackingUrlTemplate ||
+        "";
+    }
+    if ($("integCourierApiId")) $("integCourierApiId").value = courier.apiId || "";
+    if ($("integCourierApiToken")) $("integCourierApiToken").value = courier.apiToken || "";
+
     // Brand
     const brand = cfg.brand || {};
     $("brandAgentName").value = brand.agentName || "AY-MA";
@@ -1559,6 +1665,7 @@
     $("prodPriceReplyText").value = prod ? prod.priceReplyText || "" : "";
     populateProductVoiceOptions(prod ? prod.voiceFile || "" : "");
     $("prodVoiceUrl").value = prod ? prod.voiceUrl || "" : "";
+    if ($("prodImageUrl")) $("prodImageUrl").value = prod ? prod.imageUrl || "" : "";
     $("prodActive").checked = prod ? prod.active !== false : true;
     $("prodIsDefault").checked = prod ? Boolean(prod.isDefault) : false;
 
@@ -2011,6 +2118,53 @@
     });
   }
 
+  let activeTrackingModalState = { order: null, message: "" };
+
+  function openTrackingCardModal({ tracking, message = "", order = null }) {
+    if (!tracking) return;
+    activeTrackingModalState = { order, message };
+    $("trackingStatusBanner").textContent = message || `${tracking.statusTitle}: ${tracking.statusSubtitle}`;
+    $("trackingCardModalBody").innerHTML = renderTrackingCardHtml(tracking);
+    const canNotify = Boolean(
+      order &&
+        order.senderId &&
+        order.senderId !== "simulator" &&
+        (order.channel === "facebook" || order.channel === "instagram")
+    );
+    $("notifyTrackingCustomerBtn").classList.toggle("hidden", !canNotify);
+    $("trackingCardModal").classList.remove("hidden");
+  }
+
+  function closeTrackingCardModal() {
+    $("trackingCardModal").classList.add("hidden");
+  }
+
+  function openOrderModal(order = null) {
+    $("orderForm").reset();
+    $("orderEditId").value = order ? order.id : "";
+    $("orderModalTitle").textContent = order ? `Edit / Track Order` : "Add / Track Order";
+    $("orderTrackingInput").value = order ? order.trackingNumber || "" : "";
+    $("orderStatusSelect").value = order ? order.status || "confirmed" : "confirmed";
+    $("orderCustomerName").value = order ? order.name || "" : "";
+    $("orderCustomerPhone").value = order ? order.phone || "" : "";
+    $("orderWilayaInput").value = order ? order.wilaya || "" : "";
+    const defProd = (state.config?.products || []).find((p) => p.isDefault) || (state.config?.products || [])[0];
+    $("orderProductName").value = order ? order.productName || "" : defProd?.name || "";
+    $("orderVariantInput").value = order ? order.variant || "" : defProd?.variants || "Standard";
+    $("orderQtyInput").value = order?.qty || 1;
+    $("orderPriceInput").value =
+      order?.price !== undefined && order?.price !== ""
+        ? order.price
+        : defProd?.price ?? state.config?.pricing?.defaultPrice ?? "";
+    $("orderImageUrlInput").value = order ? order.imageUrl || "" : defProd?.imageUrl || "";
+    $("orderEtaInput").value = order ? order.etaText || "" : "";
+    $("orderModal").classList.remove("hidden");
+  }
+
+  function closeOrderModal() {
+    $("orderModal").classList.add("hidden");
+  }
+
   function renderOrdersTable() {
     const tbody = $("ordersTableBody");
     if (!tbody) return;
@@ -2021,7 +2175,15 @@
       const st = o.status || "new";
       if (statusFilter !== "all" && st !== statusFilter) return false;
       if (!search) return true;
-      const hay = [o.name, o.phone, o.wilaya, o.location, o.productName, o.rawText]
+      const hay = [
+        o.trackingNumber,
+        o.name,
+        o.phone,
+        o.wilaya,
+        o.location,
+        o.productName,
+        o.rawText,
+      ]
         .filter(Boolean)
         .join(" ")
         .toLowerCase();
@@ -2029,7 +2191,7 @@
     });
 
     if (filtered.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="9" class="card-desc">No orders recorded yet.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="10" class="card-desc">No orders recorded yet.</td></tr>`;
       return;
     }
 
@@ -2039,25 +2201,33 @@
         const timeStr = o.timestamp ? new Date(o.timestamp).toLocaleString() : "";
         const ch = (o.channel || "dm").toUpperCase();
         const loc = [o.wilaya, o.location].filter(Boolean).join(" — ") || "—";
+        const trackLabel = o.trackingNumber ? escapeHtml(o.trackingNumber) : "—";
         return `
         <tr data-order-id="${escapeHtml(o.id)}">
           <td class="mono">${escapeHtml(timeStr)}</td>
           <td><span class="pill-badge">${escapeHtml(ch)}</span></td>
+          <td class="mono">${trackLabel}</td>
           <td>${escapeHtml(o.name || "—")}</td>
           <td class="mono">${escapeHtml(o.phone || "—")}</td>
           <td dir="auto">${escapeHtml(loc)}</td>
           <td>${escapeHtml(o.productName || "—")}</td>
-          <td dir="auto" title="${escapeHtml(o.rawText || "")}">${escapeHtml((o.rawText || "").slice(0, 48))}${(o.rawText || "").length > 48 ? "…" : ""}</td>
+          <td dir="auto" title="${escapeHtml(o.rawText || "")}">${escapeHtml((o.rawText || "").slice(0, 40))}${(o.rawText || "").length > 40 ? "…" : ""}</td>
           <td>
             <select class="input input-sm js-order-status">
               <option value="new" ${st === "new" ? "selected" : ""}>${escapeHtml(t("orders.statusNew"))}</option>
               <option value="confirmed" ${st === "confirmed" ? "selected" : ""}>${escapeHtml(t("orders.statusConfirmed"))}</option>
               <option value="shipped" ${st === "shipped" ? "selected" : ""}>${escapeHtml(t("orders.statusShipped"))}</option>
+              <option value="out_for_delivery" ${st === "out_for_delivery" ? "selected" : ""}>Out for Delivery</option>
+              <option value="delivered" ${st === "delivered" ? "selected" : ""}>Delivered</option>
               <option value="cancelled" ${st === "cancelled" ? "selected" : ""}>${escapeHtml(t("orders.statusCancelled"))}</option>
             </select>
           </td>
           <td>
-            <button type="button" class="btn btn-danger-outline btn-sm js-del-order">${escapeHtml(t("common.delete"))}</button>
+            <div class="btn-row" style="gap:6px;flex-wrap:nowrap;">
+              <button type="button" class="btn btn-secondary btn-sm js-track-order" title="Check Live Courier Status">📍 Track</button>
+              <button type="button" class="btn btn-secondary btn-sm js-edit-order" title="Edit / Add Tracking Code">✏️</button>
+              <button type="button" class="btn btn-danger-outline btn-sm js-del-order">${escapeHtml(t("common.delete"))}</button>
+            </div>
           </td>
         </tr>`;
       })
@@ -2065,16 +2235,44 @@
 
     tbody.querySelectorAll("tr[data-order-id]").forEach((row) => {
       const id = row.dataset.orderId;
+      const orderObj = state.orders.find((o) => o.id === id);
       row.querySelector(".js-order-status")?.addEventListener("change", async (e) => {
         try {
           await apiJson(`/api/orders/${encodeURIComponent(id)}`, {
             method: "PATCH",
             body: JSON.stringify({ status: e.target.value }),
           });
+          await loadOrdersAndLogs();
           await refreshStatusOnly();
           showToast("Order status updated", "success");
         } catch (err) {
           showToast(err.message, "error");
+        }
+      });
+      row.querySelector(".js-edit-order")?.addEventListener("click", () => {
+        if (orderObj) openOrderModal(orderObj);
+      });
+      row.querySelector(".js-track-order")?.addEventListener("click", async (e) => {
+        const btn = e.currentTarget;
+        const prev = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = "…";
+        try {
+          const res = await apiJson(`/api/orders/${encodeURIComponent(id)}/track`, {
+            method: "POST",
+            body: JSON.stringify({}),
+          });
+          await loadOrdersAndLogs();
+          openTrackingCardModal({
+            tracking: res.tracking,
+            message: res.message,
+            order: res.order,
+          });
+        } catch (err) {
+          showToast(err.message, "error");
+        } finally {
+          btn.disabled = false;
+          btn.textContent = prev;
         }
       });
       row.querySelector(".js-del-order")?.addEventListener("click", () => {
@@ -2154,6 +2352,9 @@
 
         const stepsHtml = (m.replySteps || [])
           .map((step) => {
+            if (step.type === "tracking_card" && step.tracking) {
+              return renderTrackingCardHtml(step.tracking);
+            }
             if (step.type === "audio") {
               if (step.ready && step.previewUrl) {
                 const label = step.generated
@@ -2438,6 +2639,16 @@
       azureSpeechRegion: $("integAzureRegion").value.trim() || "francecentral",
       elevenLabsApiKey: $("integElevenKey").value.trim(),
       elevenLabsModel: $("integElevenModel").value.trim() || "eleven_multilingual_v2",
+      courierApi: {
+        enabled: $("integCourierEnabled") ? $("integCourierEnabled").checked : false,
+        autoNotifyCustomer: $("integCourierAutoNotify") ? $("integCourierAutoNotify").checked : true,
+        provider: $("integCourierProvider") ? $("integCourierProvider").value : "dhd_ecotrack",
+        courierName: $("integCourierName") ? $("integCourierName").value.trim() : "",
+        baseUrl: $("integCourierBaseUrl") ? $("integCourierBaseUrl").value.trim() : "",
+        trackingUrlTemplate: $("integCourierUrlTemplate") ? $("integCourierUrlTemplate").value.trim() : "",
+        apiId: $("integCourierApiId") ? $("integCourierApiId").value.trim() : "",
+        apiToken: $("integCourierApiToken") ? $("integCourierApiToken").value.trim() : "",
+      },
     };
   }
 
@@ -2717,6 +2928,127 @@
       });
     }
 
+    // Live Microphone Voice Recorder in Chat Simulator
+    if ($("simMicRecordBtn") && $("simMicRecordingBar")) {
+      let micRecorder = null;
+      let micStream = null;
+      let micChunks = [];
+      let micTimerId = null;
+      let micSeconds = 0;
+      let micDiscardOnStop = false;
+
+      const formatTimer = (sec) => {
+        const m = String(Math.floor(sec / 60)).padStart(2, "0");
+        const s = String(sec % 60).padStart(2, "0");
+        return `${m}:${s}`;
+      };
+
+      const cleanupMicUi = () => {
+        if (micTimerId) {
+          clearInterval(micTimerId);
+          micTimerId = null;
+        }
+        if (micStream) {
+          micStream.getTracks().forEach((tr) => tr.stop());
+          micStream = null;
+        }
+        $("simMicRecordingBar").classList.add("hidden");
+        $("simMicRecordBtn").classList.remove("is-recording");
+        $("simMicRecordBtn").textContent = "🎙️ Mic";
+        if ($("simMicTimer")) $("simMicTimer").textContent = "00:00";
+      };
+
+      const startMic = async () => {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") {
+          showToast("Microphone recording requires HTTPS or localhost in a modern browser.", "error");
+          return;
+        }
+        try {
+          micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          const candidates = [
+            "audio/webm;codecs=opus",
+            "audio/webm",
+            "audio/ogg;codecs=opus",
+            "audio/mp4",
+          ];
+          const chosenMime =
+            typeof MediaRecorder.isTypeSupported === "function"
+              ? candidates.find((m) => MediaRecorder.isTypeSupported(m)) || ""
+              : "";
+          micChunks = [];
+          micDiscardOnStop = false;
+          micRecorder = chosenMime
+            ? new MediaRecorder(micStream, { mimeType: chosenMime })
+            : new MediaRecorder(micStream);
+
+          micRecorder.ondataavailable = (ev) => {
+            if (ev.data && ev.data.size > 0) micChunks.push(ev.data);
+          };
+
+          micRecorder.onstop = async () => {
+            const actualMime = micRecorder?.mimeType || chosenMime || "audio/webm";
+            const chunksCopy = [...micChunks];
+            cleanupMicUi();
+            micRecorder = null;
+            if (micDiscardOnStop || chunksCopy.length === 0) return;
+            const blob = new Blob(chunksCopy, { type: actualMime });
+            const ext = actualMime.includes("mp4")
+              ? "m4a"
+              : actualMime.includes("ogg")
+              ? "ogg"
+              : "webm";
+            const file = new File([blob], `mic-voice-${Date.now()}.${ext}`, {
+              type: actualMime.split(";")[0],
+            });
+            await sendSimulationVoiceFile(file);
+          };
+
+          micSeconds = 0;
+          if ($("simMicTimer")) $("simMicTimer").textContent = "00:00";
+          $("simMicRecordingBar").classList.remove("hidden");
+          $("simMicRecordBtn").classList.add("is-recording");
+          $("simMicRecordBtn").textContent = "⏹ Stop";
+          micTimerId = setInterval(() => {
+            micSeconds += 1;
+            if ($("simMicTimer")) $("simMicTimer").textContent = formatTimer(micSeconds);
+          }, 1000);
+          micRecorder.start(200);
+        } catch (err) {
+          cleanupMicUi();
+          showToast(`Microphone error: ${err.message || "Permission denied"}`, "error");
+        }
+      };
+
+      const stopAndSendMic = () => {
+        if (micRecorder && micRecorder.state !== "inactive") {
+          micDiscardOnStop = false;
+          micRecorder.stop();
+        } else {
+          cleanupMicUi();
+        }
+      };
+
+      const cancelMic = () => {
+        micDiscardOnStop = true;
+        if (micRecorder && micRecorder.state !== "inactive") {
+          micRecorder.stop();
+        } else {
+          cleanupMicUi();
+        }
+        showToast("Voice recording cancelled", "info");
+      };
+
+      $("simMicRecordBtn").addEventListener("click", () => {
+        if (micRecorder && micRecorder.state === "recording") {
+          stopAndSendMic();
+        } else {
+          startMic();
+        }
+      });
+      $("simMicStopSendBtn")?.addEventListener("click", stopAndSendMic);
+      $("simMicCancelBtn")?.addEventListener("click", cancelMic);
+    }
+
     $("simQuickChips").querySelectorAll(".chip-btn").forEach((btn) => {
       btn.addEventListener("click", () => sendSimulationMessage(btn.dataset.msg));
     });
@@ -2771,6 +3103,7 @@
         priceReplyText: $("prodPriceReplyText").value,
         voiceFile: $("prodVoiceFile").value,
         voiceUrl: $("prodVoiceUrl").value.trim(),
+        imageUrl: $("prodImageUrl") ? $("prodImageUrl").value.trim() : "",
         active: $("prodActive").checked,
         isDefault: $("prodIsDefault").checked,
       };
@@ -3258,6 +3591,21 @@
     $("testOpenaiBtn").addEventListener("click", () => runIntegrationTest("openai", $("testOpenaiResult")));
     $("testAzureBtn").addEventListener("click", () => runIntegrationTest("azure", $("testAzureResult")));
     $("testElevenBtn").addEventListener("click", () => runIntegrationTest("elevenlabs", $("testElevenResult")));
+    $("testCourierBtn")?.addEventListener("click", () => runIntegrationTest("courier", $("testCourierResult")));
+
+    $("integCourierProvider")?.addEventListener("change", (e) => {
+      const preset = COURIER_PRESET_DEFAULTS[e.target.value];
+      if (!preset) return;
+      if ($("integCourierName") && !$("integCourierName").value.trim()) {
+        $("integCourierName").value = preset.courierName;
+      }
+      if ($("integCourierBaseUrl") && preset.baseUrl) {
+        $("integCourierBaseUrl").value = preset.baseUrl;
+      }
+      if ($("integCourierUrlTemplate") && preset.trackingUrlTemplate) {
+        $("integCourierUrlTemplate").value = preset.trackingUrlTemplate;
+      }
+    });
 
     if ($("loadGeminiModelsBtn")) {
       $("loadGeminiModelsBtn").addEventListener("click", () => fetchGeminiModelsForKey({ silent: false }));
@@ -3305,7 +3653,7 @@
       }
     });
 
-    // Orders & Logs
+    // Orders & Logs + Live Tracking
     $("ordersSearch").addEventListener("input", renderOrdersTable);
     $("ordersStatusFilter").addEventListener("change", renderOrdersTable);
     $("refreshOrdersBtn").addEventListener("click", () => {
@@ -3313,6 +3661,114 @@
     });
     $("exportOrdersCsvBtn").addEventListener("click", () => {
       downloadWithAuth("/api/orders/export.csv", "ay-ma-orders.csv");
+    });
+
+    $("openAddOrderModalBtn")?.addEventListener("click", () => openOrderModal(null));
+    $("closeOrderModal")?.addEventListener("click", closeOrderModal);
+    $("cancelOrderModal")?.addEventListener("click", closeOrderModal);
+    $("closeTrackingModal")?.addEventListener("click", closeTrackingCardModal);
+    $("doneTrackingModalBtn")?.addEventListener("click", closeTrackingCardModal);
+
+    $("orderForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const editId = $("orderEditId").value.trim();
+      const payload = {
+        trackingNumber: $("orderTrackingInput").value.trim(),
+        status: $("orderStatusSelect").value || "confirmed",
+        name: $("orderCustomerName").value.trim(),
+        phone: $("orderCustomerPhone").value.trim(),
+        wilaya: $("orderWilayaInput").value.trim(),
+        productName: $("orderProductName").value.trim(),
+        variant: $("orderVariantInput").value.trim(),
+        qty: Number($("orderQtyInput").value || 1),
+        price: $("orderPriceInput").value === "" ? undefined : Number($("orderPriceInput").value),
+        imageUrl: $("orderImageUrlInput").value.trim(),
+        etaText: $("orderEtaInput").value.trim(),
+      };
+      try {
+        let trackRes = null;
+        if (editId) {
+          await apiJson(`/api/orders/${encodeURIComponent(editId)}`, {
+            method: "PATCH",
+            body: JSON.stringify(payload),
+          });
+          trackRes = await apiJson(`/api/orders/${encodeURIComponent(editId)}/track`, {
+            method: "POST",
+            body: JSON.stringify({ trackingNumber: payload.trackingNumber }),
+          });
+        } else {
+          trackRes = await apiJson("/api/orders", {
+            method: "POST",
+            body: JSON.stringify(payload),
+          });
+        }
+        closeOrderModal();
+        await loadOrdersAndLogs();
+        await refreshStatusOnly();
+        if (trackRes?.tracking) {
+          openTrackingCardModal({
+            tracking: trackRes.tracking,
+            message: trackRes.message,
+            order: trackRes.order,
+          });
+        }
+        showToast(editId ? "Order updated & tracked" : "Order added & tracked", "success");
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    });
+
+    const handleQuickTrack = async () => {
+      const code = ($("quickTrackInput")?.value || "").trim();
+      if (!code) {
+        showToast("Enter a tracking number (e.g. #UC56831)", "error");
+        return;
+      }
+      try {
+        const res = await apiJson(`/api/tracking/${encodeURIComponent(code)}`);
+        openTrackingCardModal({
+          tracking: res.tracking,
+          message: res.message,
+          order: res.order,
+        });
+      } catch (err) {
+        showToast(err.message, "error");
+      }
+    };
+    $("quickTrackBtn")?.addEventListener("click", handleQuickTrack);
+    $("quickTrackInput")?.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        handleQuickTrack();
+      }
+    });
+
+    $("copyTrackingMsgBtn")?.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(activeTrackingModalState.message || "");
+        showToast("Tracking message copied", "success");
+      } catch {
+        showToast("Copy failed", "error");
+      }
+    });
+
+    $("notifyTrackingCustomerBtn")?.addEventListener("click", async () => {
+      const ord = activeTrackingModalState.order;
+      if (!ord?.id) return;
+      try {
+        const res = await apiJson(`/api/orders/${encodeURIComponent(ord.id)}/track`, {
+          method: "POST",
+          body: JSON.stringify({ notifyCustomer: true }),
+        });
+        showToast(
+          res.notified
+            ? `Sent live update to customer on ${ord.channel}`
+            : `Could not send customer message: ${res.notifyResult?.error || "check Meta token"}`,
+          res.notified ? "success" : "error"
+        );
+      } catch (err) {
+        showToast(err.message, "error");
+      }
     });
 
     $("refreshLogsBtn").addEventListener("click", () => {

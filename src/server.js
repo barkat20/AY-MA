@@ -37,9 +37,17 @@ import {
   fetchRecentUnansweredComments,
   getFacebookPageSubscriptions,
   resolveFacebookPageContext,
+  sendTextMessage,
   subscribeFacebookPageWebhook,
   testInstagramConnection,
 } from "./metaClient.js";
+import {
+  COURIER_PRESETS,
+  buildTrackingCard,
+  fetchCourierTracking,
+  formatTrackingReplyMessage,
+  testCourierConnection,
+} from "./courierTracker.js";
 import { isOrderMessage } from "./orderDetector.js";
 import { ActivityStore } from "./store.js";
 import {
@@ -369,6 +377,11 @@ ${
         openaiConfigured: Boolean(envSettings.openaiApiKey),
         azureSpeechConfigured: ttsProviders.azure,
         elevenLabsConfigured: ttsProviders.elevenlabs,
+        courierApiConfigured: Boolean(
+          envSettings.courierApi?.enabled &&
+            (envSettings.courierApi?.apiToken ||
+              envSettings.courierApi?.trackingUrlTemplate)
+        ),
         adminSecretConfigured: Boolean(envSettings.adminSecret),
         aiProvider: aiLabel,
       },
@@ -398,6 +411,10 @@ ${
       exported.integrations.openaiApiKey = "";
       exported.integrations.azureSpeechKey = "";
       exported.integrations.elevenLabsApiKey = "";
+      if (exported.integrations.courierApi) {
+        exported.integrations.courierApi.apiId = "";
+        exported.integrations.courierApi.apiToken = "";
+      }
     }
     res.setHeader("Content-Disposition", 'attachment; filename="ay-ma-config.json"');
     res.json(exported);
@@ -445,7 +462,32 @@ ${
     res.json({ ok: true, enabled: updated.enabled, config: updated });
   });
 
-  // Admin API: Test Integrations Live (Facebook, Instagram, Gemini, OpenAI)
+  // Courier API Presets & Live Test
+  app.get("/api/courier/presets", requireAdminIfConfigured, (_req, res) => {
+    res.json({ presets: Object.values(COURIER_PRESETS) });
+  });
+
+  app.post("/api/integrations/courier/test", requireAdminIfConfigured, async (req, res) => {
+    const { config } = getContext();
+    const overrideCourier =
+      req.body?.courierApi && typeof req.body.courierApi === "object"
+        ? { ...(config.integrations?.courierApi || {}), ...req.body.courierApi }
+        : config.integrations?.courierApi;
+    const tempCfg = {
+      ...config,
+      integrations: { ...config.integrations, courierApi: overrideCourier },
+    };
+    const envSettings = getEnvSettings(env, tempCfg);
+    const startedAt = Date.now();
+    const result = await testCourierConnection({
+      config: tempCfg,
+      envSettings,
+      fetchFn,
+    });
+    res.json({ target: "courier", latencyMs: Date.now() - startedAt, ...result });
+  });
+
+  // Admin API: Test Integrations Live (Facebook, Instagram, Gemini, OpenAI, Courier)
   app.post("/api/integrations/test", requireAdminIfConfigured, async (req, res) => {
     const target = String(req.body?.target || "").toLowerCase();
     const { config } = getContext();
@@ -456,6 +498,19 @@ ${
     const envSettings = getEnvSettings(env, { ...config, integrations: overrideInteg });
 
     const startedAt = Date.now();
+    if (target === "courier") {
+      const result = await testCourierConnection({
+        config: { ...config, integrations: overrideInteg },
+        envSettings,
+        fetchFn,
+      });
+      return res.json({
+        target: "courier",
+        latencyMs: Date.now() - startedAt,
+        ...result,
+      });
+    }
+
     if (target === "facebook") {
       const result = await resolveFacebookPageContext({ envSettings, fetchFn });
       return res.json({
@@ -1119,17 +1174,237 @@ ${
     res.json({ ok: true });
   });
 
-  // Admin API: Customer Orders
+  // Admin API: Customer Orders & Live Courier Tracking
   app.get("/api/orders", requireAdminIfConfigured, (_req, res) => {
     res.json({ orders: activeStore.getOrders() });
   });
 
+  app.post("/api/orders", requireAdminIfConfigured, async (req, res) => {
+    const body = req.body || {};
+    const { config, envSettings } = getContext();
+    const products = Array.isArray(config.products) ? config.products : [];
+    const matchedProd =
+      products.find((p) => p.id && p.id === body.productId) ||
+      products.find(
+        (p) =>
+          p.name &&
+          body.productName &&
+          p.name.toLowerCase() === String(body.productName).trim().toLowerCase()
+      ) ||
+      getDefaultProduct(config);
+
+    const trackingNumber = String(body.trackingNumber || "").trim();
+    const created = activeStore.addOrder({
+      channel: String(body.channel || "dashboard"),
+      senderId: String(body.senderId || "simulator"),
+      name: String(body.name || "").trim(),
+      phone: String(body.phone || "").trim(),
+      wilaya: String(body.wilaya || "").trim(),
+      location: String(body.location || "").trim(),
+      productId: matchedProd?.id || "",
+      productName: String(body.productName || matchedProd?.name || "Order Item").trim(),
+      variant: String(body.variant || matchedProd?.variants || "Standard").trim(),
+      qty: Number(body.qty) > 0 ? Number(body.qty) : 1,
+      price:
+        body.price !== undefined && body.price !== "" && Number.isFinite(Number(body.price))
+          ? Number(body.price)
+          : matchedProd?.price ?? config.pricing?.defaultPrice ?? 0,
+      imageUrl: String(body.imageUrl || matchedProd?.imageUrl || "").trim(),
+      trackingNumber,
+      etaText: String(body.etaText || "").trim(),
+      status: String(body.status || (trackingNumber ? "confirmed" : "new")).trim(),
+      rawText: String(
+        body.rawText ||
+          [body.name, body.phone, body.wilaya, trackingNumber].filter(Boolean).join(" | ")
+      ),
+    });
+
+    let order = created;
+    let courierResult = null;
+    if (trackingNumber && body.autoFetch !== false) {
+      courierResult = await fetchCourierTracking({
+        trackingNumber,
+        order,
+        config,
+        envSettings,
+        fetchFn,
+      });
+      if (courierResult.ok) {
+        order =
+          activeStore.updateOrder(order.id, {
+            status: courierResult.statusKey,
+            etaText: courierResult.etaText || order.etaText,
+            courierTracking: courierResult,
+          }) || order;
+      }
+    }
+
+    const trackingCard = buildTrackingCard({
+      order,
+      courierResult,
+      trackingNumber: order.trackingNumber,
+      config,
+    });
+
+    res.status(201).json({
+      ok: true,
+      order,
+      tracking: trackingCard,
+      message: formatTrackingReplyMessage(trackingCard, config),
+      courierResult,
+    });
+  });
+
   app.patch("/api/orders/:id", requireAdminIfConfigured, (req, res) => {
-    const updated = activeStore.updateOrderStatus(req.params.id, req.body?.status);
+    const body = req.body || {};
+    const patch = {};
+    const fields = [
+      "status",
+      "trackingNumber",
+      "name",
+      "phone",
+      "wilaya",
+      "location",
+      "productId",
+      "productName",
+      "variant",
+      "qty",
+      "price",
+      "imageUrl",
+      "etaText",
+    ];
+    for (const k of fields) {
+      if (body[k] !== undefined) patch[k] = body[k];
+    }
+    const updated =
+      Object.keys(patch).length === 1 && patch.status !== undefined
+        ? activeStore.updateOrderStatus(req.params.id, patch.status)
+        : activeStore.updateOrder(req.params.id, patch);
     if (!updated) {
       return res.status(400).json({ error: "Invalid order ID or status" });
     }
     res.json({ ok: true, order: updated });
+  });
+
+  app.post("/api/orders/:id/track", requireAdminIfConfigured, async (req, res) => {
+    const { config, envSettings } = getContext();
+    const existing = activeStore.getOrders().find((o) => o.id === req.params.id);
+    if (!existing) {
+      return res.status(404).json({ error: "Order not found" });
+    }
+    const trackingNumber = String(
+      req.body?.trackingNumber ?? existing.trackingNumber ?? ""
+    ).trim();
+    const targetOrder =
+      trackingNumber && trackingNumber !== existing.trackingNumber
+        ? activeStore.updateOrder(existing.id, { trackingNumber })
+        : existing;
+
+    const courierResult = await fetchCourierTracking({
+      trackingNumber: targetOrder.trackingNumber,
+      order: targetOrder,
+      config,
+      envSettings,
+      fetchFn,
+    });
+
+    const syncedStatus = courierResult.ok ? courierResult.statusKey : targetOrder.status;
+    const updatedOrder =
+      activeStore.updateOrder(targetOrder.id, {
+        status: syncedStatus,
+        etaText: courierResult.etaText || targetOrder.etaText || "",
+        courierTracking: courierResult,
+      }) || targetOrder;
+
+    const trackingCard = buildTrackingCard({
+      order: updatedOrder,
+      courierResult,
+      trackingNumber: updatedOrder.trackingNumber,
+      config,
+    });
+    const message = formatTrackingReplyMessage(trackingCard, config);
+
+    let notified = false;
+    let notifyResult = null;
+    const shouldNotify =
+      Boolean(req.body?.notifyCustomer) &&
+      updatedOrder.senderId &&
+      updatedOrder.senderId !== "simulator" &&
+      (updatedOrder.channel === "facebook" || updatedOrder.channel === "instagram");
+    if (shouldNotify) {
+      notifyResult = await sendTextMessage({
+        channel: updatedOrder.channel,
+        recipientId: updatedOrder.senderId,
+        text: message,
+        envSettings,
+        fetchFn,
+      });
+      notified = Boolean(notifyResult?.ok);
+      if (notified) {
+        activeStore.addConversationTurn(
+          updatedOrder.channel,
+          updatedOrder.senderId,
+          config.brand.agentName || "AY-MA",
+          message
+        );
+      }
+    }
+
+    activeStore.addLog({
+      channel: updatedOrder.channel || "dashboard",
+      senderId: updatedOrder.senderId || updatedOrder.id,
+      action: "order_tracked",
+      trackingNumber: trackingCard.trackingNumber,
+      reason: `Tracked ${trackingCard.trackingNumber}: ${trackingCard.statusTitle} (${courierResult.source})`,
+    });
+
+    res.json({
+      ok: true,
+      order: updatedOrder,
+      tracking: trackingCard,
+      message,
+      courierResult,
+      notified,
+      notifyResult,
+    });
+  });
+
+  app.get("/api/tracking/:trackingNumber", requireAdminIfConfigured, async (req, res) => {
+    const { config, envSettings } = getContext();
+    const trackingNumber = String(req.params.trackingNumber || "").trim();
+    if (!trackingNumber) {
+      return res.status(400).json({ error: "Tracking number is required" });
+    }
+    const order = activeStore.findOrderForTracking({ trackingNumber });
+    const courierResult = await fetchCourierTracking({
+      trackingNumber,
+      order,
+      config,
+      envSettings,
+      fetchFn,
+    });
+    let updatedOrder = order;
+    if (order && courierResult.ok) {
+      updatedOrder =
+        activeStore.updateOrder(order.id, {
+          status: courierResult.statusKey,
+          etaText: courierResult.etaText || order.etaText || "",
+          courierTracking: courierResult,
+        }) || order;
+    }
+    const trackingCard = buildTrackingCard({
+      order: updatedOrder,
+      courierResult,
+      trackingNumber,
+      config,
+    });
+    res.json({
+      ok: true,
+      order: updatedOrder,
+      tracking: trackingCard,
+      message: formatTrackingReplyMessage(trackingCard, config),
+      courierResult,
+    });
   });
 
   app.delete("/api/orders/:id", requireAdminIfConfigured, (req, res) => {
@@ -1140,13 +1415,26 @@ ${
 
   app.get("/api/orders/export.csv", requireAdminIfConfigured, (_req, res) => {
     const orders = activeStore.getOrders();
-    const header = ["ID", "Timestamp", "Channel", "Status", "Name", "Phone", "Wilaya", "Location", "Product", "RawText"];
+    const header = [
+      "ID",
+      "Timestamp",
+      "Channel",
+      "Status",
+      "TrackingNumber",
+      "Name",
+      "Phone",
+      "Wilaya",
+      "Location",
+      "Product",
+      "RawText",
+    ];
     const rows = orders.map((o) =>
       [
         o.id,
         o.timestamp,
         o.channel,
         o.status || "new",
+        o.trackingNumber || "",
         o.name || "",
         o.phone || "",
         o.wilaya || "",
@@ -1505,6 +1793,80 @@ ${
           replySteps,
         };
       }
+    }
+
+    if (turn.intent === "track_order") {
+      activeStore.clearAwaitingWilaya(channel, "simulator");
+      const order = activeStore.findOrderForTracking({
+        trackingNumber: turn.trackingNumber || "",
+        senderId: "simulator",
+        channel,
+      });
+      const trackingCode = turn.trackingNumber || order?.trackingNumber || "";
+      let courierResult = null;
+      if (trackingCode) {
+        courierResult = await fetchCourierTracking({
+          trackingNumber: trackingCode,
+          order,
+          config,
+          envSettings,
+          fetchFn,
+        });
+        if (order && courierResult.ok) {
+          activeStore.updateOrder(order.id, {
+            status: courierResult.statusKey,
+            etaText: courierResult.etaText || order.etaText || "",
+            courierTracking: courierResult,
+          });
+        }
+      }
+      const trackingCard =
+        trackingCode || order
+          ? buildTrackingCard({
+              order,
+              courierResult,
+              trackingNumber: trackingCode,
+              config,
+            })
+          : null;
+      const replyText = trackingCard
+        ? formatTrackingReplyMessage(trackingCard, config)
+        : "مرحباً بك! لتتبع طلبيتك أرسل لنا رقم التتبع أو رقم الهاتف الخاص بالطلب (مثلاً #UC56831).";
+
+      const replySteps = await buildSimReplySteps({
+        intent: "track_order",
+        replyText,
+        voiceScript: replyText,
+      });
+      if (trackingCard) {
+        replySteps.push({
+          type: "tracking_card",
+          tracking: trackingCard,
+        });
+      }
+
+      activeStore.addConversationTurn(channel, "simulator", agentName, replyText);
+      activeStore.addLog({
+        channel,
+        senderId: "simulator",
+        incomingText: text,
+        trackingNumber: trackingCard?.trackingNumber || trackingCode || null,
+        action: "simulated_order_tracking",
+        reason: turn.reason || "Order tracking lookup",
+      });
+      return {
+        channel,
+        analysis: {
+          isPriceInquiry: false,
+          product: matchedProduct?.name || null,
+          trackingNumber: trackingCard?.trackingNumber || trackingCode || null,
+          trackingStatus: trackingCard?.statusTitle || null,
+          contextSummary: turn.contextSummary || null,
+          provider: turn.provider,
+          reason: turn.reason || "Order tracking lookup",
+        },
+        replySteps,
+      };
     }
 
     if (turn.intent === "send_delivery_tariff") {
