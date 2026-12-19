@@ -2215,6 +2215,15 @@ a:hover {
   }
 
   /* Public Checkout phone UX */
+  .form-grid,
+  .form-grid > *,
+  .baridimob-box,
+  .baridimob-box > div,
+  .choice-card,
+  .choice-card > div {
+    min-width: 0;
+    max-width: 100%;
+  }
   .choice-card {
     min-height: 54px;
     padding: 12px;
@@ -2222,9 +2231,13 @@ a:hover {
   #checkoutSubmitBtn,
   .btn-wa {
     width: 100%;
+    max-width: 100%;
     min-height: 48px;
     justify-content: center;
-    font-size: 15px;
+    white-space: normal;
+    text-align: center;
+    font-size: 14px;
+    padding: 10px 12px;
   }
 
   /* Checklist, tables, modals & toasts */
