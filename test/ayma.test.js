@@ -2686,6 +2686,212 @@ test("Instant order notifications: Telegram and Webhook alerts dispatch on publi
   }
 });
 
+test("Empty client account flows, role enforcement (/api/alerts/test, /api/toggle, /api/voice), and tenant media isolation", async () => {
+  const ctx = setupTestServer();
+  try {
+    // 1. Setup Owner with secret keys & courier name
+    const setupRes = await fetch(`${ctx.baseUrl}/api/auth/setup-admin`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "aymen_barkat", password: "OwnerSecret2026" }),
+    });
+    assert.equal(setupRes.status, 200);
+    const { token: ownerToken } = await setupRes.json();
+
+    await fetch(`${ctx.baseUrl}/api/config`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "x-auth-token": ownerToken },
+      body: JSON.stringify({
+        brand: { storeName: "Owner Brand" },
+        delivery: { courierName: "Owner Secret Courier" },
+        integrations: {
+          geminiApiKey: "OWNER-ONLY-GEMINI",
+          metaPageAccessToken: "OWNER-ONLY-META",
+        },
+        alerts: {
+          telegramBotToken: "123:OWNER_TG",
+          telegramChatId: "111222",
+          webhookUrl: "https://owner.example.test/hook",
+        },
+      }),
+    });
+
+    // 2. Create brand-new client with canViewIntegrations=false (empty workspace)
+    const userRes = await fetch(`${ctx.baseUrl}/api/users`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-auth-token": ownerToken },
+      body: JSON.stringify({
+        username: "empty_client",
+        password: "ClientPass123",
+        displayName: "Empty Client Shop",
+        canViewIntegrations: false,
+      }),
+    });
+    assert.equal(userRes.status, 201);
+    const { tenant } = await userRes.json();
+
+    const loginRes = await fetch(`${ctx.baseUrl}/api/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "empty_client", password: "ClientPass123" }),
+    });
+    assert.equal(loginRes.status, 200);
+    const { token: clientToken, role, canViewIntegrations } = await loginRes.json();
+    assert.equal(role, "customer");
+    assert.equal(canViewIntegrations, false);
+
+    // 3. Role restrictions: client is blocked (403) on Owner-only endpoints including /api/alerts/test and /api/tracking/*
+    for (const [method, url] of [
+      ["GET", "/api/users"],
+      ["GET", "/api/orders"],
+      ["GET", "/api/logs"],
+      ["GET", "/api/tracking/UC12345"],
+      ["POST", "/api/alerts/test"],
+    ]) {
+      const r = await fetch(`${ctx.baseUrl}${url}`, {
+        method,
+        headers: { "Content-Type": "application/json", "x-auth-token": clientToken },
+        body: method === "POST" ? JSON.stringify({}) : undefined,
+      });
+      assert.equal(r.status, 403, `Expected 403 on ${method} ${url}`);
+    }
+
+    // Client cannot overwrite auth or integrations via PUT /api/config
+    const putCfg = await fetch(`${ctx.baseUrl}/api/config`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "x-auth-token": clientToken },
+      body: JSON.stringify({
+        auth: { adminUsername: "hacker" },
+        integrations: { geminiApiKey: "hacked" },
+      }),
+    });
+    assert.equal(putCfg.status, 200);
+    const putCfgData = await putCfg.json();
+    assert.equal(putCfgData.integrations.geminiApiKey, "");
+
+    // /api/toggle & /api/voice must strip integration/alert secrets when canViewIntegrations=false
+    const toggleRes = await (
+      await fetch(`${ctx.baseUrl}/api/toggle`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-auth-token": clientToken },
+        body: JSON.stringify({ enabled: true }),
+      })
+    ).json();
+    assert.equal(toggleRes.ok, true);
+    assert.equal(toggleRes.config.integrations.geminiApiKey, "");
+
+    // 4. Empty account simulator edge cases: no crashes, no "0 دج (Product)", no Owner courier leak
+    const simPriceEmpty = await (
+      await fetch(`${ctx.baseUrl}/api/simulate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-auth-token": clientToken },
+        body: JSON.stringify({ text: "كم السعر؟", channel: "instagram" }),
+      })
+    ).json();
+    assert.equal(simPriceEmpty.analysis.isPriceInquiry, true);
+    assert.equal(simPriceEmpty.replySteps.length, 1);
+    assert.match(simPriceEmpty.replySteps[0].text, /No products or Price Reply Text/);
+
+    const simInfoEmpty = await (
+      await fetch(`${ctx.baseUrl}/api/simulate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-auth-token": clientToken },
+        body: JSON.stringify({ text: "معلومات على المنتج", channel: "instagram" }),
+      })
+    ).json();
+    // Should not reply with a blank "✨ Empty Client Shop" only
+    assert.equal(simInfoEmpty.replySteps.length, 0);
+
+    const simDelivOran = await (
+      await fetch(`${ctx.baseUrl}/api/simulate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-auth-token": clientToken },
+        body: JSON.stringify({ text: "توصيل وهران", channel: "instagram" }),
+      })
+    ).json();
+    assert.match(simDelivOran.replySteps[0].text, /650/);
+    assert.doesNotMatch(simDelivOran.replySteps[0].text, /Owner Secret Courier/);
+
+    const simTotalEmpty = await (
+      await fetch(`${ctx.baseUrl}/api/simulate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-auth-token": clientToken },
+        body: JSON.stringify({ text: "شحال كلش مع التوصيل؟", channel: "instagram" }),
+      })
+    ).json();
+    assert.doesNotMatch(
+      simTotalEmpty.replySteps.map((s) => s.text || "").join(" "),
+      /0 دج \(Product\)/
+    );
+
+    const simTrackEmpty = await (
+      await fetch(`${ctx.baseUrl}/api/simulate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-auth-token": clientToken },
+        body: JSON.stringify({ text: "وين وصلت طلبيتي؟ #UC1234", channel: "instagram" }),
+      })
+    ).json();
+    assert.ok(simTrackEmpty.replySteps.some((s) => s.type === "tracking_card"));
+    assert.doesNotMatch(
+      JSON.stringify(simTrackEmpty),
+      /Owner Secret Courier/
+    );
+
+    // 5. Client adds a product (including imageUrl) WITHOUT setting priceReplyText -> simulator replies with product price automatically
+    const addProd = await fetch(`${ctx.baseUrl}/api/products`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-auth-token": clientToken },
+      body: JSON.stringify({
+        name: "Client Watch",
+        price: 4200,
+        imageUrl: "https://cdn.example.com/watch.jpg",
+      }),
+    });
+    assert.equal(addProd.status, 200);
+    const addProdJson = await addProd.json();
+    assert.equal(addProdJson.product.imageUrl, "https://cdn.example.com/watch.jpg");
+
+    const simPriceWithProd = await (
+      await fetch(`${ctx.baseUrl}/api/simulate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-auth-token": clientToken },
+        body: JSON.stringify({ text: "كم السعر؟", channel: "instagram" }),
+      })
+    ).json();
+    assert.equal(simPriceWithProd.analysis.isPriceInquiry, true);
+    assert.match(simPriceWithProd.replySteps[0].text, /Client Watch/);
+    assert.match(simPriceWithProd.replySteps[0].text, /4200/);
+
+    // 6. Client uploads voice file -> served under isolated /media/t/<tenantId>/...
+    const vForm = new FormData();
+    vForm.append("voice", new Blob([Buffer.from("ID3-TENANT")], { type: "audio/mpeg" }), "client_note.mp3");
+    const vUpload = await fetch(`${ctx.baseUrl}/api/voice`, {
+      method: "POST",
+      headers: { "x-auth-token": clientToken },
+      body: vForm,
+    });
+    assert.equal(vUpload.status, 200);
+    const vData = await vUpload.json();
+    assert.equal(vData.ok, true);
+    assert.equal(vData.config.integrations.geminiApiKey, "");
+    const mediaFetch = await fetch(
+      `${ctx.baseUrl}${tenant.mediaBasePath}/${encodeURIComponent(vData.filename)}`
+    );
+    assert.equal(mediaFetch.status, 200);
+
+    // 7. Invalid custom zone code is rejected (400)
+    const badZone = await fetch(`${ctx.baseUrl}/api/tariffs/zones`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-auth-token": clientToken },
+      body: JSON.stringify({ code: -5, nameFr: "Bad", nameAr: "خطأ", homePrice: 500 }),
+    });
+    assert.equal(badZone.status, 400);
+  } finally {
+    ctx.cleanup();
+  }
+});
+
+
 
 
 

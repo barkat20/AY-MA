@@ -86,17 +86,28 @@ export async function sendTextMessage({
     return { response, data };
   };
 
-  let { response, data } = await sendWithToken(token);
-  if (
-    !response.ok &&
-    channel === "facebook" &&
-    String(data?.error?.message || "").includes("Object with ID 'me'") &&
-    !resolvedPageTokenCache.has(envSettings.pageAccessToken)
-  ) {
-    const ctx = await resolveFacebookPageContext({ envSettings, fetchFn });
-    if (ctx.ok && ctx.pageToken && ctx.pageToken !== token) {
-      ({ response, data } = await sendWithToken(ctx.pageToken));
+  let response;
+  let data;
+  try {
+    ({ response, data } = await sendWithToken(token));
+    if (
+      !response.ok &&
+      channel === "facebook" &&
+      String(data?.error?.message || "").includes("Object with ID 'me'") &&
+      !resolvedPageTokenCache.has(envSettings.pageAccessToken)
+    ) {
+      const ctx = await resolveFacebookPageContext({ envSettings, fetchFn });
+      if (ctx.ok && ctx.pageToken && ctx.pageToken !== token) {
+        ({ response, data } = await sendWithToken(ctx.pageToken));
+      }
     }
+  } catch (err) {
+    return {
+      ok: false,
+      channel,
+      type: "text",
+      error: err?.message || "Network error sending text message",
+    };
   }
 
   if (!response.ok) {
@@ -174,17 +185,28 @@ export async function sendAudioMessage({
       return { response, data };
     };
 
-    let { response, data } = await sendWithToken(token);
-    if (
-      !response.ok &&
-      channel === "facebook" &&
-      String(data?.error?.message || "").includes("Object with ID 'me'") &&
-      !resolvedPageTokenCache.has(envSettings.pageAccessToken)
-    ) {
-      const ctx = await resolveFacebookPageContext({ envSettings, fetchFn });
-      if (ctx.ok && ctx.pageToken && ctx.pageToken !== token) {
-        ({ response, data } = await sendWithToken(ctx.pageToken));
+    let response;
+    let data;
+    try {
+      ({ response, data } = await sendWithToken(token));
+      if (
+        !response.ok &&
+        channel === "facebook" &&
+        String(data?.error?.message || "").includes("Object with ID 'me'") &&
+        !resolvedPageTokenCache.has(envSettings.pageAccessToken)
+      ) {
+        const ctx = await resolveFacebookPageContext({ envSettings, fetchFn });
+        if (ctx.ok && ctx.pageToken && ctx.pageToken !== token) {
+          ({ response, data } = await sendWithToken(ctx.pageToken));
+        }
       }
+    } catch (err) {
+      return {
+        ok: false,
+        channel,
+        type: "audio",
+        error: err?.message || "Network error sending audio URL",
+      };
     }
 
     if (!response.ok) {
@@ -224,11 +246,22 @@ export async function sendAudioMessage({
     );
 
     const url = `${endpoint}?access_token=${encodeURIComponent(token)}`;
-    const response = await fetchFn(url, {
-      method: "POST",
-      body: form,
-    });
-    const data = await response.json().catch(() => ({}));
+    let response;
+    let data;
+    try {
+      response = await fetchFn(url, {
+        method: "POST",
+        body: form,
+      });
+      data = await response.json().catch(() => ({}));
+    } catch (err) {
+      return {
+        ok: false,
+        channel,
+        type: "audio",
+        error: err?.message || "Network error uploading audio",
+      };
+    }
     if (!response.ok) {
       return {
         ok: false,
@@ -298,13 +331,23 @@ export async function replyToComment({
     commentId
   )}/${edge}?access_token=${encodeURIComponent(token)}`;
 
-  const response = await fetchFn(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message: text }),
-  });
-
-  const data = await response.json().catch(() => ({}));
+  let response;
+  let data;
+  try {
+    response = await fetchFn(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: text }),
+    });
+    data = await response.json().catch(() => ({}));
+  } catch (err) {
+    return {
+      ok: false,
+      channel,
+      type: "comment_reply",
+      error: err?.message || "Network error replying to comment",
+    };
+  }
   if (!response.ok) {
     const errMsg = data?.error?.message || `HTTP ${response.status}`;
     console.error(`[AY-MA] ${channel} comment reply failed:`, errMsg, data);

@@ -755,6 +755,20 @@ export function createApp({
       .json({ error: "Forbidden: APIs & Integrations is hidden for your account" });
   }
 
+  function canReqSeeIntegrations(req) {
+    const { config: ownerCfg, envSettings: ownerEnv } = getContext();
+    const locked = hasAuthLock(ownerCfg, ownerEnv);
+    return !locked || req.auth?.role === "admin" || Boolean(req.auth?.canViewIntegrations);
+  }
+
+  function asyncHandler(fn) {
+    return (req, res, next) =>
+      Promise.resolve(fn(req, res, next)).catch((err) => {
+        if (res.headersSent) return next(err);
+        return res.status(500).json({ error: err?.message || "Internal server error" });
+      });
+  }
+
   function requireDemoOrAuth(req, res, next) {
     const { config, envSettings } = getContext();
     if (!hasAuthLock(config, envSettings)) return next();
@@ -949,7 +963,7 @@ ${
   app.get("/webhook", (req, res) => handleWebhookVerify(ownerScope, req, res));
 
   // Meta Webhook Incoming Events (Owner)
-  app.post("/webhook", (req, res) => handleWebhookIncoming(ownerScope, req, res));
+  app.post("/webhook", asyncHandler((req, res) => handleWebhookIncoming(ownerScope, req, res)));
 
   // Meta Webhook Verification & Events (Isolated Client Tenant)
   app.get("/webhook/u/:username", (req, res) => {
@@ -960,13 +974,13 @@ ${
     return handleWebhookVerify(resolved.scope, req, res);
   });
 
-  app.post("/webhook/u/:username", (req, res) => {
+  app.post("/webhook/u/:username", asyncHandler((req, res) => {
     const resolved = getTenantScopeByUsername(req.params.username);
     if (!resolved) {
       return res.status(404).json({ error: "Unknown or paused tenant webhook" });
     }
     return handleWebhookIncoming(resolved.scope, req, res);
-  });
+  }));
 
   // Public media endpoints (static + generated TTS voice notes)
   const serveAudioFile = (dir, rawName, res) => {
@@ -1559,19 +1573,19 @@ ${
   // Admin API: Config CRUD + Export / Import / Reset
   app.get("/api/config", requireAdminIfConfigured, (req, res) => {
     const scope = getReqScope(req);
-    const { config: ownerCfg, envSettings: ownerEnv } = getContext();
-    const locked = hasAuthLock(ownerCfg, ownerEnv);
     const cfg = loadConfig(scope.configPath, scope.audioDir);
-    const canSeeKeys =
-      !locked || req.auth?.role === "admin" || req.auth?.canViewIntegrations;
+    const canSeeKeys = canReqSeeIntegrations(req);
     res.json(stripConfigSecrets(cfg, { stripIntegrations: !canSeeKeys }));
   });
 
   app.put("/api/config", requireAdminIfConfigured, (req, res) => {
+    if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
+      return res.status(400).json({ error: "Invalid configuration patch object" });
+    }
     const scope = getReqScope(req);
     const { config: ownerCfg, envSettings: ownerEnv } = getContext();
     const locked = hasAuthLock(ownerCfg, ownerEnv);
-    const patch = { ...(req.body || {}) };
+    const patch = { ...req.body };
     if (scope.isTenant || (locked && req.auth?.role !== "admin")) {
       delete patch.auth;
       if (!req.auth?.canViewIntegrations) {
@@ -1580,12 +1594,11 @@ ${
       }
     }
     const updated = saveConfig(patch, scope.configPath, scope.audioDir);
-    const canSeeKeys =
-      !locked || req.auth?.role === "admin" || req.auth?.canViewIntegrations;
+    const canSeeKeys = canReqSeeIntegrations(req);
     res.json(stripConfigSecrets(updated, { stripIntegrations: !canSeeKeys }));
   });
 
-  app.post("/api/alerts/test", requireAdminIfConfigured, async (req, res) => {
+  app.post("/api/alerts/test", requireOwnerAdmin, asyncHandler(async (req, res) => {
     const scope = getReqScope(req);
     const { config } = scope.getContext();
     const alertsOverride =
@@ -1618,7 +1631,7 @@ ${
       });
     }
     res.json(result);
-  });
+  }));
 
   app.get("/api/config/export", requireIntegrationsAccess, (req, res) => {
     const scope = getReqScope(req);
@@ -1676,7 +1689,12 @@ ${
         ? `${updated.brand.agentName} started from dashboard`
         : `${updated.brand.agentName} stopped/paused from dashboard`,
     });
-    res.json({ ok: true, enabled: updated.enabled, config: stripConfigSecrets(updated, { stripIntegrations: false }) });
+    const canSeeKeys = canReqSeeIntegrations(req);
+    res.json({
+      ok: true,
+      enabled: updated.enabled,
+      config: stripConfigSecrets(updated, { stripIntegrations: !canSeeKeys }),
+    });
   });
 
   // Courier API Presets & Live Test
@@ -1684,7 +1702,7 @@ ${
     res.json({ presets: Object.values(COURIER_PRESETS) });
   });
 
-  app.post("/api/integrations/courier/test", requireIntegrationsAccess, async (req, res) => {
+  app.post("/api/integrations/courier/test", requireIntegrationsAccess, asyncHandler(async (req, res) => {
     const scope = getReqScope(req);
     const { config } = scope.getContext();
     const overrideCourier =
@@ -1703,10 +1721,10 @@ ${
       fetchFn,
     });
     res.json({ target: "courier", latencyMs: Date.now() - startedAt, ...result });
-  });
+  }));
 
   // Admin API: Test Integrations Live (Facebook, Instagram, Gemini, OpenAI, Courier)
-  app.post("/api/integrations/test", requireIntegrationsAccess, async (req, res) => {
+  app.post("/api/integrations/test", requireIntegrationsAccess, asyncHandler(async (req, res) => {
     const target = String(req.body?.target || "").toLowerCase();
     const scope = getReqScope(req);
     const { config } = scope.getContext();
@@ -1949,10 +1967,10 @@ ${
     }
 
     return res.status(400).json({ error: "Unknown integration target" });
-  });
+  }));
 
   // Admin API: Fetch live available Gemini models for user's API key
-  app.post("/api/integrations/gemini/models", requireIntegrationsAccess, async (req, res) => {
+  app.post("/api/integrations/gemini/models", requireIntegrationsAccess, asyncHandler(async (req, res) => {
     const { envSettings } = getReqScope(req).getContext();
     const apiKey = String(req.body?.geminiApiKey || envSettings.geminiApiKey || "").trim();
     if (!apiKey) {
@@ -2022,7 +2040,7 @@ ${
     } catch (err) {
       return res.status(500).json({ ok: false, error: err.message });
     }
-  });
+  }));
 
   // Admin API: Voice Generator Catalog & Preview Synthesis
   app.get("/api/voice/catalog", requireAdminIfConfigured, (req, res) => {
@@ -2033,14 +2051,15 @@ ${
     });
   });
 
-  app.post("/api/voice/generate", requireAdminIfConfigured, async (req, res) => {
+  app.post("/api/voice/generate", requireAdminIfConfigured, asyncHandler(async (req, res) => {
     const scope = getReqScope(req);
     const { config, envSettings } = scope.getContext();
     const body = req.body || {};
+    const samplePriceNum = Number(body.samplePrice);
     const product =
       (body.productId && (config.products || []).find((p) => p.id === body.productId)) ||
-      (body.samplePrice !== undefined
-        ? { ...getDefaultProduct(config), price: Number(body.samplePrice) }
+      (body.samplePrice !== undefined && Number.isFinite(samplePriceNum) && samplePriceNum >= 0
+        ? { ...getDefaultProduct(config), price: samplePriceNum }
         : getDefaultProduct(config));
 
     try {
@@ -2069,7 +2088,7 @@ ${
     } catch (err) {
       return res.status(500).json({ ok: false, error: err.message });
     }
-  });
+  }));
 
   // Admin API: Voice Library (List, Upload, Delete)
   app.get("/api/voice", requireAdminIfConfigured, (req, res) => {
@@ -2114,12 +2133,13 @@ ${
         action: "voice_uploaded",
         filename: req.file.filename,
       });
+      const canSeeKeys = canReqSeeIntegrations(req);
       return res.json({
         ok: true,
         filename: req.file.filename,
         availableAudioFiles: listAudioFiles(scope.audioDir),
         voice,
-        config: stripConfigSecrets(updated, { stripIntegrations: false }),
+        config: stripConfigSecrets(updated, { stripIntegrations: !canSeeKeys }),
       });
     }
   );
@@ -2152,14 +2172,15 @@ ${
     const id = `prod_${Date.now().toString(36)}_${crypto.randomBytes(2).toString("hex")}`;
     const newProd = {
       id,
-      name: String(body.name || "New Product").trim(),
+      name: String(body.name || "").trim() || "New Product",
       price: Number(body.price ?? cfg.pricing.defaultPrice ?? 0),
       variants: String(body.variants || "").trim(),
       description: String(body.description || "").trim(),
       keywords: body.keywords || [],
       priceReplyText: String(body.priceReplyText || ""),
       voiceFile: String(body.voiceFile || ""),
-      voiceUrl: String(body.voiceUrl || ""),
+      voiceUrl: String(body.voiceUrl || "").trim(),
+      imageUrl: String(body.imageUrl || "").trim(),
       active: body.active !== false,
       isDefault: Boolean(body.isDefault),
     };
@@ -2357,7 +2378,17 @@ ${
     const config = loadConfig(scope.configPath, scope.audioDir);
     const existing = getEffectiveZones(config);
     const maxCode = existing.reduce((m, z) => Math.max(m, z.code), 58);
-    const code = Number(body.code) || maxCode + 1;
+    const hasExplicitCode =
+      body.code !== undefined && body.code !== null && String(body.code).trim() !== "";
+    const parsedCode = Number(body.code);
+    if (hasExplicitCode && (!Number.isInteger(parsedCode) || parsedCode < 1)) {
+      return res.status(400).json({ error: "Zone code must be a positive integer." });
+    }
+    const homePrice = Number(body.homePrice ?? 500);
+    if (!Number.isFinite(homePrice) || homePrice < 0) {
+      return res.status(400).json({ error: "Home price must be non-negative." });
+    }
+    const code = hasExplicitCode ? parsedCode : maxCode + 1;
     const customZones = [...(config.delivery.customZones || [])].filter(
       (z) => Number(z.code) !== code
     );
@@ -2365,7 +2396,7 @@ ${
       code,
       nameFr: body.nameFr || body.nameAr || `Zone ${code}`,
       nameAr: body.nameAr || body.nameFr || `منطقة ${code}`,
-      homePrice: Number(body.homePrice ?? 500),
+      homePrice,
       deskPrice:
         body.deskPrice !== null && body.deskPrice !== undefined && body.deskPrice !== ""
           ? Number(body.deskPrice)
@@ -2409,7 +2440,7 @@ ${
     res.json({ orders: getReqScope(req).store.getOrders() });
   });
 
-  app.post("/api/orders", requireOwnerAdmin, async (req, res) => {
+  app.post("/api/orders", requireOwnerAdmin, asyncHandler(async (req, res) => {
     const scope = getReqScope(req);
     const body = req.body || {};
     const { config, envSettings } = scope.getContext();
@@ -2484,7 +2515,7 @@ ${
       message: formatTrackingReplyMessage(trackingCard, config),
       courierResult,
     });
-  });
+  }));
 
   app.patch("/api/orders/:id", requireOwnerAdmin, (req, res) => {
     const scope = getReqScope(req);
@@ -2518,7 +2549,7 @@ ${
     res.json({ ok: true, order: updated });
   });
 
-  app.post("/api/orders/:id/track", requireOwnerAdmin, async (req, res) => {
+  app.post("/api/orders/:id/track", requireOwnerAdmin, asyncHandler(async (req, res) => {
     const scope = getReqScope(req);
     const { config, envSettings } = scope.getContext();
     const existing = scope.store.getOrders().find((o) => o.id === req.params.id);
@@ -2600,9 +2631,9 @@ ${
       notified,
       notifyResult,
     });
-  });
+  }));
 
-  app.get("/api/tracking/:trackingNumber", requireOwnerAdmin, async (req, res) => {
+  app.get("/api/tracking/:trackingNumber", requireOwnerAdmin, asyncHandler(async (req, res) => {
     const scope = getReqScope(req);
     const { config, envSettings } = scope.getContext();
     const trackingNumber = String(req.params.trackingNumber || "").trim();
@@ -2639,7 +2670,7 @@ ${
       message: formatTrackingReplyMessage(trackingCard, config),
       courierResult,
     });
-  });
+  }));
 
   app.delete("/api/orders/:id", requireOwnerAdmin, (req, res) => {
     const ok = getReqScope(req).store.deleteOrder(req.params.id);
@@ -2693,7 +2724,7 @@ ${
   });
 
   // Comment Scanning
-  let lastScanError = "";
+  const lastScanErrors = new Map();
   const scanRecentComments = async ({ scope = ownerScope, maxAgeMinutes = 15, logErrors = true } = {}) => {
     const { config, envSettings } = scope.getContext();
     if (config.enabled === false || config.messaging.replyToComments === false) {
@@ -2704,6 +2735,7 @@ ${
     const outcomes = [];
     let scanned = 0;
     const errors = [];
+    const scopeKey = scope.tenantId || "owner";
 
     if (config.channels?.facebook && envSettings.pageAccessToken) {
       const fbRes = await fetchRecentUnansweredComments({
@@ -2714,8 +2746,8 @@ ${
       });
       if (!fbRes.ok) {
         errors.push(`facebook: ${fbRes.error}`);
-        if (logErrors || fbRes.error !== lastScanError) {
-          lastScanError = fbRes.error || "";
+        if (logErrors || fbRes.error !== lastScanErrors.get(scopeKey)) {
+          lastScanErrors.set(scopeKey, fbRes.error || "");
           scope.store.addLog({
             channel: "facebook",
             action: "comment_scan_error",
@@ -2723,7 +2755,7 @@ ${
           });
         }
       } else {
-        lastScanError = "";
+        lastScanErrors.delete(scopeKey);
         scanned += fbRes.comments.length;
         for (const commentEvent of fbRes.comments) {
           if (
@@ -2749,13 +2781,13 @@ ${
     return { ok: errors.length === 0, errors, scanned, outcomes };
   };
 
-  app.get("/api/comments/diagnostics", requireAdminIfConfigured, async (req, res) => {
+  app.get("/api/comments/diagnostics", requireAdminIfConfigured, asyncHandler(async (req, res) => {
     const { envSettings } = getReqScope(req).getContext();
     const fb = await getFacebookPageSubscriptions({ envSettings, fetchFn });
     res.json({ facebook: fb });
-  });
+  }));
 
-  app.post("/api/comments/subscribe", requireAdminIfConfigured, async (req, res) => {
+  app.post("/api/comments/subscribe", requireAdminIfConfigured, asyncHandler(async (req, res) => {
     const scope = getReqScope(req);
     const { envSettings } = scope.getContext();
     const result = await subscribeFacebookPageWebhook({ envSettings, fetchFn });
@@ -2769,9 +2801,9 @@ ${
         : result.error || "Could not subscribe feed webhook",
     });
     res.json(result);
-  });
+  }));
 
-  app.post("/api/comments/scan", requireAdminIfConfigured, async (req, res) => {
+  app.post("/api/comments/scan", requireAdminIfConfigured, asyncHandler(async (req, res) => {
     const scope = getReqScope(req);
     const maxAgeMinutes = Number(req.body?.maxAgeMinutes ?? 60);
     const result = await scanRecentComments({
@@ -2780,7 +2812,7 @@ ${
       logErrors: true,
     });
     res.json(result);
-  });
+  }));
 
   // Live Chat Simulator
   app.post("/api/simulate/reset", requireDemoOrAuth, (req, res) => {
@@ -3257,6 +3289,7 @@ ${
 
     let replySteps = [];
     const isPrice = turn.intent === "send_voice_and_price";
+    let simReason = turn.reason;
     if (isPrice) {
       const replyText = resolvePriceReplyForProduct(config, matchedProduct, {
         omitGreeting: alreadyGreeted,
@@ -3265,6 +3298,20 @@ ${
         intent: "send_voice_and_price",
         replyText,
       });
+      if (
+        !String(replyText || "").trim() &&
+        !replySteps.some((s) => s.type === "audio" && s.ready) &&
+        (!Array.isArray(config.products) || config.products.length === 0)
+      ) {
+        simReason =
+          "Price inquiry detected, but no products or Price Reply Text are configured yet";
+        replySteps = [
+          {
+            type: "text",
+            text: "ℹ️ No products or Price Reply Text configured yet. Add a product in Products & Pricing or set Default Price Reply Text in Voice & Messages.",
+          },
+        ];
+      }
       tStore.addConversationTurn(
         channel,
         "simulator",
@@ -3281,7 +3328,7 @@ ${
       isPriceInquiry: isPrice,
       product: matchedProduct?.name || null,
       provider: turn.provider,
-      reason: turn.reason,
+      reason: simReason,
       action: isPrice ? "simulated_price_reply" : "simulated_ignored",
     });
 
@@ -3292,13 +3339,13 @@ ${
         product: matchedProduct?.name || null,
         contextSummary: turn.contextSummary || null,
         provider: turn.provider,
-        reason: turn.reason,
+        reason: simReason,
       },
       replySteps,
     };
   }
 
-  app.post("/api/simulate", simLimiter, requireDemoOrAuth, async (req, res) => {
+  app.post("/api/simulate", simLimiter, requireDemoOrAuth, asyncHandler(async (req, res) => {
     const scope = getReqScope(req);
     const { text = "", channel = "instagram", senderGender = "", voiceMode = "default" } =
       req.body || {};
@@ -3313,14 +3360,21 @@ ${
       voiceMode,
     });
     res.json(result);
-  });
+  }));
 
   app.post(
     "/api/simulate/voice",
     simLimiter,
     requireDemoOrAuth,
-    simVoiceUpload.single("audio"),
-    async (req, res) => {
+    (req, res, next) => {
+      simVoiceUpload.single("audio")(req, res, (err) => {
+        if (err) {
+          return res.status(400).json({ error: err.message });
+        }
+        next();
+      });
+    },
+    asyncHandler(async (req, res) => {
       const scope = getReqScope(req);
       const tStore = scope.store;
       const tAudioDir = scope.audioDir;
@@ -3419,6 +3473,12 @@ ${
       }
 
       if (!listenerResult.understood) {
+        const unclearOverrides =
+          voiceMode === "ai_female"
+            ? { gender: "female", voiceId: "" }
+            : voiceMode === "ai_male"
+            ? { gender: "male", voiceId: "" }
+            : {};
         const outcome = await handleUnclearVoiceOutcome({
           listenerResult,
           channel,
@@ -3430,6 +3490,7 @@ ${
           store: tStore,
           fetchFn,
           simulateOnly: true,
+          voiceOverrides: unclearOverrides,
         });
         return res.json({
           channel,
@@ -3461,7 +3522,7 @@ ${
         ...result,
         voiceListener: listenerResult,
       });
-    }
+    })
   );
 
   // Serve Admin Dashboard UI without stale browser cache

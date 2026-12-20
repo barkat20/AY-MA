@@ -563,9 +563,11 @@ export function buildTrackingCard({
     };
   });
 
-  const priceNum = Number(
-    order?.price ?? matchedProd?.price ?? config?.pricing?.defaultPrice ?? 0
-  );
+  const rawPrice =
+    order?.price !== undefined && order?.price !== null && order?.price !== ""
+      ? order.price
+      : matchedProd?.price ?? config?.pricing?.defaultPrice ?? 0;
+  const priceNum = Number(rawPrice);
   const currency = config?.pricing?.currencyLabel || "DA";
   const formattedPrice = Number.isFinite(priceNum)
     ? `${priceNum.toLocaleString("en-US")} ${currency}`

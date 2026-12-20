@@ -415,10 +415,17 @@ export function resolvePriceReplyForProduct(
   product,
   { omitGreeting = false } = {}
 ) {
+  const hasRealProducts =
+    Array.isArray(config?.products) && config.products.some((p) => p.active !== false);
+  const defaultTemplate = hasRealProducts
+    ? config?.pricing?.enableAlfDisplay !== false
+      ? "مرحباً بك في {storeName} ❤️\nسعر {productName}: {price} {currency} ({priceAlf} ألف)\nالتوصيل متوفر لجميع الولايات 🚚"
+      : "مرحباً بك في {storeName} ❤️\nسعر {productName}: {price} {currency}\nالتوصيل متوفر لجميع الولايات 🚚"
+    : "";
   const rawTemplate =
     (product?.priceReplyText && product.priceReplyText.trim()) ||
-    config?.messaging?.priceReplyText ||
-    "";
+    (config?.messaging?.priceReplyText && config.messaging.priceReplyText.trim()) ||
+    defaultTemplate;
   const text = interpolateTemplate(rawTemplate, config, product);
   return omitGreeting ? stripLeadingGreeting(text, { keepIfOnlyGreeting: true }) : text;
 }
@@ -1032,7 +1039,7 @@ export async function handleSingleEvent({
           envSettings,
           fetchFn,
         });
-        if (order && store?.updateOrder) {
+        if (order && courierResult?.ok && store?.updateOrder) {
           const nextOrderStatus =
             courierResult.statusKey === "delivered"
               ? "delivered"

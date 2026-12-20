@@ -218,7 +218,7 @@
               <div id="readinessChecklist" class="checklist"></div>
             </div>
 
-            <div class="card">
+            <div id="overviewBackupCard" class="card">
               <div class="card-header">
                 <div>
                   <h3 class="card-title" data-i18n="overview.backupTitle">Backup &amp; Portability</h3>
@@ -252,45 +252,60 @@
         <!-- 2. CHAT SIMULATOR TAB -->
         <section id="tab-simulator" class="tab-panel">
           <div class="card simulator-card">
-            <div class="card-header simulator-toolbar">
-              <div>
-                <h2 class="card-title" data-i18n="sim.title">Live Chat Simulator</h2>
-                <p class="card-desc" data-i18n="sim.desc">Preview how AY-MA detects intent, matches products, calculates wilaya delivery, and sends voice notes without touching live customers.</p>
+            <div class="simulator-header">
+              <div class="simulator-title-row">
+                <div class="simulator-heading-wrap">
+                  <div class="simulator-title-line">
+                    <h2 class="card-title" data-i18n="sim.title">Live Chat Simulator</h2>
+                    <span id="simStoreBadge" class="sim-store-badge">AY-MA</span>
+                  </div>
+                  <p class="card-desc sim-subtitle" data-i18n="sim.desc">Preview how AY-MA detects intent, matches products, calculates wilaya delivery, and sends voice notes without touching live customers.</p>
+                </div>
+                <div class="simulator-header-actions">
+                  <button id="simOptionsToggleBtn" class="btn btn-secondary btn-sm sim-options-toggle" type="button" aria-expanded="true" aria-controls="simOptionsPanel">
+                    <span class="sim-gear-icon" aria-hidden="true">⚙️</span>
+                    <span id="simOptionsSummary" class="sim-options-summary">IG · Auto · Saved Setting</span>
+                    <span class="sim-chevron" aria-hidden="true">▾</span>
+                  </button>
+                  <button id="simResetBtn" class="btn btn-secondary btn-sm" type="button" data-i18n="sim.reset">Reset Conversation</button>
+                </div>
               </div>
-              <div class="sim-controls">
-                <label class="inline-field">
-                  <span data-i18n="sim.channel">Channel</span>
-                  <select id="simChannel" class="input input-sm">
-                    <option value="instagram">Instagram DM</option>
-                    <option value="facebook">Facebook Messenger</option>
-                  </select>
-                </label>
-                <label class="inline-field">
-                  <span data-i18n="sim.gender">Gender</span>
-                  <select id="simGender" class="input input-sm">
-                    <option value="auto" data-i18n="sim.genderAuto">Auto</option>
-                    <option value="male" data-i18n="sim.genderMale">Male</option>
-                    <option value="female" data-i18n="sim.genderFemale">Female</option>
-                  </select>
-                </label>
-                <label class="inline-field">
-                  <span data-i18n="sim.voiceMode">Voice Reply</span>
-                  <select id="simVoiceMode" class="input input-sm">
-                    <option value="default" data-i18n="sim.voiceDefault">Saved Setting</option>
-                    <option value="ai_female" data-i18n="sim.voiceAiFemale">AI Darija Voice (Female)</option>
-                    <option value="ai_male" data-i18n="sim.voiceAiMale">AI Darija Voice (Male)</option>
-                    <option value="static" data-i18n="sim.voiceStatic">Uploaded Audio</option>
-                    <option value="text_only" data-i18n="sim.voiceTextOnly">Text Only</option>
-                  </select>
-                </label>
-                <button id="simResetBtn" class="btn btn-secondary btn-sm" type="button" data-i18n="sim.reset">Reset Conversation</button>
+
+              <div id="simOptionsPanel" class="sim-options-panel is-open">
+                <div class="sim-controls">
+                  <label class="inline-field">
+                    <span data-i18n="sim.channel">Channel</span>
+                    <select id="simChannel" class="input input-sm">
+                      <option value="instagram">Instagram DM</option>
+                      <option value="facebook">Facebook Messenger</option>
+                    </select>
+                  </label>
+                  <label class="inline-field">
+                    <span data-i18n="sim.gender">Gender</span>
+                    <select id="simGender" class="input input-sm">
+                      <option value="auto" data-i18n="sim.genderAuto">Auto</option>
+                      <option value="male" data-i18n="sim.genderMale">Male</option>
+                      <option value="female" data-i18n="sim.genderFemale">Female</option>
+                    </select>
+                  </label>
+                  <label class="inline-field">
+                    <span data-i18n="sim.voiceMode">Voice Reply</span>
+                    <select id="simVoiceMode" class="input input-sm">
+                      <option value="default" data-i18n="sim.voiceDefault">Saved Setting</option>
+                      <option value="ai_female" data-i18n="sim.voiceAiFemale">AI Darija Voice (Female)</option>
+                      <option value="ai_male" data-i18n="sim.voiceAiMale">AI Darija Voice (Male)</option>
+                      <option value="static" data-i18n="sim.voiceStatic">Uploaded Audio</option>
+                      <option value="text_only" data-i18n="sim.voiceTextOnly">Text Only</option>
+                    </select>
+                  </label>
+                </div>
               </div>
             </div>
 
             <div id="guestOrderBanner" class="demo-order-banner hidden">
-              <div>
-                <strong>🚀 Test AY-MA Live!</strong>
-                <span class="field-hint" style="display:inline;margin-left:6px;">Try sending a text or voice message below. Ready to get your store account?</span>
+              <div class="demo-banner-copy">
+                <strong data-i18n="sim.guestBannerTitle">🚀 Test AY-MA Live!</strong>
+                <span class="field-hint" data-i18n="sim.guestBannerSub">Try sending a text or voice message below. Ready to get your store account?</span>
               </div>
               <div class="btn-row">
                 <button id="demoGoCheckoutBtn" type="button" class="btn btn-primary btn-sm">🛒 Order Now (COD / BaridiMob)</button>
@@ -313,27 +328,59 @@
               </div>
             </div>
 
-            <div id="simChatThread" class="chat-thread" aria-live="polite"></div>
+            <div class="sim-workspace">
+              <div class="sim-chat-column">
+                <div id="simChatThread" class="chat-thread" aria-live="polite"></div>
 
-            <div id="simMicRecordingBar" class="mic-recording-bar hidden" aria-live="polite">
-              <div class="mic-rec-status">
-                <span class="mic-rec-dot" aria-hidden="true"></span>
-                <span>Recording voice message…</span>
-                <strong id="simMicTimer" class="mono">00:00</strong>
+                <div class="chat-composer-shell">
+                  <div id="simMicRecordingBar" class="mic-recording-bar hidden" aria-live="polite">
+                    <div class="mic-rec-status">
+                      <span class="mic-rec-dot" aria-hidden="true"></span>
+                      <span class="mic-rec-wave" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+                      <span data-i18n="sim.recording">Recording voice message…</span>
+                      <strong id="simMicTimer" class="mono">00:00</strong>
+                    </div>
+                    <div class="btn-row">
+                      <button id="simMicCancelBtn" type="button" class="btn btn-secondary btn-sm" data-i18n="sim.cancelRec">✕ Cancel</button>
+                      <button id="simMicStopSendBtn" type="button" class="btn btn-primary btn-sm" data-i18n="sim.stopSendRec">⏹ Stop &amp; Send Voice</button>
+                    </div>
+                  </div>
+
+                  <form id="simForm" class="chat-composer">
+                    <textarea id="simInput" rows="1" class="input sim-input" data-i18n-placeholder="sim.inputPlaceholder" placeholder="Type a customer message (Arabic, Darija, French, or English)..." autocomplete="off"></textarea>
+                    <input id="simVoiceFileInput" type="file" accept="audio/*,.mp3,.ogg,.m4a,.wav,.mp4,.webm,.opus,.aac" class="hidden" />
+                    <div class="composer-actions">
+                      <button id="simVoiceUploadBtn" type="button" class="btn btn-secondary btn-icon-tool" title="Upload/test a customer voice note file" aria-label="Upload audio file" data-i18n-title="sim.audioTooltip">
+                        <span aria-hidden="true">📎</span>
+                        <span class="composer-btn-text" data-i18n="sim.sendVoiceTest">Audio</span>
+                      </button>
+                      <button id="simMicRecordBtn" type="button" class="btn btn-secondary btn-mic" title="Record and send a voice message directly from microphone" aria-pressed="false">
+                        <span aria-hidden="true">🎙️</span>
+                        <span class="composer-btn-text" data-i18n="sim.micBtn">Mic</span>
+                      </button>
+                      <button id="simSendBtn" type="submit" class="btn btn-primary btn-send">
+                        <span data-i18n="sim.send">Send</span>
+                        <span class="send-arrow" aria-hidden="true">➤</span>
+                      </button>
+                    </div>
+                  </form>
+                </div>
               </div>
-              <div class="btn-row">
-                <button id="simMicCancelBtn" type="button" class="btn btn-secondary btn-sm">✕ Cancel</button>
-                <button id="simMicStopSendBtn" type="button" class="btn btn-primary btn-sm">⏹ Stop &amp; Send Voice</button>
-              </div>
+
+              <aside id="simInspector" class="sim-inspector" aria-label="AI Decision Inspector">
+                <button id="simInspectorToggleBtn" type="button" class="sim-inspector-head" aria-expanded="true" aria-controls="simInspectorBody">
+                  <span class="sim-inspector-title-wrap">
+                    <span class="sim-inspector-icon" aria-hidden="true">🧠</span>
+                    <span class="sim-inspector-title" data-i18n="sim.inspectorTitle">AI Decision Inspector</span>
+                  </span>
+                  <span class="sim-inspector-head-right">
+                    <span id="simInspectorSummary" class="pill-badge">Ready</span>
+                    <span class="sim-chevron" aria-hidden="true">▾</span>
+                  </span>
+                </button>
+                <div id="simInspectorBody" class="sim-inspector-body"></div>
+              </aside>
             </div>
-
-            <form id="simForm" class="chat-composer">
-              <input id="simInput" type="text" class="input" data-i18n-placeholder="sim.inputPlaceholder" placeholder="Type a customer message (Arabic, Darija, French, or English)..." autocomplete="off" />
-              <input id="simVoiceFileInput" type="file" accept="audio/*,.mp3,.ogg,.m4a,.wav,.mp4,.webm,.opus,.aac" class="hidden" />
-              <button id="simMicRecordBtn" type="button" class="btn btn-secondary btn-mic" title="Record and send a voice message directly from microphone">🎙️ Mic</button>
-              <button id="simVoiceUploadBtn" type="button" class="btn btn-secondary" title="Upload/test a customer voice note file" data-i18n="sim.sendVoiceTest">📎 Audio File</button>
-              <button type="submit" class="btn btn-primary" data-i18n="sim.send">Send</button>
-            </form>
           </div>
         </section>
 

@@ -86,10 +86,40 @@
       "sim.voiceTextOnly": "Text Only",
       "sim.reset": "Reset Conversation",
       "sim.quickTest": "Quick tests:",
-      "sim.inputPlaceholder": "Type a customer message (Arabic, Darija, French, or English)...",
+      "sim.inputPlaceholder": "Type in Darija, Arabic, FR or EN...",
       "sim.send": "Send",
-      "sim.sendVoiceTest": "🎙️ Voice Note",
+      "sim.sendVoiceTest": "Audio",
+      "sim.micBtn": "Mic",
+      "sim.stopMicBtn": "Stop",
+      "sim.audioTooltip": "Upload an audio file to test voice understanding",
+      "sim.recording": "Recording voice message…",
+      "sim.cancelRec": "✕ Cancel",
+      "sim.stopSendRec": "⏹ Stop & Send",
       "sim.empty": "Send a test message or click a quick chip above to simulate a customer conversation.",
+      "sim.guestBannerTitle": "🚀 Test AY-MA Live!",
+      "sim.guestBannerSub": "Try sending a text or voice message below. Ready to get your store account?",
+      "sim.welcomeTitle": "Test Your AI Sales Assistant Live",
+      "sim.welcomeSub": "Send a text or voice note in Darija, Arabic, French, or English to preview instant replies, 58-wilaya delivery & DHD Stop Desk pricing, and live order tracking.",
+      "sim.capLang": "🗣️ Darija · FR · EN",
+      "sim.capVoice": "🎙️ Voice Notes",
+      "sim.capDelivery": "🚚 58 Wilayas + DHD Stop Desk",
+      "sim.capTracking": "📦 Order Tracking",
+      "sim.starterLabel": "Try a conversation starter:",
+      "sim.thinking": "Thinking & checking catalog...",
+      "sim.listening": "Listening & analyzing voice note...",
+      "sim.copyReply": "Copy",
+      "sim.copied": "Copied",
+      "sim.voiceReplyBadge": "🎙️ Voice Reply",
+      "sim.viewScript": "Transcript / Script",
+      "sim.silentReply": "(No reply sent — bot stayed silent)",
+      "sim.inspectorTitle": "AI Decision Inspector",
+      "sim.inspectorEmpty": "Send a message to inspect detected intent, matched product, context memory & AI engine.",
+      "sim.inspIntent": "Intent / Action",
+      "sim.inspProduct": "Matched Product",
+      "sim.inspMemory": "Context Memory",
+      "sim.inspProvider": "AI Engine",
+      "sim.inspVoiceHeard": "Voice Heard",
+      "sim.inspReason": "Decision",
       "vl.title": "Incoming Voice Listener (Understand Client Voice Notes)",
       "vl.desc": "Automatically listen to customer voice messages on Messenger & Instagram. If unclear, AY-MA asks gently once; if still unclear again, it stays silent.",
       "vl.enabled": "Listen to Voice Notes",
@@ -412,10 +442,40 @@
       "sim.voiceTextOnly": "Texte uniquement",
       "sim.reset": "Réinitialiser",
       "sim.quickTest": "Tests rapides :",
-      "sim.inputPlaceholder": "Écrivez un message client (Arabe, Darija, Français ou Anglais)...",
+      "sim.inputPlaceholder": "Écrivez en Darija, Arabe, FR ou EN...",
       "sim.send": "Envoyer",
-      "sim.sendVoiceTest": "🎙️ Note Vocale",
+      "sim.sendVoiceTest": "Audio",
+      "sim.micBtn": "Micro",
+      "sim.stopMicBtn": "Stop",
+      "sim.audioTooltip": "Importer un fichier audio pour tester l'écoute vocale",
+      "sim.recording": "Enregistrement vocal en cours…",
+      "sim.cancelRec": "✕ Annuler",
+      "sim.stopSendRec": "⏹ Envoyer vocal",
       "sim.empty": "Envoyez un message ou cliquez sur un bouton rapide ci-dessus pour simuler une conversation.",
+      "sim.guestBannerTitle": "🚀 Testez AY-MA en direct !",
+      "sim.guestBannerSub": "Envoyez un message texte ou vocal ci-dessous. Prêt à créer votre compte boutique ?",
+      "sim.welcomeTitle": "Testez votre assistant commercial IA",
+      "sim.welcomeSub": "Envoyez un message ou vocal en Darija, Arabe, Français ou Anglais pour voir les réponses instantanées, la livraison 58 wilayas (DHD Stop Desk) et le suivi de commande.",
+      "sim.capLang": "🗣️ Darija · FR · EN",
+      "sim.capVoice": "🎙️ Notes Vocales",
+      "sim.capDelivery": "🚚 58 Wilayas + DHD Stop Desk",
+      "sim.capTracking": "📦 Suivi de Commande",
+      "sim.starterLabel": "Essayez un exemple de discussion :",
+      "sim.thinking": "Analyse et vérification du catalogue...",
+      "sim.listening": "Écoute et analyse du vocal...",
+      "sim.copyReply": "Copier",
+      "sim.copied": "Copié",
+      "sim.voiceReplyBadge": "🎙️ Réponse Vocale",
+      "sim.viewScript": "Transcription / Script",
+      "sim.silentReply": "(Aucune réponse — l'assistant est resté silencieux)",
+      "sim.inspectorTitle": "Inspecteur de décision IA",
+      "sim.inspectorEmpty": "Envoyez un message pour inspecter l'intention, le produit, la mémoire et le moteur IA.",
+      "sim.inspIntent": "Intention / Action",
+      "sim.inspProduct": "Produit détecté",
+      "sim.inspMemory": "Mémoire contexte",
+      "sim.inspProvider": "Moteur IA",
+      "sim.inspVoiceHeard": "Vocal compris",
+      "sim.inspReason": "Décision",
       "vl.title": "Écoute Vocale Entrante (Comprendre les vocaux clients)",
       "vl.desc": "Écoute automatiquement les vocaux Messenger & Instagram. Si incompris, demande poliment une fois ; si encore incompris, reste silencieux.",
       "vl.enabled": "Écouter les notes vocales",
@@ -738,10 +798,40 @@
       "sim.voiceTextOnly": "نص فقط",
       "sim.reset": "تصفير المحادثة",
       "sim.quickTest": "اختبارات سريعة:",
-      "sim.inputPlaceholder": "اكتب رسالة عميل (عربية، دارجة، فرنسية أو إنجليزية)...",
+      "sim.inputPlaceholder": "اكتب بالدارجة، العربية، الفرنسية أو الإنجليزية...",
       "sim.send": "إرسال",
-      "sim.sendVoiceTest": "🎙️ رسالة صوتية",
+      "sim.sendVoiceTest": "ملف صوتي",
+      "sim.micBtn": "مايك",
+      "sim.stopMicBtn": "إيقاف",
+      "sim.audioTooltip": "رفع ملف صوتي لتجربة فهم الفوكال",
+      "sim.recording": "جاري تسجيل رسالة صوتية…",
+      "sim.cancelRec": "✕ إلغاء",
+      "sim.stopSendRec": "⏹ إيقاف وإرسال",
       "sim.empty": "أرسل رسالة تجريبية أو اضغط على أحد الأزرار السريعة أعلاه لبدء المحاكاة.",
+      "sim.guestBannerTitle": "🚀 جرّب AY-MA مباشرة!",
+      "sim.guestBannerSub": "أرسل رسالة نصية أو صوتية أدناه. جاهز للحصول على حساب متجرك؟",
+      "sim.welcomeTitle": "جرّب مساعد المبيعات الذكي مباشرة",
+      "sim.welcomeSub": "أرسل رسالة أو فوكال بالدارجة، العربية، الفرنسية أو الإنجليزية لمعاينة الردود الفورية، أسعار التوصيل لـ 58 ولاية ومكتب DHD، وتتبع الطلبات.",
+      "sim.capLang": "🗣️ دارجة · فرنسية · إنجليزية",
+      "sim.capVoice": "🎙️ رسائل صوتية",
+      "sim.capDelivery": "🚚 58 ولاية + DHD Stop Desk",
+      "sim.capTracking": "📦 تتبع الطلبات",
+      "sim.starterLabel": "جرّب أحد هذه السيناريوهات:",
+      "sim.thinking": "جاري التحليل ومراجعة الكتالوج...",
+      "sim.listening": "جاري الاستماع وتحليل الفوكال...",
+      "sim.copyReply": "نسخ",
+      "sim.copied": "تم النسخ",
+      "sim.voiceReplyBadge": "🎙️ رد صوتي",
+      "sim.viewScript": "النص المنطوق",
+      "sim.silentReply": "(لم يُرسل رد — بقي المساعد صامتاً)",
+      "sim.inspectorTitle": "محلل قرار الذكاء الاصطناعي",
+      "sim.inspectorEmpty": "أرسل رسالة لعرض النية المكتشفة، المنتج المطابق، ذاكرة المحادثة والمحرك.",
+      "sim.inspIntent": "النية / الإجراء",
+      "sim.inspProduct": "المنتج المطابق",
+      "sim.inspMemory": "ذاكرة السياق",
+      "sim.inspProvider": "محرك الذكاء الاصطناعي",
+      "sim.inspVoiceHeard": "ما سُمع في الفوكال",
+      "sim.inspReason": "قرار الرد",
       "vl.title": "الاستماع لرسائل الصوت (فهم فوكال العميل)",
       "vl.desc": "يستمع تلقائياً للرسائل الصوتية على ماسنجر وإنستغرام ويجيب عليها. إذا لم يفهم يطلب بلطف التوضيح مرة واحدة، وإذا لم يفهم مجدداً يصمت تلقائياً.",
       "vl.enabled": "تفعيل الاستماع للفوكال",
@@ -1194,6 +1284,15 @@
       if (key) el.setAttribute("placeholder", t(key));
     });
 
+    document.querySelectorAll("[data-i18n-title]").forEach((el) => {
+      const key = el.getAttribute("data-i18n-title");
+      if (key) {
+        const txt = t(key);
+        el.setAttribute("title", txt);
+        el.setAttribute("aria-label", txt);
+      }
+    });
+
     const activeNav = document.querySelector(`.nav-item[data-tab="${state.activeTab}"]`);
     if (activeNav) {
       const span = activeNav.querySelector("[data-i18n]");
@@ -1207,7 +1306,9 @@
     renderTariffsTable();
     renderOrdersTable();
     renderLogsTable();
+    updateSimOptionsSummary();
     renderSimThread();
+    renderSimInspector();
   }
 
   function applyBrandColor(hex) {
@@ -1280,6 +1381,30 @@
       }
     }
 
+    if ($("overviewBackupCard")) {
+      $("overviewBackupCard").classList.toggle("hidden", !canSeeInteg);
+    }
+
+    const chipsWrap = $("simQuickChips");
+    if (chipsWrap) {
+      const firstChip = chipsWrap.querySelectorAll(".chip-btn")[0];
+      const secondChip = chipsWrap.querySelectorAll(".chip-btn")[1];
+      if (firstChip && secondChip) {
+        if (isAuthed && !isAdmin) {
+          const storeLabel = state.config?.brand?.storeName || auth.user?.displayName || "المتجر";
+          firstChip.dataset.msg = "معلومات على المنتج";
+          firstChip.textContent = `ℹ️ معلومات على ${storeLabel}`;
+          secondChip.dataset.msg = "Plus d'infos sur vos produits svp";
+          secondChip.textContent = "Infos produit ?";
+        } else {
+          firstChip.dataset.msg = "معلومات على AY-MA";
+          firstChip.textContent = "ℹ️ معلومات على AY-MA";
+          secondChip.dataset.msg = "C'est quoi AY-MA ?";
+          secondChip.textContent = "C'est quoi AY-MA ?";
+        }
+      }
+    }
+
     const scopeBanner = $("tenantScopeBanner");
     if (scopeBanner) {
       const isTenant = isAuthed && auth.role === "customer";
@@ -1289,6 +1414,26 @@
         const wh = state.status?.scope?.webhookPath || `/webhook/u/${auth.user?.username || ""}`;
         scopeText.textContent = `Account "${auth.user?.username || ""}" is 100% isolated — enter YOUR OWN API keys below. Dedicated Meta Webhook: ${wh}`;
       }
+    }
+
+    const simBadge = $("simStoreBadge");
+    if (simBadge) {
+      const activeStore =
+        state.status?.storeName ||
+        state.config?.brand?.storeName ||
+        state.publicStore?.brand?.storeName ||
+        auth.user?.displayName ||
+        "AY-MA";
+      const activeAgent =
+        state.status?.agentName ||
+        state.config?.brand?.agentName ||
+        state.publicStore?.brand?.agentName ||
+        "AY-MA";
+      simBadge.textContent = activeStore && activeStore !== activeAgent ? `${activeAgent} · ${activeStore}` : activeAgent;
+    }
+
+    if (state.simMessages.length === 0) {
+      renderSimThread();
     }
 
     if (!isTabAllowedForRole(state.activeTab)) {
@@ -1405,6 +1550,9 @@
     $("sidebarStoreName").textContent = storeName;
     $("heroAgentName").textContent = agentName;
     $("heroStoreName").textContent = storeName;
+    if ($("simStoreBadge")) {
+      $("simStoreBadge").textContent = storeName && storeName !== agentName ? `${agentName} · ${storeName}` : agentName;
+    }
 
     if (state.config?.brand?.storeTagline) {
       $("heroTagline").textContent = state.config.brand.storeTagline;
@@ -1419,9 +1567,6 @@
     const hasAi = s.integrations?.geminiConfigured || s.integrations?.openaiConfigured;
     $("badgeAi").className = `mini-badge ${hasAi ? "is-ok" : ""}`;
     $("badgeAiText").textContent = (s.integrations?.aiProvider || "AI").split(" ")[0].toUpperCase();
-
-    // Lock button visibility
-    $("lockSecretBtn").classList.toggle("hidden", !s.integrations?.adminSecretConfigured);
 
     // KPIs
     const stats = s.stats || {};
@@ -1539,38 +1684,47 @@
     const products = state.config?.products || [];
     const hasProduct = products.some((p) => p.active !== false && Number(p.price) > 0);
 
-    const items = [
+    const canSeeInteg =
+      state.auth?.role === "admin" || Boolean(state.auth?.canViewIntegrations);
+
+    const allItems = [
       {
         ok: Boolean(integ.publicBaseUrlConfigured),
         title: t("check.publicUrl"),
         sub: t("check.publicUrlSub"),
         tab: "tab-integrations",
+        requiresInteg: true,
       },
       {
         ok: Boolean(s.voice?.ready),
         title: t("check.voice"),
         sub: t("check.voiceSub"),
         tab: "tab-messaging",
+        requiresInteg: false,
       },
       {
         ok: Boolean(integ.facebookTokenConfigured || integ.instagramTokenConfigured),
         title: t("check.meta"),
         sub: t("check.metaSub"),
         tab: "tab-integrations",
+        requiresInteg: true,
       },
       {
         ok: Boolean(integ.geminiConfigured || integ.openaiConfigured),
         title: t("check.ai"),
         sub: t("check.aiSub"),
         tab: "tab-integrations",
+        requiresInteg: true,
       },
       {
         ok: hasProduct,
         title: t("check.products"),
         sub: t("check.productsSub"),
         tab: "tab-products",
+        requiresInteg: false,
       },
     ];
+    const items = allItems.filter((item) => !item.requiresInteg || canSeeInteg);
 
     const readyCount = items.filter((i) => i.ok).length;
     const scoreEl = $("readinessScore");
@@ -2117,6 +2271,7 @@
       return;
     }
 
+    const mediaBase = String(state.status?.scope?.mediaBasePath || "/media").replace(/\/+$/, "");
     list.innerHTML = files
       .map((file) => {
         const isActive = file === activeFile;
@@ -2129,7 +2284,7 @@
               <button type="button" class="btn btn-danger-outline btn-sm" data-delete-voice="${escapeHtml(file)}">${escapeHtml(t("common.delete"))}</button>
             </div>
           </div>
-          <audio controls preload="none" src="/media/${encodeURIComponent(file)}"></audio>
+          <audio controls preload="none" src="${escapeHtml(`${mediaBase}/${encodeURIComponent(file)}`)}"></audio>
         </div>`;
       })
       .join("");
@@ -2566,33 +2721,280 @@
       .join("");
   }
 
+  function getActiveSimIdentity() {
+    const auth = state.auth || {};
+    const isAuthed = Boolean(auth.authenticated);
+    const isAdmin = auth.role === "admin";
+    const agentName =
+      state.status?.agentName ||
+      state.config?.brand?.agentName ||
+      state.publicStore?.brand?.agentName ||
+      "AY-MA";
+    const storeName =
+      state.status?.storeName ||
+      state.config?.brand?.storeName ||
+      state.publicStore?.brand?.storeName ||
+      auth.user?.displayName ||
+      "AY-MA";
+    return {
+      isAuthed,
+      isAdmin,
+      isClient: isAuthed && !isAdmin,
+      agentName,
+      storeName,
+    };
+  }
+
+  function updateSimOptionsSummary() {
+    const summaryEl = $("simOptionsSummary");
+    if (!summaryEl) return;
+    const chEl = $("simChannel");
+    const gEl = $("simGender");
+    const vEl = $("simVoiceMode");
+    const chLabel = chEl?.value === "facebook" ? "FB" : "IG";
+    const gLabel = gEl?.options[gEl.selectedIndex]?.textContent || t("sim.genderAuto");
+    const vLabel = vEl?.options[vEl.selectedIndex]?.textContent || t("sim.voiceDefault");
+    summaryEl.textContent = `${chLabel} · ${gLabel} · ${vLabel}`;
+  }
+
+  function initSimPanelsResponsive() {
+    const isMobile = typeof window !== "undefined" && window.innerWidth <= 720;
+    const optsPanel = $("simOptionsPanel");
+    const optsBtn = $("simOptionsToggleBtn");
+    if (optsPanel && optsBtn) {
+      const open = !isMobile;
+      optsPanel.classList.toggle("is-open", open);
+      optsBtn.setAttribute("aria-expanded", open ? "true" : "false");
+    }
+    const insp = $("simInspector");
+    const inspBtn = $("simInspectorToggleBtn");
+    if (insp && inspBtn) {
+      const open = !isMobile;
+      insp.classList.toggle("is-open", open);
+      inspBtn.setAttribute("aria-expanded", open ? "true" : "false");
+    }
+  }
+
+  function formatSimTime(ts) {
+    try {
+      const d = ts ? new Date(ts) : new Date();
+      return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    } catch {
+      return "";
+    }
+  }
+
+  function getStarterPrompts() {
+    const { isClient, storeName } = getActiveSimIdentity();
+    const lang = state.lang;
+    if (isClient) {
+      if (lang === "ar") {
+        return [
+          { title: `ℹ️ معلومات عن ${storeName}`, sub: "اسأل عن المنتجات والخدمات", msg: "معلومات على المنتج" },
+          { title: "💰 كم السعر؟", sub: "معاينة رد السعر + الفوكال", msg: "كم السعر؟" },
+          { title: "🚚 سعر التوصيل لوهران", sub: "تجربة تسعيرة 58 ولاية و DHD", msg: "سعر التوصيل لوهران" },
+          { title: "📦 تتبع الطلبية", sub: "تجربة بطاقة تتبع الشحنة المباشرة", msg: "وين وصلت طلبيتي؟ #UC56831" },
+        ];
+      }
+      if (lang === "fr") {
+        return [
+          { title: `ℹ️ Infos sur ${storeName}`, sub: "Découvrir vos produits", msg: "Plus d'infos sur vos produits svp" },
+          { title: "💰 C'est combien ?", sub: "Tester la réponse prix + audio", msg: "C'est combien ?" },
+          { title: "🚚 Livraison à Oran ?", sub: "Tester les tarifs 58 wilayas & DHD", msg: "Prix livraison Oran svp" },
+          { title: "📦 Suivre ma commande", sub: "Tester la carte de suivi en direct", msg: "وين وصلت طلبيتي؟ #UC56831" },
+        ];
+      }
+      return [
+        { title: `ℹ️ Info about ${storeName}`, sub: "Ask about active products", msg: "More info about your products please" },
+        { title: "💰 How much is it?", sub: "Preview price reply + voice note", msg: "How much?" },
+        { title: "🚚 Delivery to Oran", sub: "Test 58-wilaya & DHD Stop Desk", msg: "سعر التوصيل لوهران" },
+        { title: "📦 Track my order", sub: "Preview live order tracking card", msg: "وين وصلت طلبيتي؟ #UC56831" },
+      ];
+    }
+    if (lang === "ar") {
+      return [
+        { title: "ℹ️ ما هو AY-MA؟", sub: "تعرف على المزايا والباقة", msg: "معلومات على AY-MA" },
+        { title: "💰 كم السعر؟", sub: "معاينة رد السعر بالدارجة + الصوت", msg: "كم السعر؟" },
+        { title: "🚚 التوصيل لـ 58 ولاية", sub: "مثال: سعر التوصيل لوهران و DHD", msg: "سعر التوصيل لوهران" },
+        { title: "📦 وين وصلت طلبيتي؟", sub: "معاينة بطاقة تتبع الطلبية #UC56831", msg: "وين وصلت طلبيتي؟ #UC56831" },
+      ];
+    }
+    if (lang === "fr") {
+      return [
+        { title: "ℹ️ C'est quoi AY-MA ?", sub: "Découvrir l'assistant et l'offre", msg: "C'est quoi AY-MA ?" },
+        { title: "💰 C'est combien ?", sub: "Tester la réponse prix + note vocale", msg: "C'est combien ?" },
+        { title: "🚚 Livraison Oran / 58 wilayas", sub: "Tarifs domicile & DHD Stop Desk", msg: "سعر التوصيل لوهران" },
+        { title: "📦 Suivre ma commande", sub: "Tester la carte de suivi #UC56831", msg: "وين وصلت طلبيتي؟ #UC56831" },
+      ];
+    }
+    return [
+      { title: "ℹ️ What is AY-MA?", sub: "See how AY-MA presents your offer", msg: "معلومات على AY-MA" },
+      { title: "💰 How much?", sub: "Preview price detection + Darija voice", msg: "How much?" },
+      { title: "🚚 58-Wilaya & DHD Delivery", sub: "Ask delivery tariff for Oran", msg: "سعر التوصيل لوهران" },
+      { title: "📦 Track an Order", sub: "Preview live courier timeline #UC56831", msg: "وين وصلت طلبيتي؟ #UC56831" },
+    ];
+  }
+
+  function renderSimWelcomeHtml() {
+    const { agentName, storeName } = getActiveSimIdentity();
+    const starters = getStarterPrompts();
+    const badgeLabel = storeName && storeName !== agentName ? `${agentName} · ${storeName}` : agentName;
+    const starterHtml = starters
+      .map(
+        (s) => `
+        <button type="button" class="sim-starter-card" data-starter-msg="${escapeHtml(s.msg)}">
+          <strong>${escapeHtml(s.title)}</strong>
+          <span>${escapeHtml(s.sub)}</span>
+        </button>`
+      )
+      .join("");
+
+    return `
+    <div class="sim-welcome">
+      <div class="sim-welcome-head">
+        <div class="sim-welcome-avatar" aria-hidden="true">🤖</div>
+        <div style="min-width:0;">
+          <div class="sim-welcome-badges">
+            <span class="sim-store-badge">${escapeHtml(badgeLabel)}</span>
+          </div>
+          <h3 class="sim-welcome-title">${escapeHtml(t("sim.welcomeTitle"))}</h3>
+          <p class="sim-welcome-sub">${escapeHtml(t("sim.welcomeSub"))}</p>
+        </div>
+      </div>
+      <div class="sim-cap-pills">
+        <span class="sim-cap-pill">${escapeHtml(t("sim.capLang"))}</span>
+        <span class="sim-cap-pill">${escapeHtml(t("sim.capVoice"))}</span>
+        <span class="sim-cap-pill">${escapeHtml(t("sim.capDelivery"))}</span>
+        <span class="sim-cap-pill">${escapeHtml(t("sim.capTracking"))}</span>
+      </div>
+      <div class="sim-starter-section">
+        <span class="sim-starter-label">${escapeHtml(t("sim.starterLabel"))}</span>
+        <div class="sim-starter-grid">${starterHtml}</div>
+      </div>
+    </div>`;
+  }
+
+  function inferDecisionIntent(analysis = {}) {
+    if (analysis.matchedRule) return `📌 ${analysis.matchedRule}`;
+    if (analysis.trackingNumber || analysis.trackingStatus) {
+      return `📦 Order Tracking${analysis.trackingNumber ? ` (${analysis.trackingNumber})` : ""}`;
+    }
+    if (analysis.isPriceInquiry) return "💰 Price Inquiry";
+    if (analysis.provider === "order-detector") return "🛒 Order Captured (Silent)";
+    if (analysis.provider === "agent-control") return "⏸️ Agent Paused";
+    const reasonLower = String(analysis.reason || "").toLowerCase();
+    if (reasonLower.includes("matched zone")) return "🚚 Delivery Tariff";
+    if (reasonLower.includes("without zone")) return "📍 Ask Wilaya";
+    if (reasonLower.includes("unclear")) return "🎙️ Voice Clarification";
+    return "💬 Smart Reply";
+  }
+
+  function renderSimInspector() {
+    const body = $("simInspectorBody");
+    const summary = $("simInspectorSummary");
+    if (!body || !summary) return;
+
+    const botMsgs = state.simMessages.filter((m) => m.role === "bot" && !m.pending);
+    const lastBot = botMsgs[botMsgs.length - 1];
+    if (!lastBot) {
+      summary.className = "pill-badge";
+      summary.textContent = t("common.ready");
+      body.innerHTML = `<p class="sim-inspector-empty">${escapeHtml(t("sim.inspectorEmpty"))}</p>`;
+      return;
+    }
+
+    const a = lastBot.analysis || {};
+    const intentLabel = inferDecisionIntent(a);
+    const audioStep = (lastBot.replySteps || []).find((st) => st.type === "audio");
+    const ttsTag = audioStep?.generated && audioStep?.ttsProvider ? ` + ${audioStep.ttsProvider}` : "";
+    const engineLabel = `${a.provider || "rules"}${ttsTag}`;
+
+    summary.className = "pill-badge is-ok";
+    summary.textContent = intentLabel;
+
+    const items = [
+      { label: t("sim.inspIntent"), val: intentLabel },
+      { label: t("sim.inspProduct"), val: a.product || "Default / General" },
+    ];
+    if (a.contextSummary) {
+      items.push({ label: t("sim.inspMemory"), val: a.contextSummary });
+    }
+    items.push({ label: t("sim.inspProvider"), val: engineLabel });
+    if (lastBot.voiceListener?.transcript) {
+      items.push({ label: t("sim.inspVoiceHeard"), val: `"${lastBot.voiceListener.transcript}"` });
+    }
+    if (a.reason) {
+      items.push({ label: t("sim.inspReason"), val: a.reason });
+    }
+
+    body.innerHTML = `
+      <div class="sim-insp-chips">
+        ${items
+          .map(
+            (it) => `
+          <div class="sim-insp-item">
+            <span class="sim-insp-label">${escapeHtml(it.label)}</span>
+            <span class="sim-insp-val" dir="auto">${escapeHtml(it.val)}</span>
+          </div>`
+          )
+          .join("")}
+      </div>`;
+  }
+
   function renderSimThread() {
     const thread = $("simChatThread");
     if (!thread) return;
     if (state.simMessages.length === 0) {
-      thread.innerHTML = `<div class="chat-empty"><p>${escapeHtml(t("sim.empty"))}</p></div>`;
+      thread.innerHTML = renderSimWelcomeHtml();
+      thread.querySelectorAll(".sim-starter-card").forEach((btn) => {
+        btn.addEventListener("click", () => sendSimulationMessage(btn.dataset.starterMsg));
+      });
+      renderSimInspector();
       return;
     }
 
     thread.innerHTML = state.simMessages
-      .map((m) => {
+      .map((m, idx) => {
+        const timeStr = formatSimTime(m.timestamp);
+        const chTag = (m.channel || $("simChannel")?.value || "instagram") === "facebook" ? "FB" : "IG";
+
         if (m.role === "user") {
-          const dir = hasArabic(m.text) ? 'dir="rtl"' : 'dir="ltr"';
+          const dir = hasArabic(m.text) ? 'dir="rtl"' : 'dir="auto"';
           const userAudioHtml = m.audioUrl
             ? `<audio controls preload="metadata" src="${escapeHtml(m.audioUrl)}" style="margin-top:6px;max-width:240px;height:32px;display:block;"></audio>`
             : "";
           return `
           <div class="chat-msg is-user">
             <div class="chat-bubble" ${dir}>${escapeHtml(m.text)}${userAudioHtml}</div>
+            <div class="chat-msg-footer">
+              <span class="chat-channel-pill">${escapeHtml(chTag)}</span>
+              ${timeStr ? `<span class="chat-time">${escapeHtml(timeStr)}</span>` : ""}
+            </div>
           </div>`;
         }
+
+        if (m.pending) {
+          const isVoicePending = m.pendingKind === "voice";
+          const indicator = isVoicePending
+            ? `<span class="listening-wave" aria-hidden="true"><span></span><span></span><span></span><span></span></span>`
+            : `<span class="typing-dots" aria-hidden="true"><span></span><span></span><span></span></span>`;
+          const pendingText = isVoicePending ? t("sim.listening") : t("sim.thinking");
+          return `
+          <div class="chat-msg is-bot">
+            <div class="chat-typing-bubble">
+              ${indicator}
+              <span>${escapeHtml(pendingText)}</span>
+            </div>
+          </div>`;
+        }
+
         const meta = [];
         if (m.analysis?.provider) meta.push(`<span class="meta-tag">${escapeHtml(m.analysis.provider)}</span>`);
         if (m.analysis?.matchedRule) meta.push(`<span class="meta-tag">📌 ${escapeHtml(m.analysis.matchedRule)}</span>`);
         if (m.analysis?.product) meta.push(`<span class="meta-tag">${escapeHtml(m.analysis.product)}</span>`);
         if (m.analysis?.contextSummary) meta.push(`<span class="meta-tag">🧠 ${escapeHtml(m.analysis.contextSummary)}</span>`);
-        if (m.analysis?.reason) meta.push(`<span>${escapeHtml(m.analysis.reason)}</span>`);
 
+        const copyParts = [];
         const stepsHtml = (m.replySteps || [])
           .map((step) => {
             if (step.type === "tracking_card" && step.tracking) {
@@ -2600,38 +3002,83 @@
             }
             if (step.type === "audio") {
               if (step.ready && step.previewUrl) {
-                const label = step.generated
-                  ? `🎙️ AI Darija Voice (${step.ttsProvider || "tts"} · ${step.voiceId || ""})`
-                  : `🎙️ ${step.filename || "Voice Reply"}`;
+                const providerNote = step.generated
+                  ? `${step.ttsProvider || "tts"}${step.voiceId ? ` · ${step.voiceId}` : ""}`
+                  : step.filename || "audio";
+                if (step.generatedScript) copyParts.push(step.generatedScript);
                 const scriptHtml = step.generatedScript
-                  ? `<div class="field-hint" dir="rtl">${escapeHtml(step.generatedScript)}</div>`
+                  ? `<details class="chat-script-details">
+                      <summary>${escapeHtml(t("sim.viewScript"))}</summary>
+                      <div class="chat-script-body" dir="auto">${escapeHtml(step.generatedScript)}</div>
+                    </details>`
                   : "";
                 return `
                 <div class="chat-audio-box">
-                  <span class="field-hint">${escapeHtml(label)}</span>
-                  ${scriptHtml}
+                  <div class="chat-audio-head">
+                    <span class="chat-audio-badge">${escapeHtml(t("sim.voiceReplyBadge"))}</span>
+                    <span class="chat-audio-provider">${escapeHtml(providerNote)}</span>
+                  </div>
                   <audio controls preload="none" src="${escapeHtml(step.previewUrl)}"></audio>
+                  ${scriptHtml}
                 </div>`;
               }
               const errMsg = step.error
                 ? `⚠️ ${step.error}`
                 : "⚠️ Voice reply not configured yet (add a TTS API key in APIs & Integrations or upload an audio file).";
-              return `<div class="chat-audio-box"><span class="field-hint">${escapeHtml(errMsg)}</span></div>`;
+              return `<div class="chat-audio-box chat-audio-warn"><span>${escapeHtml(errMsg)}</span></div>`;
             }
-            const dir = hasArabic(step.text) ? 'dir="rtl"' : 'dir="ltr"';
+            if (step.text) copyParts.push(step.text);
+            const dir = hasArabic(step.text) ? 'dir="rtl"' : 'dir="auto"';
             return `<div class="chat-bubble" ${dir}>${escapeHtml(step.text || "")}</div>`;
           })
           .join("");
 
+        const copyText = copyParts.join("\n\n").trim();
+        const copyBtnHtml = copyText
+          ? `<button type="button" class="chat-copy-btn js-copy-bot-reply" data-msg-idx="${idx}">📋 ${escapeHtml(t("sim.copyReply"))}</button>`
+          : "";
+
         return `
         <div class="chat-msg is-bot">
-          ${stepsHtml || '<div class="chat-bubble"><em>(No reply sent — silent)</em></div>'}
-          ${meta.length ? `<div class="chat-meta">${meta.join("")}</div>` : ""}
+          ${stepsHtml || `<div class="chat-bubble"><em>${escapeHtml(t("sim.silentReply"))}</em></div>`}
+          <div class="chat-msg-footer">
+            ${timeStr ? `<span class="chat-time">${escapeHtml(timeStr)}</span>` : ""}
+            ${copyBtnHtml}
+            ${meta.length ? `<div class="chat-meta">${meta.join("")}</div>` : ""}
+          </div>
         </div>`;
       })
       .join("");
 
+    thread.querySelectorAll(".js-copy-bot-reply").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const msg = state.simMessages[Number(btn.dataset.msgIdx)];
+        if (!msg) return;
+        const txt = (msg.replySteps || [])
+          .map((s) => (s.type === "audio" ? s.generatedScript : s.text))
+          .filter(Boolean)
+          .join("\n\n")
+          .trim();
+        if (!txt) return;
+        try {
+          if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(txt);
+          }
+          btn.classList.add("is-copied");
+          btn.textContent = `✓ ${t("sim.copied")}`;
+          showToast(t("sim.copied"), "success");
+          setTimeout(() => {
+            btn.classList.remove("is-copied");
+            btn.textContent = `📋 ${t("sim.copyReply")}`;
+          }, 1600);
+        } catch {
+          showToast("Copy unavailable in this browser", "error");
+        }
+      });
+    });
+
     thread.scrollTop = thread.scrollHeight;
+    renderSimInspector();
   }
 
   // Data loaders
@@ -2721,7 +3168,11 @@
         if (state.activeTab === "tab-orders") {
           renderOrdersTable();
         }
-      } catch {}
+      } catch (err) {
+        if (String(err?.message || "").includes("401")) {
+          stopOrderPolling();
+        }
+      }
     }, 15000);
   }
 
@@ -3122,13 +3573,18 @@
     if (store.brand?.primaryColor) {
       applyBrandColor(store.brand.primaryColor);
     }
-    const brandNameEl = $("sidebarBrandName");
-    const brandSubEl = $("sidebarBrandSub");
-    if (brandNameEl && store.brand?.agentName) {
-      brandNameEl.textContent = store.brand.agentName;
-    }
-    if (brandSubEl && store.brand?.storeName) {
-      brandSubEl.textContent = store.brand.storeName;
+    if (!state.auth?.authenticated) {
+      if ($("sidebarAgentName") && store.brand?.agentName) {
+        $("sidebarAgentName").textContent = store.brand.agentName;
+      }
+      if ($("sidebarStoreName") && store.brand?.storeName) {
+        $("sidebarStoreName").textContent = store.brand.storeName;
+      }
+      if ($("simStoreBadge") && (store.brand?.agentName || store.brand?.storeName)) {
+        const aName = store.brand.agentName || "AY-MA";
+        const sName = store.brand.storeName || aName;
+        $("simStoreBadge").textContent = sName && sName !== aName ? `${aName} · ${sName}` : aName;
+      }
     }
     renderCheckoutForm();
     return store;
@@ -3287,6 +3743,7 @@
     renderProducts();
     renderCustomRules();
     renderVoiceList();
+    applyAuthVisibility();
     applyLanguage(state.lang);
 
     if (state.auth?.canViewIntegrations && config.integrations?.geminiApiKey) {
@@ -3429,7 +3886,20 @@
     const senderGender = $("simGender").value;
     const voiceMode = $("simVoiceMode") ? $("simVoiceMode").value : "default";
 
-    state.simMessages.push({ role: "user", text: clean });
+    const userMsg = {
+      role: "user",
+      text: clean,
+      channel,
+      timestamp: Date.now(),
+    };
+    const pendingBotMsg = {
+      role: "bot",
+      pending: true,
+      pendingKind: "text",
+      channel,
+      timestamp: Date.now(),
+    };
+    state.simMessages.push(userMsg, pendingBotMsg);
     renderSimThread();
 
     try {
@@ -3441,14 +3911,27 @@
         method: "POST",
         body: JSON.stringify(payload),
       });
-      state.simMessages.push({
+      const finalBotMsg = {
         role: "bot",
+        channel,
+        timestamp: Date.now(),
         analysis: res.analysis,
         replySteps: res.replySteps || [],
-      });
+      };
+      const pIdx = state.simMessages.indexOf(pendingBotMsg);
+      if (pIdx >= 0) {
+        state.simMessages[pIdx] = finalBotMsg;
+      } else {
+        state.simMessages.push(finalBotMsg);
+      }
       renderSimThread();
       refreshStatusOnly().catch(() => {});
     } catch (err) {
+      const pIdx = state.simMessages.indexOf(pendingBotMsg);
+      if (pIdx >= 0) {
+        state.simMessages.splice(pIdx, 1);
+        renderSimThread();
+      }
       showToast(err.message, "error");
     }
   }
@@ -3469,11 +3952,15 @@
       role: "user",
       text: `🎙️ [Customer Voice Note: ${file.name}]`,
       audioUrl: localAudioUrl,
+      channel,
+      timestamp: Date.now(),
     };
     const pendingBotMsg = {
       role: "bot",
-      analysis: { reason: "Analyzing audio..." },
-      replySteps: [{ type: "text", text: "⏳ Listening & preparing reply..." }],
+      pending: true,
+      pendingKind: "voice",
+      channel,
+      timestamp: Date.now(),
     };
     state.simMessages.push(userMsg, pendingBotMsg);
     renderSimThread();
@@ -3487,13 +3974,9 @@
         form.append("senderGender", senderGender);
       }
 
-      const headers = {};
-      const secret = getAdminSecret();
-      if (secret) headers["x-admin-secret"] = secret;
-
-      const resp = await fetch("/api/simulate/voice", {
+      const resp = await apiFetch("/api/simulate/voice", {
         method: "POST",
-        headers,
+        silentAuth: state.auth?.role === "guest" && state.auth?.publicDemoEnabled !== false,
         body: form,
       });
       const res = await resp.json().catch(() => ({}));
@@ -3510,8 +3993,11 @@
       const pIdx = state.simMessages.indexOf(pendingBotMsg);
       const finalBotMsg = {
         role: "bot",
+        channel,
+        timestamp: Date.now(),
         analysis: res.analysis,
         replySteps: res.replySteps || [],
+        voiceListener: res.voiceListener || null,
       };
       if (pIdx >= 0) {
         state.simMessages[pIdx] = finalBotMsg;
@@ -3713,11 +4199,51 @@
     });
 
     // Simulator
+    initSimPanelsResponsive();
+    updateSimOptionsSummary();
+
+    $("simOptionsToggleBtn")?.addEventListener("click", () => {
+      const panel = $("simOptionsPanel");
+      const btn = $("simOptionsToggleBtn");
+      if (!panel || !btn) return;
+      const nextOpen = !panel.classList.contains("is-open");
+      panel.classList.toggle("is-open", nextOpen);
+      btn.setAttribute("aria-expanded", nextOpen ? "true" : "false");
+    });
+
+    $("simInspectorToggleBtn")?.addEventListener("click", () => {
+      const insp = $("simInspector");
+      const btn = $("simInspectorToggleBtn");
+      if (!insp || !btn) return;
+      const nextOpen = !insp.classList.contains("is-open");
+      insp.classList.toggle("is-open", nextOpen);
+      btn.setAttribute("aria-expanded", nextOpen ? "true" : "false");
+    });
+
+    ["simChannel", "simGender", "simVoiceMode"].forEach((id) => {
+      $(id)?.addEventListener("change", updateSimOptionsSummary);
+    });
+
+    const simInputEl = $("simInput");
+    if (simInputEl) {
+      simInputEl.addEventListener("input", () => {
+        simInputEl.style.height = "auto";
+        simInputEl.style.height = `${Math.min(simInputEl.scrollHeight, 110)}px`;
+      });
+      simInputEl.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+          e.preventDefault();
+          $("simForm").requestSubmit();
+        }
+      });
+    }
+
     $("simForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const input = $("simInput");
       const val = input.value;
       input.value = "";
+      input.style.height = "auto";
       await sendSimulationMessage(val);
     });
 
@@ -3747,6 +4273,21 @@
         return `${m}:${s}`;
       };
 
+      const setMicButtonState = (recording) => {
+        const btn = $("simMicRecordBtn");
+        if (!btn) return;
+        btn.classList.toggle("is-recording", recording);
+        btn.setAttribute("aria-pressed", recording ? "true" : "false");
+        const iconSpan = btn.querySelector("span[aria-hidden='true']");
+        const textSpan = btn.querySelector(".composer-btn-text");
+        if (iconSpan && textSpan) {
+          iconSpan.textContent = recording ? "⏹" : "🎙️";
+          textSpan.textContent = recording ? t("sim.stopMicBtn") : t("sim.micBtn");
+        } else {
+          btn.textContent = recording ? `⏹ ${t("sim.stopMicBtn")}` : `🎙️ ${t("sim.micBtn")}`;
+        }
+      };
+
       const cleanupMicUi = () => {
         if (micTimerId) {
           clearInterval(micTimerId);
@@ -3757,8 +4298,7 @@
           micStream = null;
         }
         $("simMicRecordingBar").classList.add("hidden");
-        $("simMicRecordBtn").classList.remove("is-recording");
-        $("simMicRecordBtn").textContent = "🎙️ Mic";
+        setMicButtonState(false);
         if ($("simMicTimer")) $("simMicTimer").textContent = "00:00";
       };
 
@@ -3810,8 +4350,7 @@
           micSeconds = 0;
           if ($("simMicTimer")) $("simMicTimer").textContent = "00:00";
           $("simMicRecordingBar").classList.remove("hidden");
-          $("simMicRecordBtn").classList.add("is-recording");
-          $("simMicRecordBtn").textContent = "⏹ Stop";
+          setMicButtonState(true);
           micTimerId = setInterval(() => {
             micSeconds += 1;
             if ($("simMicTimer")) $("simMicTimer").textContent = formatTimer(micSeconds);
@@ -3865,6 +4404,7 @@
         });
         state.simMessages = [];
         renderSimThread();
+        renderSimInspector();
         showToast("Simulator conversation reset", "success");
       } catch (err) {
         showToast(err.message, "error");
@@ -3925,6 +4465,7 @@
         closeProductModal();
         renderProducts();
         renderChecklist();
+        refreshStatusOnly().catch(() => {});
         showToast("Product saved", "success");
       } catch (err) {
         showToast(err.message, "error");
@@ -4693,7 +5234,7 @@
         if ($("checkoutSuccessWaNum") && res.whatsappNumber) {
           $("checkoutSuccessWaNum").textContent = res.whatsappNumber;
         }
-        if (state.auth?.authenticated) {
+        if (state.auth?.role === "admin") {
           loadOrdersAndLogs().catch(() => {});
           refreshStatusOnly().catch(() => {});
         }

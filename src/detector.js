@@ -425,6 +425,10 @@ function isTotalPriceOrMathCheck(text) {
 
 function buildTotalReply({ text, knownWilaya, config, product }) {
   if (!knownWilaya) return null;
+  const hasRealProduct =
+    (Array.isArray(config?.products) && config.products.some((p) => p.active !== false)) ||
+    Number(config?.pricing?.defaultPrice) > 0;
+  if (!hasRealProduct) return null;
   const activeProd = product || getDefaultProduct(config);
   const productPrice = Number(activeProd?.price ?? config?.pricing?.defaultPrice ?? 0);
   const productName = activeProd?.name || "المنتج";
@@ -538,10 +542,15 @@ function buildProductInfoReply(config = {}, matchedProduct = null) {
     if (rendered) return rendered;
   }
 
+  const tagline = String(config?.brand?.storeTagline || "").trim();
+  if (!tagline && activeProducts.length === 0) {
+    return "";
+  }
+
   const lines = [];
   const storeName = config?.brand?.storeName || config?.brand?.agentName || "AY-MA";
   lines.push(`✨ ${storeName}`);
-  if (config?.brand?.storeTagline) lines.push(config.brand.storeTagline);
+  if (tagline) lines.push(tagline);
   if (activeProducts.length > 0) {
     lines.push("");
     for (const p of activeProducts) {
@@ -632,20 +641,23 @@ function fallbackConversationTurn({
 
   if (isTotalPriceOrMathCheck(text)) {
     if (knownWilaya && config?.messaging?.smartFaqReplies === true) {
-      return {
-        intent: "answer_smart",
-        wilayaCode: knownWilaya.code,
-        matchedProductId: matchedProduct?.id || null,
-        reason: `Calculated total for ${knownWilaya.nameAr}`,
-        provider: "rule-engine",
-        smartReply: buildTotalReply({
-          text,
-          knownWilaya,
-          config,
-          product: matchedProduct,
-        }),
-        generalReply: null,
-      };
+      const smartReply = buildTotalReply({
+        text,
+        knownWilaya,
+        config,
+        product: matchedProduct,
+      });
+      if (smartReply) {
+        return {
+          intent: "answer_smart",
+          wilayaCode: knownWilaya.code,
+          matchedProductId: matchedProduct?.id || null,
+          reason: `Calculated total for ${knownWilaya.nameAr}`,
+          provider: "rule-engine",
+          smartReply,
+          generalReply: null,
+        };
+      }
     }
     return {
       intent: "ignore",
@@ -688,15 +700,18 @@ function fallbackConversationTurn({
   }
 
   if (isProductInfoInquiry(text) && config?.messaging?.smartFaqReplies !== false) {
-    return {
-      intent: "answer_smart",
-      wilayaCode: null,
-      matchedProductId: matchedProduct?.id || null,
-      reason: "Customer asked for full AY-MA / product information",
-      provider: "rule-engine",
-      smartReply: buildProductInfoReply(config, matchedProduct),
-      generalReply: null,
-    };
+    const infoReply = buildProductInfoReply(config, matchedProduct);
+    if (infoReply) {
+      return {
+        intent: "answer_smart",
+        wilayaCode: null,
+        matchedProductId: matchedProduct?.id || null,
+        reason: "Customer asked for full AY-MA / product information",
+        provider: "rule-engine",
+        smartReply: infoReply,
+        generalReply: null,
+      };
+    }
   }
 
   const priceDetect = fallbackDetectPriceInquiry(text, config);
@@ -880,21 +895,24 @@ export async function analyzeConversationTurn({
 
   if (!keywordRuleMatch && isTotalPriceOrMathCheck(text)) {
     if (effectiveKnownWilaya && (config?.messaging?.smartFaqReplies === true || fullAiManager)) {
-      return {
-        intent: "answer_smart",
-        wilayaCode: effectiveKnownWilaya.code,
-        detectedWilayaCode: effectiveKnownWilaya.code,
-        matchedProductId: matchedProduct?.id || null,
-        reason: `Calculated exact total for ${effectiveKnownWilaya.nameAr}`,
-        provider: "rule-engine",
-        smartReply: buildTotalReply({
-          text,
-          knownWilaya: effectiveKnownWilaya,
-          config,
-          product: matchedProduct,
-        }),
-        generalReply: null,
-      };
+      const totalReply = buildTotalReply({
+        text,
+        knownWilaya: effectiveKnownWilaya,
+        config,
+        product: matchedProduct,
+      });
+      if (totalReply) {
+        return {
+          intent: "answer_smart",
+          wilayaCode: effectiveKnownWilaya.code,
+          detectedWilayaCode: effectiveKnownWilaya.code,
+          matchedProductId: matchedProduct?.id || null,
+          reason: `Calculated exact total for ${effectiveKnownWilaya.nameAr}`,
+          provider: "rule-engine",
+          smartReply: totalReply,
+          generalReply: null,
+        };
+      }
     }
     if (config?.messaging?.smartFaqReplies !== true && !fullAiManager) {
       return {
