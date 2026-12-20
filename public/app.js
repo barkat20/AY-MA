@@ -86,7 +86,7 @@
       "sim.voiceTextOnly": "Text Only",
       "sim.reset": "Reset Conversation",
       "sim.quickTest": "Quick tests:",
-      "sim.inputPlaceholder": "Type in Darija, Arabic, FR or EN...",
+      "sim.inputPlaceholder": "Message (Darija, FR, EN)...",
       "sim.send": "Send",
       "sim.sendVoiceTest": "Audio",
       "sim.micBtn": "Mic",
@@ -442,7 +442,7 @@
       "sim.voiceTextOnly": "Texte uniquement",
       "sim.reset": "Réinitialiser",
       "sim.quickTest": "Tests rapides :",
-      "sim.inputPlaceholder": "Écrivez en Darija, Arabe, FR ou EN...",
+      "sim.inputPlaceholder": "Écrire un message...",
       "sim.send": "Envoyer",
       "sim.sendVoiceTest": "Audio",
       "sim.micBtn": "Micro",
@@ -798,7 +798,7 @@
       "sim.voiceTextOnly": "نص فقط",
       "sim.reset": "تصفير المحادثة",
       "sim.quickTest": "اختبارات سريعة:",
-      "sim.inputPlaceholder": "اكتب بالدارجة، العربية، الفرنسية أو الإنجليزية...",
+      "sim.inputPlaceholder": "اكتب رسالتك هنا...",
       "sim.send": "إرسال",
       "sim.sendVoiceTest": "ملف صوتي",
       "sim.micBtn": "مايك",
@@ -4390,7 +4390,22 @@
           micRecorder.start(200);
         } catch (err) {
           cleanupMicUi();
-          showToast(`Microphone error: ${err.message || "Permission denied"}`, "error");
+          const errName = String(err?.name || "");
+          const errMsg = String(err?.message || "Permission denied");
+          if (
+            errName === "NotAllowedError" ||
+            errName === "PermissionDeniedError" ||
+            errName === "SecurityError" ||
+            /permission|denied|overlay|bubble/i.test(errMsg)
+          ) {
+            showToast(
+              "Mic blocked by Android overlay or browser permission. Close floating bubbles/overlays, allow Mic in Site Settings, or tap 📎 Audio.",
+              "error",
+              7000
+            );
+          } else {
+            showToast(`Microphone error: ${errMsg}`, "error");
+          }
         }
       };
 

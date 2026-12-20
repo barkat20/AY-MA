@@ -1148,7 +1148,7 @@ a:hover {
 
 /* Friendly Empty-State Welcome Card */
 .sim-welcome {
-  margin: auto 0;
+  margin: 0;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -1540,27 +1540,36 @@ a:hover {
   flex-direction: column;
   gap: 8px;
   background: var(--bg-surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  padding: 8px;
+  border: 1.5px solid var(--border);
+  border-radius: 16px;
+  padding: 10px 12px;
   box-shadow: var(--shadow-sm);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.chat-composer-shell:focus-within {
+  border-color: var(--brand-teal);
+  box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.14), var(--shadow-sm);
 }
 
 .chat-composer {
   display: flex;
-  align-items: flex-end;
+  flex-direction: column;
+  align-items: stretch;
   gap: 8px;
 }
 
 .sim-input {
+  width: 100%;
   flex: 1 1 auto;
-  min-height: 42px;
-  max-height: 110px;
-  overflow-y: hidden;
+  min-height: 46px;
+  max-height: 130px;
+  overflow-y: auto;
   resize: none;
   border: none;
   background: transparent;
-  padding: 9px 10px;
+  padding: 4px 4px 2px;
+  font-size: 14.5px;
   line-height: 1.45;
 }
 
@@ -1571,19 +1580,22 @@ a:hover {
 .composer-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
+  gap: 8px;
+  width: 100%;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
 }
 
 .btn-icon-tool,
 .btn-mic,
 .btn-send {
-  min-height: 38px;
+  min-height: 36px;
   border-radius: 10px;
 }
 
 .btn-send {
-  padding-inline: 14px;
+  margin-inline-start: auto;
+  padding-inline: 16px;
 }
 
 .send-arrow {
@@ -2791,16 +2803,33 @@ a:hover {
     padding: 4px 10px;
   }
   .chat-thread {
-    min-height: 290px;
-    max-height: 52dvh;
-    padding: 12px;
+    min-height: 240px;
+    max-height: 50dvh;
+    padding: 10px;
   }
   .sim-welcome {
-    padding: 14px;
+    margin: 0;
+    padding: 12px;
     gap: 10px;
   }
+  .sim-welcome-avatar {
+    width: 36px;
+    height: 36px;
+    font-size: 17px;
+  }
+  .sim-welcome-title {
+    font-size: 14.5px;
+  }
+  .sim-welcome-sub {
+    font-size: 12px;
+    line-height: 1.4;
+  }
   .sim-starter-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .sim-starter-card {
+    padding: 8px 10px;
   }
   .chat-msg {
     max-width: 92%;
@@ -2818,30 +2847,32 @@ a:hover {
     position: sticky;
     bottom: calc(68px + env(safe-area-inset-bottom));
     z-index: 20;
-    padding: 6px;
+    padding: 10px;
+    border-radius: 16px;
   }
   .chat-composer {
     gap: 6px;
-    align-items: center;
+    align-items: stretch;
   }
   .sim-input {
     font-size: 15px;
-    min-height: 40px;
-    line-height: 1.35;
-    padding: 8px 8px;
+    min-height: 44px;
+    line-height: 1.4;
+    padding: 2px 4px;
   }
   .composer-actions {
-    gap: 5px;
+    gap: 6px;
+    padding-top: 7px;
   }
   .btn-icon-tool,
   .btn-mic,
   .btn-send {
-    min-height: 38px;
-    padding: 6px 10px;
+    min-height: 36px;
+    padding: 6px 11px;
+    font-size: 12.5px;
   }
-  .btn-icon-tool .composer-btn-text,
-  .btn-mic .composer-btn-text {
-    display: none;
+  .btn-send {
+    padding-inline: 14px;
   }
   .btn-send .send-arrow {
     font-size: 13px;
