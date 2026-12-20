@@ -1227,7 +1227,7 @@
     if (auth.role === "admin") {
       return true;
     }
-    if (tabId === "tab-users" || tabId === "tab-checkout") return false;
+    if (tabId === "tab-users" || tabId === "tab-checkout" || tabId === "tab-orders") return false;
     if (tabId === "tab-integrations") return Boolean(auth.canViewIntegrations);
     return true;
   }
@@ -1243,9 +1243,7 @@
       let visible = false;
       if (!isAuthed) {
         visible = tab === "tab-simulator" || tab === "tab-checkout";
-      } else if (tab === "tab-users") {
-        visible = isAdmin;
-      } else if (tab === "tab-checkout") {
+      } else if (tab === "tab-users" || tab === "tab-checkout" || tab === "tab-orders") {
         visible = isAdmin;
       } else if (tab === "tab-integrations") {
         visible = canSeeInteg;
@@ -1253,6 +1251,10 @@
         visible = true;
       }
       btn.classList.toggle("hidden", !visible);
+    });
+
+    document.querySelectorAll(".js-owner-only-kpi").forEach((el) => {
+      el.classList.toggle("hidden", !isAdmin);
     });
 
     if ($("topbarReadinessPills")) $("topbarReadinessPills").classList.toggle("hidden", !isAuthed);
@@ -1762,7 +1764,7 @@
     const enableAlf = state.config.pricing?.enableAlfDisplay !== false;
 
     if (products.length === 0) {
-      grid.innerHTML = `<p class="card-desc">No products configured.</p>`;
+      grid.innerHTML = `<p class="card-desc">No products yet. Click <strong>+ Add Product</strong> to add your own product, price, and keywords.</p>`;
       return;
     }
 
@@ -3291,13 +3293,18 @@
       fetchGeminiModelsForKey({ silent: true });
     }
 
-    const tasks = [loadTariffs(), loadOrdersAndLogs()];
+    const tasks = [loadTariffs()];
     if (state.auth?.role === "admin") {
+      tasks.push(loadOrdersAndLogs().catch(() => {}));
       tasks.push(loadUsers().catch(() => {}));
     }
     await Promise.all(tasks);
     renderCheckoutForm();
-    startOrderPolling();
+    if (state.auth?.role === "admin") {
+      startOrderPolling();
+    } else {
+      stopOrderPolling();
+    }
   }
 
   async function bootstrapApp() {

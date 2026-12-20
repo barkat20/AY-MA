@@ -524,13 +524,14 @@ export function normalizeConfig(raw = {}, audioDir = AUDIO_DIR) {
       ? cfgDefaultPrice
       : base.pricing.defaultPrice;
 
-  let products = Array.isArray(raw.products)
+  const hasExplicitProducts = Array.isArray(raw.products);
+  let products = hasExplicitProducts
     ? raw.products.map((p, i) => sanitizeProduct(p, i))
     : base.products.map((p, i) => ({
         ...sanitizeProduct(p, i),
         price: pricing.defaultPrice,
       }));
-  if (products.length === 0) {
+  if (!hasExplicitProducts && products.length === 0) {
     products = [
       {
         ...base.products[0],
@@ -538,14 +539,18 @@ export function normalizeConfig(raw = {}, audioDir = AUDIO_DIR) {
       },
     ];
   }
-  if (!products.some((p) => p.isDefault)) {
+  if (products.length > 0 && !products.some((p) => p.isDefault)) {
     products[0].isDefault = true;
   }
-  const defaultProduct = products.find((p) => p.isDefault) || products[0];
-  if (Number.isFinite(legacyPrice) && legacyPrice >= 0) {
+  const defaultProduct = products.find((p) => p.isDefault) || products[0] || null;
+  if (defaultProduct && Number.isFinite(legacyPrice) && legacyPrice >= 0) {
     defaultProduct.price = legacyPrice;
   }
-  pricing.defaultPrice = defaultProduct.price;
+  pricing.defaultPrice = defaultProduct
+    ? defaultProduct.price
+    : Number.isFinite(cfgDefaultPrice) && cfgDefaultPrice >= 0
+    ? cfgDefaultPrice
+    : 0;
 
   const messaging = {
     ...base.messaging,
@@ -714,7 +719,10 @@ export function normalizeConfig(raw = {}, audioDir = AUDIO_DIR) {
     overrides: cleanOverridesMap(rawDelivery.overrides || raw.deliveryOverrides),
   };
   delivery.enabled = delivery.enabled !== false;
-  delivery.courierName = String(delivery.courierName || "DHD Livraison").trim();
+  delivery.courierName =
+    rawDelivery.courierName !== undefined
+      ? String(rawDelivery.courierName).trim()
+      : base.delivery.courierName;
   delivery.replyTemplate =
     String(delivery.replyTemplate || "").trim() || base.delivery.replyTemplate;
   delivery.deskUnavailableLabel =

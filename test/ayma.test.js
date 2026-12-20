@@ -2217,11 +2217,15 @@ test("SaaS Auth: Owner setup locks APIs, guests test Simulator & order COD/Barid
       403
     );
 
-    // Client has an isolated store & order list (never sees Owner's public storefront orders)
-    const clientOrders = await (
-      await fetch(`${ctx.baseUrl}/api/orders`, { headers: { "x-auth-token": clientToken } })
-    ).json();
-    assert.equal(clientOrders.orders.length, 0);
+    // Client gets 403 Forbidden on /api/orders and /api/logs (Owner-only)
+    assert.equal(
+      (await fetch(`${ctx.baseUrl}/api/orders`, { headers: { "x-auth-token": clientToken } })).status,
+      403
+    );
+    assert.equal(
+      (await fetch(`${ctx.baseUrl}/api/logs`, { headers: { "x-auth-token": clientToken } })).status,
+      403
+    );
 
     // 8. Pausing the client account prevents future login (403)
     await fetch(`${ctx.baseUrl}/api/users/${createdUser.id}`, {
@@ -2480,9 +2484,22 @@ test("Multi-tenant client isolation: new clients get blank APIs, never inherit O
     assert.equal(kCfg.integrations.geminiApiKey, "");
     assert.equal(kCfg.integrations.metaPageAccessToken, "");
     assert.equal(kCfg.integrations.courierApi.apiToken, "");
-    assert.equal(kCfg.products[0].name, "Karim Store Product");
+    assert.equal(kCfg.products.length, 0);
     assert.equal(kCfg.messaging.storeKnowledge, "");
-    assert.equal(kCfg.delivery.courierName, "DHD Livraison");
+    assert.equal(kCfg.messaging.priceReplyText, "");
+    assert.equal(kCfg.messaging.generalReplyText, "");
+    assert.equal(kCfg.delivery.courierName, "");
+
+    // Client adds his OWN product cleanly
+    const addProdRes = await fetch(`${ctx.baseUrl}/api/products`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-auth-token": karimToken },
+      body: JSON.stringify({ name: "Karim Sneakers", price: 4200, isDefault: true }),
+    });
+    assert.equal(addProdRes.status, 200);
+    const addProdData = await addProdRes.json();
+    assert.equal(addProdData.products.length, 1);
+    assert.equal(addProdData.products[0].name, "Karim Sneakers");
 
     // Client customizes his OWN delivery pricing (les prix de livraison) without affecting Owner
     const dupOwnerRes = await fetch(`${ctx.baseUrl}/api/users`, {
@@ -2550,8 +2567,9 @@ test("Multi-tenant client isolation: new clients get blank APIs, never inherit O
     ).json();
     assert.equal(ownerCfgCheck.brand.storeName, "AY-MA Owner Store");
     assert.equal(ownerCfgCheck.integrations.geminiApiKey, "OWNER-CFG-GEMINI-SECRET");
+    assert.notEqual(ownerCfgCheck.products[0].name, "Karim Sneakers");
 
-    // 5. Dedicated tenant webhook GET verification & POST isolation
+    // 5. Dedicated tenant webhook GET verification & POST isolation + client cannot view Owner /api/orders
     const whVerify = await fetch(
       `${ctx.baseUrl}/webhook/u/karim_shop?hub.mode=subscribe&hub.verify_token=karim_verify_123&hub.challenge=9911`
     );
@@ -2579,16 +2597,13 @@ test("Multi-tenant client isolation: new clients get blank APIs, never inherit O
     });
     assert.equal(whPost.status, 200);
 
-    // Order is saved in Karim's isolated orders, NOT Owner's orders
-    const kOrders = await (
-      await fetch(`${ctx.baseUrl}/api/orders`, { headers: { "x-auth-token": karimToken } })
-    ).json();
+    const kOrdersRes = await fetch(`${ctx.baseUrl}/api/orders`, {
+      headers: { "x-auth-token": karimToken },
+    });
     const oOrders = await (
       await fetch(`${ctx.baseUrl}/api/orders`, { headers: { "x-auth-token": ownerToken } })
     ).json();
-    assert.equal(kOrders.orders.length, 1);
-    assert.equal(kOrders.orders[0].phone, "0551223344");
-    assert.match(kOrders.orders[0].rawText, /Amine/);
+    assert.equal(kOrdersRes.status, 403);
     assert.equal(oOrders.orders.length, 0);
   } finally {
     ctx.cleanup();

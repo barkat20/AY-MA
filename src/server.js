@@ -469,30 +469,23 @@ export function createApp({
     };
     defaults.pricing = {
       ...defaults.pricing,
-      defaultPrice: 2500,
+      defaultPrice: 0,
     };
-    defaults.products = [
-      {
-        id: "prod_1",
-        name: `${storeName} Product`,
-        price: 2500,
-        variants: "",
-        description: "",
-        keywords: ["سعر", "السعر", "شحال", "بكم", "prix", "price", "combien"],
-        priceReplyText: "",
-        voiceFile: "",
-        voiceUrl: "",
-        active: true,
-        isDefault: true,
-      },
-    ];
+    defaults.products = [];
     defaults.messaging = {
       ...defaults.messaging,
       voiceFile: "",
       voiceUrl: "",
+      priceReplyText: "",
+      commentReplyText: "",
+      generalReplyText: "",
       storeKnowledge: "",
       welcomeReply: "",
+      aiSystemPrompt: "",
       customRules: [],
+      customPriceKeywords: [],
+      customOrderKeywords: [],
+      ignoreKeywords: [],
     };
     defaults.delivery = {
       ...defaults.delivery,
@@ -2205,9 +2198,6 @@ ${
   app.delete("/api/products/:id", requireAdminIfConfigured, (req, res) => {
     const scope = getReqScope(req);
     const cfg = loadConfig(scope.configPath, scope.audioDir);
-    if (cfg.products.length <= 1) {
-      return res.status(400).json({ error: "Cannot delete the last remaining product" });
-    }
     const nextProducts = cfg.products.filter((p) => p.id !== req.params.id);
     if (nextProducts.length === cfg.products.length) {
       return res.status(404).json({ error: "Product not found" });
@@ -2404,22 +2394,22 @@ ${
     res.json({ ok: true });
   });
 
-  // Admin API: Activity Logs
-  app.get("/api/logs", requireAdminIfConfigured, (req, res) => {
+  // Owner Admin API: Activity Logs
+  app.get("/api/logs", requireOwnerAdmin, (req, res) => {
     res.json({ logs: getReqScope(req).store.getLogs() });
   });
 
-  app.delete("/api/logs", requireAdminIfConfigured, (req, res) => {
+  app.delete("/api/logs", requireOwnerAdmin, (req, res) => {
     getReqScope(req).store.clearLogs();
     res.json({ ok: true });
   });
 
-  // Admin API: Customer Orders & Live Courier Tracking
-  app.get("/api/orders", requireAdminIfConfigured, (req, res) => {
+  // Owner Admin API: Customer Orders & Live Courier Tracking
+  app.get("/api/orders", requireOwnerAdmin, (req, res) => {
     res.json({ orders: getReqScope(req).store.getOrders() });
   });
 
-  app.post("/api/orders", requireAdminIfConfigured, async (req, res) => {
+  app.post("/api/orders", requireOwnerAdmin, async (req, res) => {
     const scope = getReqScope(req);
     const body = req.body || {};
     const { config, envSettings } = scope.getContext();
@@ -2496,7 +2486,7 @@ ${
     });
   });
 
-  app.patch("/api/orders/:id", requireAdminIfConfigured, (req, res) => {
+  app.patch("/api/orders/:id", requireOwnerAdmin, (req, res) => {
     const scope = getReqScope(req);
     const body = req.body || {};
     const patch = {};
@@ -2528,7 +2518,7 @@ ${
     res.json({ ok: true, order: updated });
   });
 
-  app.post("/api/orders/:id/track", requireAdminIfConfigured, async (req, res) => {
+  app.post("/api/orders/:id/track", requireOwnerAdmin, async (req, res) => {
     const scope = getReqScope(req);
     const { config, envSettings } = scope.getContext();
     const existing = scope.store.getOrders().find((o) => o.id === req.params.id);
@@ -2612,7 +2602,7 @@ ${
     });
   });
 
-  app.get("/api/tracking/:trackingNumber", requireAdminIfConfigured, async (req, res) => {
+  app.get("/api/tracking/:trackingNumber", requireOwnerAdmin, async (req, res) => {
     const scope = getReqScope(req);
     const { config, envSettings } = scope.getContext();
     const trackingNumber = String(req.params.trackingNumber || "").trim();
@@ -2651,13 +2641,13 @@ ${
     });
   });
 
-  app.delete("/api/orders/:id", requireAdminIfConfigured, (req, res) => {
+  app.delete("/api/orders/:id", requireOwnerAdmin, (req, res) => {
     const ok = getReqScope(req).store.deleteOrder(req.params.id);
     if (!ok) return res.status(404).json({ error: "Order not found" });
     res.json({ ok: true });
   });
 
-  app.get("/api/orders/export.csv", requireAdminIfConfigured, (req, res) => {
+  app.get("/api/orders/export.csv", requireOwnerAdmin, (req, res) => {
     const orders = getReqScope(req).store.getOrders();
     const header = [
       "ID",
