@@ -1033,6 +1033,19 @@ ${
     return serveAudioFile(audioDir, req.params.filename, res);
   });
 
+  const docsDir = path.join(ROOT_DIR, "docs");
+  app.get("/docs/:filename", (req, res) => {
+    const safeName = path.basename(String(req.params.filename || ""));
+    if (!safeName || !safeName.toLowerCase().endsWith(".pdf")) {
+      return res.status(404).json({ error: "Document not found" });
+    }
+    const fullPath = path.join(docsDir, safeName);
+    if (!fs.existsSync(fullPath)) {
+      return res.status(404).json({ error: "Document not found" });
+    }
+    return res.download(fullPath, safeName);
+  });
+
   // Public & Authenticated User Info
   app.get("/api/auth/me", (req, res) => {
     const { config, envSettings } = getContext();
