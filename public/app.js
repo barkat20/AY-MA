@@ -3050,6 +3050,34 @@
       })
       .join("");
 
+    const hasCompletedBotReply = state.simMessages.some(
+      (m) => m.role === "bot" && !m.pending
+    );
+    if (!state.auth?.authenticated && hasCompletedBotReply) {
+      const ctaTitle =
+        state.lang === "fr"
+          ? "Vous aimez AY-MA ? Commandez votre compte !"
+          : state.lang === "ar"
+          ? "عجبك AY-MA ؟ اطلب حساب متجرك الآن!"
+          : "Like how AY-MA replies? Order your store account now!";
+      const ctaBtnLabel =
+        state.lang === "fr"
+          ? "🛒 Commander AY-MA (COD / BaridiMob)"
+          : state.lang === "ar"
+          ? "🛒 اطلب الآن (الدفع عند الاستلام أو BaridiMob)"
+          : "🛒 Order Now (COD / BaridiMob)";
+      thread.insertAdjacentHTML(
+        "beforeend",
+        `<div class="sim-guest-order-cta">
+          <div class="sim-guest-order-cta-text">${escapeHtml(ctaTitle)}</div>
+          <button type="button" class="btn btn-primary btn-sm js-sim-go-order">${escapeHtml(ctaBtnLabel)}</button>
+        </div>`
+      );
+      thread.querySelector(".js-sim-go-order")?.addEventListener("click", () => {
+        switchTab("tab-checkout");
+      });
+    }
+
     thread.querySelectorAll(".js-copy-bot-reply").forEach((btn) => {
       btn.addEventListener("click", async () => {
         const msg = state.simMessages[Number(btn.dataset.msgIdx)];
@@ -3083,7 +3111,8 @@
 
   // Data loaders
   async function refreshStatusOnly() {
-    state.status = await apiJson("/api/status");
+    if (!state.auth?.authenticated) return;
+    state.status = await apiJson("/api/status", { silentAuth: true });
     renderStatus();
   }
 
@@ -3785,6 +3814,8 @@
         switchTab("tab-overview");
       }
     } else {
+      localStorage.removeItem(STORAGE_SECRET);
+      setAuthToken("");
       if (state.activeTab !== "tab-checkout") {
         switchTab("tab-simulator");
       }
@@ -3909,6 +3940,7 @@
       }
       const res = await apiJson("/api/simulate", {
         method: "POST",
+        silentAuth: state.auth?.role === "guest" && state.auth?.publicDemoEnabled !== false,
         body: JSON.stringify(payload),
       });
       const finalBotMsg = {
@@ -4400,6 +4432,7 @@
       try {
         await apiJson("/api/simulate/reset", {
           method: "POST",
+          silentAuth: state.auth?.role === "guest" && state.auth?.publicDemoEnabled !== false,
           body: JSON.stringify({ channel: $("simChannel").value }),
         });
         state.simMessages = [];

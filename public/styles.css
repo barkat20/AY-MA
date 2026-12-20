@@ -3075,8 +3075,27 @@ a:hover {
   white-space: nowrap;
 }
 
-.btn-wa-sm:hover {
+  .btn-wa-sm:hover {
   background: #16a34a;
+}
+
+.sim-guest-order-cta {
+  margin-top: 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(14, 165, 233, 0.35);
+  background: rgba(14, 165, 233, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.sim-guest-order-cta-text {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-ink);
 }
 
 
