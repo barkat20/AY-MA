@@ -263,7 +263,7 @@ async function callGeminiJson(prompt, envSettings, fetchFn) {
         )}:generateContent?key=${encodeURIComponent(envSettings.geminiApiKey)}`;
         const generationConfig = {
           temperature: 0.1,
-          maxOutputTokens: 600,
+          maxOutputTokens: 2048,
           responseMimeType: "application/json",
           ...(useNoThinking ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
         };
@@ -723,6 +723,24 @@ function fallbackConversationTurn({
       reason: priceDetect.reason,
       provider: "rule-engine",
       smartReply: null,
+      generalReply: null,
+    };
+  }
+  if (
+    alreadySentVoice &&
+    priceDetect.isPriceInquiry &&
+    config?.messaging?.fullAiManager?.enabled === true &&
+    matchedProduct
+  ) {
+    const currency = config?.pricing?.currencyArabic || config?.pricing?.currencyLabel || "دج";
+    const price = Number(matchedProduct.price || config?.pricing?.defaultPrice || 0);
+    return {
+      intent: "answer_smart",
+      wilayaCode: null,
+      matchedProductId: matchedProduct.id || null,
+      reason: "Customer re-asked for price while Full AI is enabled",
+      provider: "rule-engine",
+      smartReply: `سعر ${matchedProduct.name}: ${price} ${currency}${matchedProduct.variants ? ` (الألوان: ${matchedProduct.variants})` : ""}`,
       generalReply: null,
     };
   }

@@ -155,7 +155,7 @@ export async function sendAudioMessage({
 
   const targetRecipient = recipient || { id: recipientId };
 
-  if (voiceSource.url) {
+  const trySendUrl = async () => {
     const payload = {
       recipient: targetRecipient,
       message: {
@@ -221,9 +221,9 @@ export async function sendAudioMessage({
       };
     }
     return { ok: true, channel, type: "audio", mode: "url", data };
-  }
+  };
 
-  if (channel === "facebook" && voiceSource.localPath) {
+  const trySendFacebookMultipart = async () => {
     const ext = path.extname(voiceSource.localPath).toLowerCase();
     const mimeType = MIME_BY_EXT[ext] || "audio/mpeg";
     const buffer = fs.readFileSync(voiceSource.localPath);
@@ -265,15 +265,36 @@ export async function sendAudioMessage({
       };
     }
     if (!response.ok) {
+      const errMsg = data?.error?.message || `HTTP ${response.status}`;
+      console.error(`[AY-MA] ${channel} multipart audio upload failed:`, errMsg, data);
       return {
         ok: false,
         channel,
         type: "audio",
-        error: data?.error?.message || `HTTP ${response.status}`,
+        error: errMsg,
         data,
       };
     }
     return { ok: true, channel, type: "audio", mode: "multipart", data };
+  };
+
+  // On Facebook Messenger, direct multipart filedata upload avoids Meta URL-crawler failures (#100 / 2018007)
+  if (channel === "facebook" && voiceSource.localPath && fs.existsSync(voiceSource.localPath)) {
+    const multiRes = await trySendFacebookMultipart();
+    if (multiRes.ok || !voiceSource.url) return multiRes;
+  }
+
+  if (voiceSource.url) {
+    const urlRes = await trySendUrl();
+    if (urlRes.ok) return urlRes;
+    if (channel === "facebook" && voiceSource.localPath && fs.existsSync(voiceSource.localPath)) {
+      return trySendFacebookMultipart();
+    }
+    return urlRes;
+  }
+
+  if (channel === "facebook" && voiceSource.localPath) {
+    return trySendFacebookMultipart();
   }
 
   return {
