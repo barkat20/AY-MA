@@ -210,11 +210,13 @@ export async function sendAudioMessage({
     }
 
     if (!response.ok) {
+      const errMsg = data?.error?.message || `HTTP ${response.status}`;
+      console.error(`[AY-MA] ${channel} audio URL send failed:`, errMsg, data);
       return {
         ok: false,
         channel,
         type: "audio",
-        error: data?.error?.message || `HTTP ${response.status}`,
+        error: errMsg,
         data,
       };
     }

@@ -2469,7 +2469,15 @@ ${
 
   // Owner Admin API: Activity Logs
   app.get("/api/logs", requireOwnerAdmin, (req, res) => {
-    res.json({ logs: getReqScope(req).store.getLogs() });
+    const requestedTenantId = String(req.query?.tenantId || "").trim();
+    if (requestedTenantId) {
+      const targetUser = userStore.findById(requestedTenantId);
+      if (!targetUser || targetUser.role !== "customer") {
+        return res.status(404).json({ error: "Client tenant not found" });
+      }
+      return res.json({ logs: getTenantScope(targetUser).store.getLogs() });
+    }
+    return res.json({ logs: getReqScope(req).store.getLogs() });
   });
 
   app.delete("/api/logs", requireOwnerAdmin, (req, res) => {
