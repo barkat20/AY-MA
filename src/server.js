@@ -83,6 +83,15 @@ import {
   loadAllCommunes,
   normalizeCommuneName,
 } from "./algeriaCommunes.js";
+import {
+  flushDbWrites,
+  initDatabase,
+  isDbEnabled,
+  queueMediaSave,
+  queueStateSave,
+  queueTenantDelete,
+  restoreMediaFile,
+} from "./db.js";
 
 function escapeHtml(str) {
   return String(str ?? "").replace(/[&<>"']/g, (m) => ({
@@ -543,6 +552,7 @@ export function createApp({
     if (!fs.existsSync(tConfigPath)) {
       const blank = createBlankTenantConfig(user);
       fs.writeFileSync(tConfigPath, JSON.stringify(blank, null, 2) + "\n", "utf8");
+      queueStateSave(tConfigPath, blank);
     }
     let scope = tenantScopes.get(userId);
     if (!scope) {
@@ -823,6 +833,7 @@ export function createApp({
     res.json({
       ok: true,
       enabled: config.enabled !== false,
+      db: isDbEnabled() ? "postgres" : "local",
       agent: config.brand.agentName,
       store: config.brand.storeName,
       voiceReady: voice.ready,
@@ -983,13 +994,16 @@ ${
   }));
 
   // Public media endpoints (static + generated TTS voice notes)
-  const serveAudioFile = (dir, rawName, res) => {
+  const serveAudioFile = async (dir, rawName, res) => {
     const safeName = path.basename(rawName || "");
     const ext = path.extname(safeName).toLowerCase();
     if (!ALLOWED_AUDIO_EXTENSIONS.has(ext)) {
       return res.status(400).json({ error: "Invalid audio file type" });
     }
     const fullPath = path.join(dir, safeName);
+    if (!fs.existsSync(fullPath)) {
+      await restoreMediaFile(fullPath);
+    }
     if (!fs.existsSync(fullPath)) {
       return res.status(404).json({ error: "Voice file not found" });
     }
@@ -1007,31 +1021,43 @@ ${
     return res.sendFile(fullPath);
   };
 
-  app.get("/media/t/:tenantId/generated/:filename", (req, res) => {
-    const user = userStore.findById(req.params.tenantId);
-    if (!user || user.role !== "customer") {
-      return res.status(404).json({ error: "Tenant media not found" });
-    }
-    const scope = getTenantScope(user);
-    return serveAudioFile(path.join(scope.audioDir, "generated"), req.params.filename, res);
-  });
+  app.get(
+    "/media/t/:tenantId/generated/:filename",
+    asyncHandler(async (req, res) => {
+      const user = userStore.findById(req.params.tenantId);
+      if (!user || user.role !== "customer") {
+        return res.status(404).json({ error: "Tenant media not found" });
+      }
+      const scope = getTenantScope(user);
+      return serveAudioFile(path.join(scope.audioDir, "generated"), req.params.filename, res);
+    })
+  );
 
-  app.get("/media/t/:tenantId/:filename", (req, res) => {
-    const user = userStore.findById(req.params.tenantId);
-    if (!user || user.role !== "customer") {
-      return res.status(404).json({ error: "Tenant media not found" });
-    }
-    const scope = getTenantScope(user);
-    return serveAudioFile(scope.audioDir, req.params.filename, res);
-  });
+  app.get(
+    "/media/t/:tenantId/:filename",
+    asyncHandler(async (req, res) => {
+      const user = userStore.findById(req.params.tenantId);
+      if (!user || user.role !== "customer") {
+        return res.status(404).json({ error: "Tenant media not found" });
+      }
+      const scope = getTenantScope(user);
+      return serveAudioFile(scope.audioDir, req.params.filename, res);
+    })
+  );
 
-  app.get("/media/generated/:filename", (req, res) => {
-    return serveAudioFile(path.join(audioDir, "generated"), req.params.filename, res);
-  });
+  app.get(
+    "/media/generated/:filename",
+    asyncHandler(async (req, res) => {
+      return serveAudioFile(path.join(audioDir, "generated"), req.params.filename, res);
+    })
+  );
 
-  app.get("/media/:filename", (req, res) => {
-    return serveAudioFile(audioDir, req.params.filename, res);
-  });
+  app.get(
+    "/media/:filename",
+    asyncHandler(async (req, res) => {
+      return serveAudioFile(audioDir, req.params.filename, res);
+    })
+  );
 
   const docsDir = path.join(ROOT_DIR, "docs");
   app.get("/docs/:filename", (req, res) => {
@@ -1294,6 +1320,7 @@ ${
     const ok = userStore.deleteUser(req.params.id);
     if (!ok) return res.status(404).json({ error: "User not found" });
     tenantScopes.delete(req.params.id);
+    queueTenantDelete(req.params.id);
     try {
       fs.rmSync(path.join(tenantRootBase, path.basename(req.params.id)), {
         recursive: true,
@@ -1679,6 +1706,7 @@ ${
       : cloneDefaultConfig();
     fs.mkdirSync(path.dirname(scope.configPath), { recursive: true });
     fs.writeFileSync(scope.configPath, JSON.stringify(defaults, null, 2) + "\n", "utf8");
+    queueStateSave(scope.configPath, defaults);
     const fresh = loadConfig(scope.configPath, scope.audioDir);
     scope.store.addLog({
       action: "config_reset",
@@ -2130,6 +2158,7 @@ ${
       if (!req.file) {
         return res.status(400).json({ error: "No audio file uploaded (field name: voice)" });
       }
+      queueMediaSave(req.file.path, req.file.mimetype);
       const scope = getReqScope(req);
       const setActive = req.query.setActive !== "false";
       const updated = setActive
@@ -3552,7 +3581,17 @@ ${
   return { app, store: activeStore, scanRecentComments };
 }
 
-export function startServer() {
+export async function startServer() {
+  try {
+    await initDatabase({
+      configPath: CONFIG_PATH,
+      audioDir: AUDIO_DIR,
+      dataDir: DATA_DIR,
+      connectionString: process.env.DATABASE_URL || "",
+    });
+  } catch (err) {
+    console.error("[AY-MA DB] Failed initializing PostgreSQL, falling back to local files:", err.message);
+  }
   const initialConfig = loadConfig(CONFIG_PATH, AUDIO_DIR);
   const envSettings = getEnvSettings(process.env, initialConfig);
   const { app, store, scanRecentComments } = createApp();
@@ -3595,6 +3634,15 @@ export function startServer() {
     }, 10 * 1000);
     pollTimer.unref?.();
   });
+
+  const gracefulFlush = () => {
+    flushDbWrites()
+      .catch(() => {})
+      .finally(() => process.exit(0));
+  };
+  process.once("SIGTERM", gracefulFlush);
+  process.once("SIGINT", gracefulFlush);
+
   return server;
 }
 

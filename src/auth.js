@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { queueStateSave } from "./db.js";
 
 export function hashPassword(password, saltHex = null) {
   const clean = String(password || "");
@@ -129,6 +130,7 @@ export class UserStore {
         JSON.stringify(this.users, null, 2) + "\n",
         "utf8"
       );
+      queueStateSave(this.usersPath, this.users);
     } catch {
       // ignore write errors in test temp contexts if removed
     }

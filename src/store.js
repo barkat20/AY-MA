@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { queueStateSave } from "./db.js";
 
 export class ActivityStore {
   constructor({
@@ -46,6 +47,7 @@ export class ActivityStore {
     try {
       fs.mkdirSync(path.dirname(filePath), { recursive: true });
       fs.writeFileSync(filePath, JSON.stringify(arr, null, 2) + "\n", "utf8");
+      queueStateSave(filePath, arr);
     } catch {
       // Non-fatal persistence fallback
     }

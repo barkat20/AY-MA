@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { getDefaultProduct, interpolateTemplate } from "./config.js";
+import { queueMediaSave } from "./db.js";
 
 export const VOICE_CATALOG = {
   azure: {
@@ -1400,6 +1401,7 @@ export async function generateVoiceAudio({
       const finalFilename = `gen_${candProvider}_${cacheKey}${synth.ext}`;
       const finalPath = path.join(generatedDir, finalFilename);
       fs.writeFileSync(finalPath, synth.buffer);
+      queueMediaSave(finalPath, synth.ext === ".wav" ? "audio/wav" : "audio/mpeg");
       savePreIndex(finalFilename, candProvider, candVoiceId, spokenScript);
 
       const mediaBase = String(envSettings?.mediaBasePath || "/media").replace(/\/+$/, "");

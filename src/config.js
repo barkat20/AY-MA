@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { queueMediaDelete, queueStateSave } from "./db.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -273,6 +274,7 @@ export function deleteAudioFile(filename, audioDir = AUDIO_DIR) {
   const fullPath = path.join(audioDir, safeName);
   if (!fs.existsSync(fullPath)) return false;
   fs.unlinkSync(fullPath);
+  queueMediaDelete(fullPath);
   return true;
 }
 
@@ -921,6 +923,7 @@ export function saveConfig(patch, configPath = CONFIG_PATH, audioDir = AUDIO_DIR
   const next = normalizeConfig(merged, audioDir);
   fs.mkdirSync(path.dirname(configPath), { recursive: true });
   fs.writeFileSync(configPath, JSON.stringify(next, null, 2) + "\n", "utf8");
+  queueStateSave(configPath, next);
   return next;
 }
 
